@@ -160,6 +160,13 @@ ADMIN_PASSWORD_RESET_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: json_detail_example("User not found", "User not found"),
 }
 
+LOGOUT_RESPONSES: dict[int | str, dict[str, Any]] = {
+    403: json_detail_example(
+        "CSRF token missing or mismatch",
+        "CSRF token missing or mismatch",
+    ),
+}
+
 PASSWORD_CHANGE_RESPONSES: dict[int | str, dict[str, Any]] = {
     400: json_detail_examples(
         "Password change rejected",
@@ -220,7 +227,6 @@ COURSE_JOIN_RESPONSES: dict[int | str, dict[str, Any]] = {
     400: json_detail_examples(
         "Join rejected",
         {
-            "invalid_invite_format": "Invalid invitation code format",
             "already_a_member": "Already a member of this course",
             "already_teacher_or_ta": "Already a teacher or TA of this course",
             "blacklisted": "Blacklisted from this course",
