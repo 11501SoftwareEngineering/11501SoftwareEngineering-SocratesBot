@@ -301,6 +301,35 @@ async def soft_delete_student_membership_by_ids(
     return (result.rowcount or 0) > 0
 
 
+async def blacklist_membership(
+    db: AsyncSession, membership: CourseMembership, *, blocked_by: UUID
+) -> None:
+    """Blacklist a membership; an active one is also soft-removed as of now."""
+    now = datetime.now(UTC)
+    if membership.left_at is None:
+        membership.left_at = now
+    membership.blocked_at = now
+    membership.blocked_by = blocked_by
+    await db.flush()
+
+
+async def unblacklist_membership_by_ids(
+    db: AsyncSession, *, course_id: UUID, user_id: UUID
+) -> bool:
+    """Lift the blacklist without re-adding the user (``left_at`` is kept)."""
+    statement = (
+        update(CourseMembership)
+        .where(
+            CourseMembership.course_id == course_id,
+            CourseMembership.user_id == user_id,
+            CourseMembership.blocked_at.is_not(None),
+        )
+        .values(blocked_at=None, blocked_by=None)
+    )
+    result = await db.execute(statement)
+    return (result.rowcount or 0) > 0
+
+
 async def get_active_membership(
     db: AsyncSession,
     *,

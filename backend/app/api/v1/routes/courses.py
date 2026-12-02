@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import ActiveUser, TeacherUser, UserAccount, get_db
 from app.api.openapi_responses import (
+    COURSE_BLACKLIST_ADD_RESPONSES,
+    COURSE_BLACKLIST_REMOVE_RESPONSES,
     COURSE_CREATE_RESPONSES,
     COURSE_DELETE_RESPONSES,
     COURSE_GET_RESPONSES,
@@ -23,6 +25,7 @@ from app.api.openapi_responses import (
 )
 from app.core.enums import CourseRole
 from app.schemas.course import (
+    CourseBlacklistAddRequest,
     CourseCreateRequest,
     CourseCreateResponse,
     CourseDetailResponse,
@@ -172,6 +175,36 @@ async def remove_student(
 ) -> None:
     """Remove a student from the course (204). Idempotent if already removed."""
     await courses_service.remove_course_student(db, current_user, courseId, userId)
+
+
+@router.post(
+    "/{courseId}/blacklist",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=COURSE_BLACKLIST_ADD_RESPONSES,
+)
+async def add_to_blacklist(
+    courseId: UUID,
+    payload: CourseBlacklistAddRequest,
+    current_user: ActiveUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """Blacklist a student, removing them if still in the course (204). Idempotent."""
+    await courses_service.add_course_blacklist(db, current_user, courseId, payload)
+
+
+@router.delete(
+    "/{courseId}/blacklist/{userId}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=COURSE_BLACKLIST_REMOVE_RESPONSES,
+)
+async def remove_from_blacklist(
+    courseId: UUID,
+    userId: UUID,
+    current_user: ActiveUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """Lift a student's blacklist (204). Idempotent if not blacklisted."""
+    await courses_service.remove_course_blacklist(db, current_user, courseId, userId)
 
 
 @router.post(

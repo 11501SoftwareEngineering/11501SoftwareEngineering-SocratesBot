@@ -108,6 +108,10 @@ class CourseMemberListItem(BaseModel):
     )
 
 
+class CourseBlacklistAddRequest(BaseModel):
+    user_id: UUID = Field(examples=[_EXAMPLE_USER_ID])
+
+
 _EXAMPLE_TA_PERMISSIONS = [TaPermission.EDIT_TOPICS, TaPermission.VIEW_MEMBERS]
 
 

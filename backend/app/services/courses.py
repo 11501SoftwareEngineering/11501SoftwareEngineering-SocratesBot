@@ -17,6 +17,7 @@ from app.crud import user as user_crud
 from app.models.course import Course, CourseMembership
 from app.models.user import User
 from app.schemas.course import (
+    CourseBlacklistAddRequest,
     CourseCreateRequest,
     CourseCreateResponse,
     CourseDetailResponse,
@@ -461,6 +462,55 @@ async def remove_course_student(
             db, course_id=course_id, user_id=user_id
         )
         if removed:
+            await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+
+async def add_course_blacklist(
+    db: AsyncSession, teacher: User, course_id: UUID, payload: CourseBlacklistAddRequest
+) -> None:
+    """Blacklist a student, removing them if still active; idempotent.
+
+    Raises:
+        HTTPException: 404 course missing or the user never joined it; 403 not
+            the course teacher; 400 the user is a TA.
+    """
+    await require_course_teacher(db, teacher, course_id)
+    membership = await course_crud.get_membership(
+        db, course_id=course_id, user_id=payload.user_id, for_update=True
+    )
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Student not found",
+        )
+    if membership.role != course_crud.MEMBERSHIP_STUDENT:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only students can be blacklisted",
+        )
+    if membership.blocked_at is not None:
+        return
+    try:
+        await course_crud.blacklist_membership(db, membership, blocked_by=teacher.id)
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+
+async def remove_course_blacklist(
+    db: AsyncSession, teacher: User, course_id: UUID, user_id: UUID
+) -> None:
+    """Lift a student's blacklist; idempotent when not blacklisted."""
+    await require_course_teacher(db, teacher, course_id)
+    try:
+        lifted = await course_crud.unblacklist_membership_by_ids(
+            db, course_id=course_id, user_id=user_id
+        )
+        if lifted:
             await db.commit()
     except Exception:
         await db.rollback()

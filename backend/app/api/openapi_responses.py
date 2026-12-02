@@ -315,6 +315,43 @@ COURSE_STUDENT_REMOVE_RESPONSES: dict[int | str, dict[str, Any]] = {
     ),
 }
 
+COURSE_BLACKLIST_ADD_RESPONSES: dict[int | str, dict[str, Any]] = {
+    400: json_detail_example(
+        "The user is a TA of this course",
+        "Only students can be blacklisted",
+    ),
+    401: json_detail_example(
+        AUTH_UNAUTHORIZED_DETAIL,
+        AUTH_UNAUTHORIZED_DETAIL,
+    ),
+    403: json_detail_example(
+        "Course teacher required",
+        "Course teacher required",
+    ),
+    404: json_detail_examples(
+        "Course not found, or the user never joined it",
+        {
+            "course_not_found": "Course not found",
+            "student_not_found": "Student not found",
+        },
+    ),
+}
+
+COURSE_BLACKLIST_REMOVE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    401: json_detail_example(
+        AUTH_UNAUTHORIZED_DETAIL,
+        AUTH_UNAUTHORIZED_DETAIL,
+    ),
+    403: json_detail_example(
+        "Course teacher required",
+        "Course teacher required",
+    ),
+    404: json_detail_example(
+        "Course not found",
+        "Course not found",
+    ),
+}
+
 _INVALID_LANGUAGE_DETAIL = "Invalid language code"
 
 PREFERENCES_UPDATE_RESPONSES: dict[int | str, dict[str, Any]] = {
