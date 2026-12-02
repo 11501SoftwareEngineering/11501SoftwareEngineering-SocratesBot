@@ -358,13 +358,14 @@ async def join_course(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Already a member of this course",
         )
-    prior = await course_crud.get_student_membership_row(
-        db, course_id=course.id, user_id=user.id
+    # Locked so a concurrent blacklist cannot slip in before the row is reactivated.
+    prior = await course_crud.get_membership(
+        db, course_id=course.id, user_id=user.id, for_update=True
     )
-    if prior is not None:
+    if prior is not None and prior.blocked_at is not None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot rejoin after leaving this course",
+            detail="Blacklisted from this course",
         )
     await _commit_student_enrollment(
         db,
@@ -689,8 +690,8 @@ async def revoke_course_ta(
 ) -> None:
     """Revoke a TA, delete their sessions in the course and remove them.
 
-    Like any removed student they cannot rejoin with the invite code; the
-    teacher can add them back as a student or assign them as a TA again.
+    Like any removed student they can rejoin with the invite code, and the
+    teacher can assign them as a TA again.
     """
     await require_course_teacher(db, teacher, course_id)
     membership = await _require_active_ta(db, course_id=course_id, user_id=user_id)

@@ -612,9 +612,7 @@ def _patch_join(monkeypatch, *, role, prior=None):
         course_crud, "get_course_by_invitation_code", AsyncMock(return_value=course)
     )
     monkeypatch.setattr(course_crud, "get_course_role", AsyncMock(return_value=role))
-    monkeypatch.setattr(
-        course_crud, "get_student_membership_row", AsyncMock(return_value=prior)
-    )
+    monkeypatch.setattr(course_crud, "get_membership", AsyncMock(return_value=prior))
     add_mock = AsyncMock()
     monkeypatch.setattr(course_crud, "add_student_membership", add_mock)
     return course, add_mock
@@ -685,21 +683,42 @@ def test_join_rejected_when_already_in_course(
     add_mock.assert_not_awaited()
 
 
-def test_join_after_leaving_is_rejected(
+def test_join_after_leaving_rejoins(
     auth_client: TestClient,
     store: FakeStore,
     course_route_db: AsyncMock,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bearer, _ = _login(auth_client, store, "leaver")
-    _patch_join(monkeypatch, role=None, prior=SimpleNamespace(left_at=object()))
+    prior = SimpleNamespace(left_at=datetime(2026, 11, 1, tzinfo=UTC), blocked_at=None)
+    _patch_join(monkeypatch, role=None, prior=prior)
+    response = auth_client.post(
+        "/api/v1/courses/join",
+        headers={"Authorization": bearer},
+        json={"invite_code": "ABCD2345"},
+    )
+    assert response.status_code == 200
+    assert response.json()["message"] == "Joined course"
+
+
+def test_join_when_blacklisted_is_rejected(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store, "blocked")
+    blocked_at = datetime(2026, 11, 1, tzinfo=UTC)
+    prior = SimpleNamespace(left_at=blocked_at, blocked_at=blocked_at)
+    _, add_mock = _patch_join(monkeypatch, role=None, prior=prior)
     response = auth_client.post(
         "/api/v1/courses/join",
         headers={"Authorization": bearer},
         json={"invite_code": "ABCD2345"},
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "Cannot rejoin after leaving this course"
+    assert response.json()["detail"] == "Blacklisted from this course"
+    add_mock.assert_not_awaited()
 
 
 def test_join_unknown_code_is_404(

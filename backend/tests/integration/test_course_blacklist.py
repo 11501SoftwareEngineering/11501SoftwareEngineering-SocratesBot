@@ -115,6 +115,10 @@ def test_blacklisting_an_active_student_removes_them_until_lifted() -> None:
                     db, student, CourseJoinRequest(invite_code=invite)
                 )
             assert exc_info.value.status_code == 400
+            assert exc_info.value.detail == "Blacklisted from this course"
+            assert not await session_crud.is_course_member(
+                db, user_id=student.id, course_id=course_id
+            )
 
             first_blocked_at = blocked.blocked_at
             first_left_at = blocked.left_at
@@ -138,6 +142,17 @@ def test_blacklisting_an_active_student_removes_them_until_lifted() -> None:
             unchanged = await _membership(db, course_id=course_id, user_id=student.id)
             assert unchanged.blocked_at is None
             assert unchanged.left_at == first_left_at
+
+            joined = await courses_service.join_course(
+                db, student, CourseJoinRequest(invite_code=invite)
+            )
+            assert joined.message == "Joined course"
+            rejoined = await _membership(db, course_id=course_id, user_id=student.id)
+            assert rejoined.left_at is None
+            assert rejoined.blocked_at is None
+            assert await session_crud.is_course_member(
+                db, user_id=student.id, course_id=course_id
+            )
 
     asyncio.run(_run())
 

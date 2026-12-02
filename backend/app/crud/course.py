@@ -239,7 +239,7 @@ async def get_student_membership_row(
 async def add_student_membership(
     db: AsyncSession, *, course_id: UUID, user_id: UUID
 ) -> CourseMembership:
-    """Insert a STUDENT membership, or clear ``left_at`` (teacher re-enroll)."""
+    """Insert a STUDENT membership, or reactivate a soft-left one."""
     existing = await get_student_membership_row(
         db, course_id=course_id, user_id=user_id
     )
