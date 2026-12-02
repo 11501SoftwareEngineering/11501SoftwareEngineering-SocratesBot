@@ -189,7 +189,8 @@ Prompt 和 tokenizer 在應用程式行程內載入；PostgreSQL 保存完整 tr
 
 - `OPENAI_MODEL` 預設為 `openai/gpt-6-luna`。所有課程 AI 工作（包含 validity、個人報告、班級摘要）優先使用題目所選模型，未設定才用此預設。`OPENAI_VALIDITY_MODEL` 僅保留設定相容性，不再覆蓋題目模型。
 - 各任務的 timeout 與 `max_tokens` 上限（`app/services/model_client.py`）：
-  - 課程設定（`inquiry_setup`）：45 秒，上限 2400 tokens；推理模型送 `reasoning: {effort: low}`。
+  - 課程設定（`inquiry_setup`）：90 秒，上限 6400 tokens；推理模型送 `reasoning: {effort: low}`。
+  - 開場訊息（`inquiry_opening`）：45 秒，上限 1200 tokens。
   - 其他任務：60 秒，上限 4500 tokens。
   - 呼叫端可以要求更小的值，不能超過上限。超時會拋出 `ModelTimeoutError`。
 - `REASONING_MODELS`：模型目錄中的 8 個 OpenAI 模型。2026-11-20 於 OpenRouter 公開模型清單確認，這 8 個都列出 `reasoning` 參數。
@@ -215,8 +216,10 @@ Prompt 和 tokenizer 在應用程式行程內載入；PostgreSQL 保存完整 tr
 
 - 建立 topic 時，課程描述在模型呼叫前經過守門（`app/services/teacher_input.py`）：長度 20 到 6000 字；拒絕鍵盤序列、重複填充、沒有字母的文字，以及單一字母佔比過高的內容。不通過回 422，不呼叫模型。
 - 模型輸出的 topic、core_question、inquiry_focus 若為占位值（未指定、N/A 等），回 503，不儲存。
-- 背景或排除事項未指定時，回應的 `warnings` 會提醒教師在核准前確認。
-- 課程設定超過 45 秒，回 504，教師的輸入保留在前端。
+- 未指定背景時可補充通用概念；待查證條件列於 `warnings`，不假裝已搜尋。未指定排除事項時提供可編輯的適齡建議，保留相關教育主題的必要討論。
+- 核心問題預設約 150–250 個中文字，交代情境、角色、衝突與條件，最後提出一個主問題。探究重點預設約 400–700 字，以 5–6 項展開比較面向、理由或證據及反例。篇幅是預設目標，教師明確指定其他長度時優先遵守，避免湊字數。
+- 沿用原有八欄生成、依回饋修訂與開場重生流程；不新增前端控制項、單欄輔助 API 或網路搜尋功能。
+- 課程設定超過 90 秒，回 504，教師的輸入保留在前端。
 - 客戶端中止回 499 尚未實作。FastAPI 不會因為客戶端斷線而取消 handler，需要另外設計。
 
 API transport, lifecycle and retry contracts: [integration guide](../docs/AI_BACKEND_CONTRACT.md).

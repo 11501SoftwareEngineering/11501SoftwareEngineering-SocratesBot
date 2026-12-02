@@ -764,7 +764,7 @@ _STAGE1_VALIDATION = json_detail_examples(
 )
 _STAGE1_TIMEOUT = json_detail_example(
     "Model generation timed out",
-    "Course setup took longer than 45 seconds and was stopped. Your input was kept; try again or shorten the description.",
+    "Course setup took too long and was stopped. Your input was kept; try again or shorten the description.",
 )
 TOPIC_CREATE_RESPONSES.update({422: _STAGE1_VALIDATION, 504: _STAGE1_TIMEOUT})
 INQUIRY_GENERATE_RESPONSES.update({422: _STAGE1_VALIDATION, 504: _STAGE1_TIMEOUT})
