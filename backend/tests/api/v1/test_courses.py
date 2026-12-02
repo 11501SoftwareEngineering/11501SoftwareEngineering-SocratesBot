@@ -1089,6 +1089,13 @@ def _membership(
 
 
 _ALL_PERMISSIONS = ["edit_topics", "view_reports", "edit_summary", "view_members"]
+_BLACKLISTED_MEMBERSHIP = _membership(
+    "STUDENT",
+    left_at=datetime(2026, 11, 1, tzinfo=UTC),
+    blocked_at=datetime(2026, 11, 1, tzinfo=UTC),
+    blocked_by=uuid4(),
+)
+_BLACKLISTED_DETAIL = "User is blacklisted; unblock before assigning as TA"
 
 
 def test_assign_ta_without_permissions_grants_all(
@@ -1217,6 +1224,7 @@ def test_assign_ta_reactivates_a_left_membership(
     ("membership", "admin", "teacher_account", "detail"),
     [
         (_membership("TA"), False, False, "Already a TA of this course"),
+        (_BLACKLISTED_MEMBERSHIP, False, False, _BLACKLISTED_DETAIL),
         (_membership("STUDENT"), True, False, "Admins cannot be TAs"),
         (None, False, True, "Teacher accounts cannot be TAs"),
     ],
@@ -1396,6 +1404,7 @@ def test_assign_ta_check_returns_account_without_writing(
     ("membership", "admin", "teacher_account", "detail"),
     [
         (_membership("TA"), False, False, "Already a TA of this course"),
+        (_BLACKLISTED_MEMBERSHIP, False, False, _BLACKLISTED_DETAIL),
         (None, True, False, "Admins cannot be TAs"),
         (None, False, True, "Teacher accounts cannot be TAs"),
     ],

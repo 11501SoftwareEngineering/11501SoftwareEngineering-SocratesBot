@@ -489,11 +489,13 @@ _UNKNOWN_TA_PERMISSION_422 = json_detail_example(
 
 _TA_ASSIGN_400 = json_detail_examples(
     (
-        "The account is already a TA of this course, is a teacher account, or is "
-        "an admin; or its membership changed concurrently (retry)"
+        "The account is already a TA of this course, is blacklisted from it, is a "
+        "teacher account, or is an admin; or its membership changed concurrently "
+        "(retry)"
     ),
     {
         "already_ta": "Already a TA of this course",
+        "blacklisted": "User is blacklisted; unblock before assigning as TA",
         "teacher_account": "Teacher accounts cannot be TAs",
         "admin": "Admins cannot be TAs",
         "concurrent": "Course membership changed concurrently; retry",

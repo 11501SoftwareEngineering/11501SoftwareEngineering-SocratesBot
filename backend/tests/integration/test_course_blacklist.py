@@ -213,3 +213,49 @@ def test_blacklist_rejects_strangers_tas_and_other_teachers() -> None:
             assert ta.blocked_at is None
 
     asyncio.run(_run())
+
+
+@pytest.mark.integration
+def test_blacklisted_student_cannot_become_ta_until_unblocked() -> None:
+    async def _run() -> None:
+        await engine.dispose()
+        await run_migrations()
+
+        async with AsyncSessionLocal() as db:
+            teacher, student, course_id, _ = await _setup_course(db, "bl-ta")
+            await _block(db, teacher, course_id, student.id)
+            blocked = await _membership(db, course_id=course_id, user_id=student.id)
+            blocked_at, left_at = blocked.blocked_at, blocked.left_at
+
+            for check in (True, False):
+                with pytest.raises(HTTPException) as exc_info:
+                    await courses_service.assign_course_ta(
+                        db,
+                        teacher,
+                        course_id,
+                        TaAssignRequest(account_id=student.account_id, check=check),
+                    )
+                assert exc_info.value.status_code == 400
+                assert (
+                    exc_info.value.detail
+                    == "User is blacklisted; unblock before assigning as TA"
+                )
+            still_blocked = await _membership(
+                db, course_id=course_id, user_id=student.id
+            )
+            assert still_blocked.role == "STUDENT"
+            assert still_blocked.blocked_at == blocked_at
+            assert still_blocked.left_at == left_at
+
+            await courses_service.remove_course_blacklist(
+                db, teacher, course_id, student.id
+            )
+            assigned = await courses_service.assign_course_ta(
+                db, teacher, course_id, TaAssignRequest(account_id=student.account_id)
+            )
+            assert assigned.message == "TA assigned"
+            ta = await _membership(db, course_id=course_id, user_id=student.id)
+            assert ta.role == "TA"
+            assert ta.left_at is None
+
+    asyncio.run(_run())

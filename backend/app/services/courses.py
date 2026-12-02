@@ -519,6 +519,7 @@ async def remove_course_blacklist(
 
 _ALREADY_TA_DETAIL = "Already a TA of this course"
 _MEMBERSHIP_RACE_DETAIL = "Course membership changed concurrently; retry"
+_BLACKLISTED_DETAIL = "User is blacklisted; unblock before assigning as TA"
 
 
 def _ta_assign_rejected(detail: str) -> HTTPException:
@@ -572,6 +573,10 @@ def _is_active_ta(membership: CourseMembership | None) -> bool:
     )
 
 
+def _is_blacklisted(membership: CourseMembership | None) -> bool:
+    return membership is not None and membership.blocked_at is not None
+
+
 async def assign_course_ta(
     db: AsyncSession, teacher: User, course_id: UUID, payload: TaAssignRequest
 ) -> TaAssignResponse:
@@ -588,7 +593,8 @@ async def assign_course_ta(
 
     Raises:
         HTTPException: 404 course / account missing; 403 not the course
-            teacher; 400 already a TA here, a teacher account, or an admin.
+            teacher; 400 already a TA here, blacklisted here, a teacher
+            account, or an admin.
     """
     await require_course_teacher(db, teacher, course_id)
     target = await _require_assignable_account(db, payload.account_id)
@@ -603,6 +609,8 @@ async def assign_course_ta(
         )
         if _is_active_ta(membership):
             raise _ta_assign_rejected(_ALREADY_TA_DETAIL)
+        if _is_blacklisted(membership):
+            raise _ta_assign_rejected(_BLACKLISTED_DETAIL)
         return TaAssignResponse(
             user_id=target.id,
             account_id=target.account_id,
@@ -618,6 +626,8 @@ async def assign_course_ta(
     )
     if _is_active_ta(membership):
         raise _ta_assign_rejected(_ALREADY_TA_DETAIL)
+    if _is_blacklisted(membership):
+        raise _ta_assign_rejected(_BLACKLISTED_DETAIL)
 
     try:
         if membership is None:
