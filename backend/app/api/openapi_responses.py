@@ -274,16 +274,6 @@ COURSE_MEMBER_LIST_RESPONSES: dict[int | str, dict[str, Any]] = {
         AUTH_UNAUTHORIZED_DETAIL,
         AUTH_UNAUTHORIZED_DETAIL,
     ),
-    403: json_detail_examples(
-        (
-            "role=student needs the course teacher or a TA with view_members; "
-            "role=ta or no filter needs the course teacher"
-        ),
-        {
-            "students": "Course teacher or TA with view_members permission required",
-            "tas": "Course teacher required",
-        },
-    ),
     404: json_detail_example(
         "Course not found",
         "Course not found",
@@ -294,7 +284,7 @@ COURSE_MEMBER_LIST_RESPONSES: dict[int | str, dict[str, Any]] = {
             {
                 "type": "literal_error",
                 "loc": ["query", "role"],
-                "msg": "Input should be 'student' or 'ta'",
+                "msg": "Input should be 'teacher', 'ta' or 'student'",
             }
         ],
     ),

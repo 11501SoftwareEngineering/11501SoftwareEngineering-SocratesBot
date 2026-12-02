@@ -264,6 +264,17 @@ async def add_student_membership(
     return existing
 
 
+async def list_course_teachers(db: AsyncSession, course_id: UUID) -> list[User]:
+    """Instructors of ``course_id``, by account."""
+    statement = (
+        select(User)
+        .join(CourseInstructor, CourseInstructor.teacher_id == User.id)
+        .where(CourseInstructor.course_id == course_id)
+        .order_by(User.account_id.asc())
+    )
+    return list((await db.scalars(statement)).all())
+
+
 async def list_course_members(
     db: AsyncSession, course_id: UUID, *, roles: tuple[str, ...]
 ) -> list[tuple[User, CourseMembership]]:

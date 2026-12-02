@@ -788,92 +788,138 @@ def test_leave_when_not_member_is_idempotent(
     course_route_db.commit.assert_not_awaited()
 
 
+def _member_user(account: str) -> SimpleNamespace:
+    return SimpleNamespace(id=uuid4(), account_id=account, name=account.title())
+
+
 def _member_row(account: str, db_role: str = "STUDENT"):
-    user = SimpleNamespace(id=uuid4(), account_id=account, name=account.title())
     membership = SimpleNamespace(
         role=db_role, joined_at=datetime(2026, 10, 1, tzinfo=UTC)
     )
-    return user, membership
+    return _member_user(account), membership
 
 
-@pytest.mark.parametrize(
-    ("query", "db_roles"),
+def _patch_members(
+    monkeypatch: pytest.MonkeyPatch, caller_role: str | None
+) -> dict[str, SimpleNamespace]:
+    """A course whose teacher ``zed`` sorts last by account, with mixed rows."""
+    teacher = _member_user("zed")
+    rows = [
+        _member_row("alice"),
+        _member_row("bob", "TA"),
+        _member_row("carol"),
+        _member_row("dave", "TA"),
+    ]
+
+    async def list_course_members(db, course_id, *, roles):
+        return [row for row in rows if row[1].role in roles]
+
+    async def list_ta_permissions(db, *, course_id, user_ids):
+        return {user_id: ["view_members", "edit_topics"] for user_id in user_ids}
+
+    monkeypatch.setattr(
+        course_crud, "get_course_role", AsyncMock(return_value=caller_role)
+    )
+    monkeypatch.setattr(
+        course_crud, "list_course_teachers", AsyncMock(return_value=[teacher])
+    )
+    monkeypatch.setattr(course_crud, "list_course_members", list_course_members)
+    monkeypatch.setattr(course_crud, "list_ta_permissions", list_ta_permissions)
+    return {user.account_id: user for user in (teacher, *(u for u, _ in rows))}
+
+
+_CALLERS = pytest.mark.parametrize(
+    ("caller_role", "own_grants"),
     [
-        ("?role=student", ("STUDENT",)),
-        ("?role=ta", ("TA",)),
-        ("", ("STUDENT", "TA")),
+        ("TEACHER", []),
+        ("TA", ["view_members"]),
+        ("TA", ["edit_topics"]),
+        ("STUDENT", []),
+    ],
+    ids=["teacher", "ta-view-members", "ta-without-view-members", "student"],
+)
+
+
+@_CALLERS
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        (
+            "",
+            [
+                ("zed", "teacher"),
+                ("bob", "ta"),
+                ("dave", "ta"),
+                ("alice", "student"),
+                ("carol", "student"),
+            ],
+        ),
+        ("?role=teacher", [("zed", "teacher")]),
+        ("?role=ta", [("bob", "ta"), ("dave", "ta")]),
+        ("?role=student", [("alice", "student"), ("carol", "student")]),
     ],
 )
 def test_list_members_role_filter(
     query: str,
-    db_roles: tuple[str, ...],
+    expected: list[tuple[str, str]],
+    caller_role: str,
+    own_grants: list[str],
     auth_client: TestClient,
     store: FakeStore,
     course_route_db: AsyncMock,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    bearer, _ = _login(auth_client, store, "teach", UserRole.TEACHER)
-    course = _course()
-    monkeypatch.setattr(course_crud, "get_course_by_id", AsyncMock(return_value=course))
+    bearer, _ = _login(auth_client, store, "caller")
+    _patch_members(monkeypatch, caller_role)
     monkeypatch.setattr(
-        course_crud, "is_course_instructor", AsyncMock(return_value=True)
-    )
-    row = _member_row("alice")
-    list_mock = AsyncMock(return_value=[row])
-    monkeypatch.setattr(course_crud, "list_course_members", list_mock)
-
-    response = auth_client.get(
-        f"/api/v1/courses/{course.id}/members{query}",
-        headers={"Authorization": bearer},
+        course_crud, "get_ta_permissions", AsyncMock(return_value=own_grants)
     )
 
-    assert response.status_code == 200
-    assert response.json() == [
-        {
-            "user_id": str(row[0].id),
-            "account_id": "alice",
-            "name": "Alice",
-            "role": "student",
-            "joined_at": "2026-10-01T00:00:00Z",
-            "permissions": [],
-        }
-    ]
-    list_mock.assert_awaited_once_with(course_route_db, course.id, roles=db_roles)
-
-
-@pytest.mark.parametrize(
-    ("query", "instructor", "exists", "expected"),
-    [
-        ("?role=teacher", True, True, 422),
-        ("?role=bogus", True, True, 422),
-        ("", False, True, 403),
-        ("", True, False, 404),
-    ],
-)
-def test_list_members_errors(
-    query: str,
-    instructor: bool,
-    exists: bool,
-    expected: int,
-    auth_client: TestClient,
-    store: FakeStore,
-    course_route_db: AsyncMock,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    bearer, _ = _login(auth_client, store, "teach", UserRole.TEACHER)
-    monkeypatch.setattr(
-        course_crud,
-        "get_course_by_id",
-        AsyncMock(return_value=_course() if exists else None),
-    )
-    monkeypatch.setattr(
-        course_crud, "is_course_instructor", AsyncMock(return_value=instructor)
-    )
     response = auth_client.get(
         f"/api/v1/courses/{uuid4()}/members{query}",
         headers={"Authorization": bearer},
     )
+
+    assert response.status_code == 200
+    assert [(row["account_id"], row["role"]) for row in response.json()] == expected
+
+
+@pytest.mark.parametrize(
+    ("query", "course_exists", "expected", "detail"),
+    [
+        ("", True, 404, "Course not found"),
+        ("", False, 404, "Course not found"),
+        ("?role=teacher", False, 404, "Course not found"),
+        ("?role=bogus", True, 422, "Input should be 'teacher', 'ta' or 'student'"),
+    ],
+    ids=["non-member", "missing-course", "missing-course-filtered", "bogus-role"],
+)
+def test_list_members_errors(
+    query: str,
+    course_exists: bool,
+    expected: int,
+    detail: str,
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store, "outsider")
+    _patch_members(monkeypatch, None)
+    monkeypatch.setattr(
+        course_crud,
+        "get_course_by_id",
+        AsyncMock(return_value=_course() if course_exists else None),
+    )
+
+    response = auth_client.get(
+        f"/api/v1/courses/{uuid4()}/members{query}",
+        headers={"Authorization": bearer},
+    )
+
     assert response.status_code == expected
+    body = response.json()["detail"]
+    assert (body if expected == 404 else body[0]["msg"]) == detail
 
 
 def test_list_members_teacher_sees_ta_permissions(
@@ -883,83 +929,64 @@ def test_list_members_teacher_sees_ta_permissions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bearer, _ = _login(auth_client, store, "teach", UserRole.TEACHER)
-    course = _course()
-    monkeypatch.setattr(course_crud, "get_course_by_id", AsyncMock(return_value=course))
-    monkeypatch.setattr(
-        course_crud, "is_course_instructor", AsyncMock(return_value=True)
-    )
-    student_row = _member_row("alice")
-    ta_row = _member_row("bob", "TA")
-    monkeypatch.setattr(
-        course_crud,
-        "list_course_members",
-        AsyncMock(return_value=[student_row, ta_row]),
-    )
-    permissions_mock = AsyncMock(
-        return_value={ta_row[0].id: ["view_members", "edit_topics"]}
-    )
-    monkeypatch.setattr(course_crud, "list_ta_permissions", permissions_mock)
+    users = _patch_members(monkeypatch, "TEACHER")
 
     response = auth_client.get(
-        f"/api/v1/courses/{course.id}/members", headers={"Authorization": bearer}
+        f"/api/v1/courses/{uuid4()}/members", headers={"Authorization": bearer}
     )
 
     assert response.status_code == 200
-    body = response.json()
-    assert [(row["role"], row["permissions"]) for row in body] == [
-        ("student", []),
-        ("ta", ["edit_topics", "view_members"]),
+
+    def item(account: str, role: str, joined_at, permissions: list[str]) -> dict:
+        user = users[account]
+        return {
+            "user_id": str(user.id),
+            "account_id": account,
+            "name": account.title(),
+            "role": role,
+            "joined_at": joined_at,
+            "permissions": permissions,
+        }
+
+    joined = "2026-10-01T00:00:00Z"
+    granted = ["edit_topics", "view_members"]
+    assert response.json() == [
+        item("zed", "teacher", None, []),
+        item("bob", "ta", joined, granted),
+        item("dave", "ta", joined, granted),
+        item("alice", "student", joined, []),
+        item("carol", "student", joined, []),
     ]
-    permissions_mock.assert_awaited_once_with(
-        course_route_db, course_id=course.id, user_ids=[ta_row[0].id]
-    )
 
 
-@pytest.mark.parametrize(
-    ("query", "granted", "expected"),
-    [
-        ("?role=student", ["view_members"], 200),
-        ("?role=student", ["edit_topics"], 403),
-        ("?role=student", [], 403),
-        ("?role=ta", ["view_members"], 403),
-        ("", ["view_members"], 403),
-    ],
-)
-def test_list_members_as_ta(
-    query: str,
-    granted: list[str],
-    expected: int,
+@_CALLERS
+def test_list_members_ta_permissions_by_caller(
+    caller_role: str,
+    own_grants: list[str],
     auth_client: TestClient,
     store: FakeStore,
     course_route_db: AsyncMock,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    bearer, _ = _login(auth_client, store, "assist")
-    course = _course()
-    monkeypatch.setattr(course_crud, "get_course_by_id", AsyncMock(return_value=course))
-    monkeypatch.setattr(course_crud, "get_course_role", AsyncMock(return_value="TA"))
+    bearer, _ = _login(auth_client, store, "caller")
+    _patch_members(monkeypatch, caller_role)
     monkeypatch.setattr(
-        course_crud, "is_course_instructor", AsyncMock(return_value=False)
+        course_crud, "get_ta_permissions", AsyncMock(return_value=own_grants)
     )
-    monkeypatch.setattr(
-        course_crud, "get_ta_permissions", AsyncMock(return_value=granted)
-    )
-    list_mock = AsyncMock(return_value=[_member_row("alice")])
-    monkeypatch.setattr(course_crud, "list_course_members", list_mock)
 
     response = auth_client.get(
-        f"/api/v1/courses/{course.id}/members{query}",
-        headers={"Authorization": bearer},
+        f"/api/v1/courses/{uuid4()}/members", headers={"Authorization": bearer}
     )
 
-    assert response.status_code == expected
-    if expected == 200:
-        assert [row["account_id"] for row in response.json()] == ["alice"]
-        list_mock.assert_awaited_once_with(
-            course_route_db, course.id, roles=("STUDENT",)
-        )
-    else:
-        list_mock.assert_not_awaited()
+    assert response.status_code == 200
+    granted = [] if caller_role == "STUDENT" else ["edit_topics", "view_members"]
+    assert [(row["account_id"], row["permissions"]) for row in response.json()] == [
+        ("zed", []),
+        ("bob", granted),
+        ("dave", granted),
+        ("alice", []),
+        ("carol", []),
+    ]
 
 
 def test_old_add_student_endpoint_is_removed(
