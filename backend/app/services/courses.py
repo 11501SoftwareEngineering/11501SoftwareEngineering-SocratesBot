@@ -407,7 +407,7 @@ async def leave_course(db: AsyncSession, user: User, course_id: UUID) -> None:
 
 _MEMBER_ORDER = (CourseRole.TEACHER, CourseRole.TA, CourseRole.STUDENT)
 _SEES_TA_PERMISSIONS = frozenset({CourseRole.TEACHER, CourseRole.TA})
-_DB_VALUE_BY_ROLE = {role: db for db, role in _ROLE_BY_DB_VALUE.items()}
+_DB_VALUE_BY_ROLE = {role: db_value for db_value, role in _ROLE_BY_DB_VALUE.items()}
 
 
 async def list_course_members(
@@ -421,51 +421,65 @@ async def list_course_members(
     Raises:
         HTTPException: 404 if the course is missing or ``user`` is not a member.
     """
-    caller = await get_my_course_role(db, user, course_id)
-    if caller is None:
+    caller_role = await get_my_course_role(db, user, course_id)
+    if caller_role is None:
         raise course_not_found()
-    wanted = {role} if role else set(_MEMBER_ORDER)
+    requested_roles = (role,) if role else _MEMBER_ORDER
 
-    teachers = (
+    teacher_accounts = (
         await course_crud.list_course_teachers(db, course_id)
-        if CourseRole.TEACHER in wanted
+        if CourseRole.TEACHER in requested_roles
         else []
     )
-    db_roles = tuple(
-        _DB_VALUE_BY_ROLE[r] for r in wanted if r is not CourseRole.TEACHER
+    db_membership_roles = tuple(
+        _DB_VALUE_BY_ROLE[requested_role]
+        for requested_role in requested_roles
+        if requested_role is not CourseRole.TEACHER
     )
-    rows = (
-        await course_crud.list_course_members(db, course_id, roles=db_roles)
-        if db_roles
+    membership_rows = (
+        await course_crud.list_course_members(db, course_id, roles=db_membership_roles)
+        if db_membership_roles
         else []
     )
-    ta_ids = [m.id for m, ms in rows if ms.role == course_crud.MEMBERSHIP_TA]
-    ta_permissions = (
-        await course_crud.list_ta_permissions(db, course_id=course_id, user_ids=ta_ids)
-        if caller in _SEES_TA_PERMISSIONS and ta_ids
+    ta_user_ids = [
+        member_user.id
+        for member_user, membership in membership_rows
+        if membership.role == course_crud.MEMBERSHIP_TA
+    ]
+    ta_permissions_by_user = (
+        await course_crud.list_ta_permissions(
+            db, course_id=course_id, user_ids=ta_user_ids
+        )
+        if caller_role in _SEES_TA_PERMISSIONS and ta_user_ids
         else {}
     )
-    items = [
+    teacher_members = [
         CourseMemberListItem(
-            user_id=t.id,
-            account_id=t.account_id,
-            name=t.name,
+            user_id=teacher.id,
+            account_id=teacher.account_id,
+            name=teacher.name,
             role=CourseRole.TEACHER,
             joined_at=None,
         )
-        for t in teachers
-    ] + [
-        CourseMemberListItem(
-            user_id=m.id,
-            account_id=m.account_id,
-            name=m.name,
-            role=_ROLE_BY_DB_VALUE[ms.role],
-            joined_at=ms.joined_at,
-            permissions=sort_permissions(ta_permissions.get(m.id, [])),
-        )
-        for m, ms in rows
+        for teacher in teacher_accounts
     ]
-    return sorted(items, key=lambda item: _MEMBER_ORDER.index(item.role))
+    ta_and_student_members = [
+        CourseMemberListItem(
+            user_id=member_user.id,
+            account_id=member_user.account_id,
+            name=member_user.name,
+            role=_ROLE_BY_DB_VALUE[membership.role],
+            joined_at=membership.joined_at,
+            permissions=sort_permissions(
+                ta_permissions_by_user.get(member_user.id, [])
+            ),
+        )
+        for member_user, membership in membership_rows
+    ]
+    return sorted(
+        [*teacher_members, *ta_and_student_members],
+        key=lambda member: _MEMBER_ORDER.index(member.role),
+    )
 
 
 async def remove_course_student(
