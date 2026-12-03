@@ -8,6 +8,7 @@ import QueryState from '../QueryState.vue'
 import ChatInput from '../ChatInput.vue'
 import AppCheckbox from '../AppCheckbox.vue'
 import FormDialog from '../FormDialog.vue'
+import ConfirmDialog from '../ConfirmDialog.vue'
 import { setLocale } from '@/i18n'
 
 const router = createRouter({
@@ -147,6 +148,40 @@ describe('ChatInput', () => {
     expect(wrapper.emitted('send')).toBeUndefined()
     await textarea.trigger('keydown', { key: 'Enter' })
     expect(wrapper.emitted('send')?.[0]).toEqual(['第一行\n第二行'])
+  })
+})
+
+describe('ChatInput 手感動畫', () => {
+  it('Enter 送出時照常送出、按鈕沒有多出漣漪元素（jsdom 不跑動畫）', async () => {
+    const wrapper = mount(ChatInput, { props: { modelValue: '你好', remaining: 3, total: 5 } })
+    await wrapper.find('textarea').trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('send')?.[0]).toEqual(['你好'])
+    expect(wrapper.find('button[type="submit"]').element.children).toHaveLength(1)
+  })
+
+  it('剩餘回合數減少後徽章顯示新的數字，也只有一份給報讀器的文字', async () => {
+    const wrapper = mount(ChatInput, { props: { remaining: 3, total: 5 } })
+    expect(wrapper.find('[aria-live]').text()).toContain('剩餘回合數：3/5')
+    await wrapper.setProps({ remaining: 2 })
+    expect(wrapper.find('[aria-live]').text()).toContain('剩餘回合數：2/5')
+    expect(wrapper.find('[aria-live]').text()).not.toContain('3')
+  })
+})
+
+describe('ConfirmDialog bouncy', () => {
+  it('bouncy 的對話框照常開啟，按確認會送出 confirm', async () => {
+    const wrapper = mount(ConfirmDialog, {
+      props: { title: '心滿意足', open: true, bouncy: true, confirmText: '結束' },
+      attachTo: document.body,
+    })
+    await new Promise((r) => setTimeout(r))
+    expect(document.body.textContent).toContain('心滿意足')
+    const confirm = [...document.body.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === '結束',
+    )
+    confirm?.click()
+    expect(wrapper.emitted('confirm')).toHaveLength(1)
+    wrapper.unmount()
   })
 })
 
