@@ -41,6 +41,7 @@ import ChatInput from '@/components/common/ChatInput.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import QueryState from '@/components/common/QueryState.vue'
+import { messageEnter } from '@/composables/useTactile'
 import SpeakButton from '@/components/common/SpeakButton.vue'
 import { Button } from '@/components/ui/button'
 import { useChatStream } from '@/composables/useChatStream'
@@ -402,12 +403,21 @@ const remaining = computed(() => Math.max(0, maxTurns.value - usedTurns.value))
         :skeleton-count="2"
         @retry="retryLoad"
       >
-        <ol
+        <!--
+          key 用「第幾則」而不是 message_id：送出時暫時的 local-／reply- id 會在串流結束後換成後端 id，
+          或是校準時整份換成後端紀錄，用 id 當 key 會讓同一則訊息被當成新的而重播進場動畫。
+          訊息只會往後加，位置是穩定的。TransitionGroup 預設不會對第一次渲染的歷史訊息跑 enter。
+        -->
+        <TransitionGroup
+          tag="ol"
+          :css="false"
           :class="[cardClass, 'flex flex-col gap-[22px] px-4 py-2 sm:px-5']"
           :aria-label="t('chat.log')"
           aria-live="polite"
+          @before-enter="messageEnter.beforeEnter"
+          @enter="messageEnter.enter"
         >
-          <li v-for="message in messages" :key="message.message_id" class="flex flex-col">
+          <li v-for="(message, index) in messages" :key="index" class="flex flex-col">
             <ChatBubble
               :from="message.sender"
               :name="message.sender === 'student' ? studentName : undefined"
@@ -418,7 +428,12 @@ const remaining = computed(() => Math.max(0, maxTurns.value - usedTurns.value))
               </template>
             </ChatBubble>
           </li>
-          <li v-if="ending" class="chat-ending flex items-center gap-4 py-3" role="status">
+          <li
+            v-if="ending"
+            key="ending"
+            class="chat-ending flex items-center gap-4 py-3"
+            role="status"
+          >
             <span
               class="chat-ending-line chat-ending-left h-px flex-1 bg-border"
               aria-hidden="true"
@@ -431,7 +446,7 @@ const remaining = computed(() => Math.max(0, maxTurns.value - usedTurns.value))
               aria-hidden="true"
             />
           </li>
-        </ol>
+        </TransitionGroup>
 
         <div
           v-if="closed"
@@ -447,6 +462,7 @@ const remaining = computed(() => Math.max(0, maxTurns.value - usedTurns.value))
 
     <ConfirmDialog
       v-model:open="consentOpen"
+      bouncy
       :title="t('chat.goalReachedTitle')"
       :description="t('chat.goalReachedDescription')"
       :confirm-text="t('chat.endNow')"
