@@ -130,7 +130,8 @@ export default {
       teacherCannotBeTa: 'Lehrkraftkonten können keine Tutoren sein',
       alreadyTa: 'Dieses Konto ist bereits Tutor in diesem Kurs',
       blacklisted: 'Du bist für diesen Kurs gesperrt. Bitte wende dich an deine Lehrkraft.',
-      blacklistedTa: 'Dieses Konto ist in diesem Kurs gesperrt. Bitte zuerst entsperren, dann zur Assistenz machen.',
+      blacklistedTa:
+        'Dieses Konto ist in diesem Kurs gesperrt. Bitte zuerst entsperren, dann zur Assistenz machen.',
       onlyStudentsBlacklist: 'Nur Schüler/innen können gesperrt werden',
       studentNotFound: 'Schüler/in nicht gefunden',
       alreadyStaff: 'Dieses Konto ist bereits Lehrkraft oder Tutor in diesem Kurs',

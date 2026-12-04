@@ -390,7 +390,9 @@ export function createSeed(): Db {
   })
   for (let i = 1; i <= 8; i += 1) members.push(student('c-civic', i, 9))
   for (let i = 6; i <= 12; i += 1) members.push(student('c-ethic', i, 9))
-  const blacklist: DbBlock[] = [{ course_id: 'c-phil', user_id: 'u-s13', blocked_at: day(12), blocked_by: 'u-wang' },]
+  const blacklist: DbBlock[] = [
+    { course_id: 'c-phil', user_id: 'u-s13', blocked_at: day(12), blocked_by: 'u-wang' },
+  ]
 
   const topics: DbTopic[] = SEED_TOPICS.map((t) => ({
     id: t.id,

@@ -719,7 +719,9 @@ export const handlers = [
     const list = empty
       ? []
       : db.blacklist
-          .filter((b) => (courseId ? b.course_id === courseId : mine.some((c) => c.id === b.course_id)))
+          .filter((b) =>
+            courseId ? b.course_id === courseId : mine.some((c) => c.id === b.course_id),
+          )
           .sort((a, b) => b.blocked_at.localeCompare(a.blocked_at))
           .map((b) => {
             const u = userById(b.user_id)

@@ -324,7 +324,12 @@ const breadcrumbs = computed(() => [
         :aria-label="t('course.memberManagement')"
       >
         <SectionHeading :title="t('course.memberManagement')" />
-        <TabNav v-model="panel" :items="panelTabs" :label="t('course.memberManagement')" size="lg" />
+        <TabNav
+          v-model="panel"
+          :items="panelTabs"
+          :label="t('course.memberManagement')"
+          size="lg"
+        />
 
         <QueryState
           v-if="panel === 'students' && can('view_members')"

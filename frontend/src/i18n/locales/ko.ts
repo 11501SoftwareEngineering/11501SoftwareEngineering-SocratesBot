@@ -128,7 +128,8 @@ export default {
       teacherCannotBeTa: '교사 계정은 조교가 될 수 없습니다',
       alreadyTa: '이 계정은 이미 이 수업의 조교입니다',
       blacklisted: '이 수업에서 차단되어 참여할 수 없습니다. 선생님께 문의하세요.',
-      blacklistedTa: '이 계정은 이 수업에서 차단되어 있습니다. 먼저 차단을 해제한 뒤 조교로 지정하세요.',
+      blacklistedTa:
+        '이 계정은 이 수업에서 차단되어 있습니다. 먼저 차단을 해제한 뒤 조교로 지정하세요.',
       onlyStudentsBlacklist: '학생만 차단할 수 있습니다',
       studentNotFound: '이 학생을 찾을 수 없습니다',
       alreadyStaff: '이 계정은 이미 이 수업의 교사 또는 조교입니다',

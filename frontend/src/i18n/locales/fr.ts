@@ -130,7 +130,8 @@ export default {
       teacherCannotBeTa: 'Un compte enseignant ne peut pas être assistant',
       alreadyTa: 'Ce compte est déjà assistant de ce cours',
       blacklisted: 'Tu es bloqué dans ce cours. Contacte ton enseignant.',
-      blacklistedTa: 'Ce compte est bloqué dans ce cours. Débloquez-le d’abord, puis nommez-le assistant.',
+      blacklistedTa:
+        'Ce compte est bloqué dans ce cours. Débloquez-le d’abord, puis nommez-le assistant.',
       onlyStudentsBlacklist: 'Seuls les élèves peuvent être bloqués',
       studentNotFound: 'Élève introuvable',
       alreadyStaff: 'Ce compte est déjà enseignant ou assistant de ce cours',

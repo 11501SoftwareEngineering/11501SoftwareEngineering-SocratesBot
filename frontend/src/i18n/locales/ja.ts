@@ -128,7 +128,8 @@ export default {
       teacherCannotBeTa: '教員アカウントはTAにできません',
       alreadyTa: 'このアカウントはすでにこの授業のTAです',
       blacklisted: 'このコースではブロックされているため参加できません。先生に連絡してください。',
-      blacklistedTa: 'このアカウントはこのコースでブロックされています。先にブロックを解除してからアシスタントにしてください。',
+      blacklistedTa:
+        'このアカウントはこのコースでブロックされています。先にブロックを解除してからアシスタントにしてください。',
       onlyStudentsBlacklist: 'ブロックできるのは生徒だけです',
       studentNotFound: 'この生徒が見つかりません',
       alreadyStaff: 'このアカウントはすでにこの授業の教員またはTAです',

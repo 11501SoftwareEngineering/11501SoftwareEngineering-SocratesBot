@@ -130,7 +130,8 @@ export default {
       teacherCannotBeTa: "Teacher accounts can't be TAs",
       alreadyTa: 'This account is already a TA of this course',
       blacklisted: 'You are blocked from this course. Please contact your teacher.',
-      blacklistedTa: 'This account is blocked in this course. Unblock it first, then make it an assistant.',
+      blacklistedTa:
+        'This account is blocked in this course. Unblock it first, then make it an assistant.',
       onlyStudentsBlacklist: 'Only students can be blocked',
       studentNotFound: 'Student not found',
       alreadyStaff: 'This account is already a teacher or TA of this course',

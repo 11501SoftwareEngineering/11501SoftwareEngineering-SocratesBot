@@ -129,7 +129,8 @@ export default {
       teacherCannotBeTa: 'Una cuenta de docente no puede ser asistente',
       alreadyTa: 'Esta cuenta ya es asistente de este curso',
       blacklisted: 'Estás bloqueado en este curso. Contacta con tu docente.',
-      blacklistedTa: 'Esta cuenta está bloqueada en este curso. Desbloquéala primero y luego hazla asistente.',
+      blacklistedTa:
+        'Esta cuenta está bloqueada en este curso. Desbloquéala primero y luego hazla asistente.',
       onlyStudentsBlacklist: 'Solo se puede bloquear a estudiantes',
       studentNotFound: 'No se encontró al estudiante',
       alreadyStaff: 'Esta cuenta ya es docente o asistente de este curso',
