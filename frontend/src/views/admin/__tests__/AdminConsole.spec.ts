@@ -624,7 +624,13 @@ describe('管理員主控台', () => {
     vi.mocked(adminConsoleApi.getUser).mockResolvedValue({
       ...teacher,
       courses: [
-        { course_id: 'c1', course_name: '物理', course_role: 'TEACHER', joined_at: null, left_at: null },
+        {
+          course_id: 'c1',
+          course_name: '物理',
+          course_role: 'TEACHER',
+          joined_at: null,
+          left_at: null,
+        },
       ],
     })
     vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
