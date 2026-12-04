@@ -172,6 +172,8 @@ export default {
   announcements: {
     title: 'Announcements',
     empty: 'No announcements yet',
+    goToCourses: 'Go to my courses',
+    goToTeachers: 'Go to teacher management',
     welcome: {
       title: 'Welcome to SocratesBot',
       content:
