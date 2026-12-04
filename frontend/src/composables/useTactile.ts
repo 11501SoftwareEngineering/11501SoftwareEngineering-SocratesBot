@@ -7,6 +7,7 @@
  *   playSendEffect(buttonEl)                        送出鈕的白色漣漪＋圖示飛出再飛回
  *   rollNumber(wrapEl, numEl, oldValue)             數字往上翻成新的
  *   popIn(dialogContentEl)                          對話框帶彈性彈出
+ *   scrollChatToEnd(listEndEl)                      對話頁捲到最底（不被底部輸入列擋住）
  *   <TransitionGroup :css="false" @before-enter="messageEnter.beforeEnter" @enter="messageEnter.enter">
  *                                                   對話頁新訊息進場
  *
@@ -21,6 +22,64 @@ import { animate } from 'motion-v'
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) return true
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+// ── 對話頁捲到最底 ─────────────────────────────────────────
+
+/** 要求捲到底之後這段時間內頁面被鎖住（對話框打開），就等解除鎖定後再捲一次 */
+const RESCROLL_WINDOW_MS = 3000
+
+const seenAnchors = new WeakSet<Element>()
+let lastAnchor: Element | null = null
+let lastRequestAt = 0
+let lockedAt = 0
+let lockObserver: MutationObserver | null = null
+
+/** 對話框（reka-ui）打開時會在 body 加 overflow: hidden 鎖住頁面捲動 */
+function pageScrollLocked() {
+  return document.body.style.overflow === 'hidden'
+}
+
+function scrollPageToEnd(smooth: boolean) {
+  const root = document.scrollingElement ?? document.documentElement
+  if (smooth) window.scrollTo({ top: root.scrollHeight, behavior: 'smooth' })
+  else root.scrollTop = root.scrollHeight
+}
+
+function watchScrollLock() {
+  if (lockObserver || typeof MutationObserver === 'undefined') return
+  let wasLocked = pageScrollLocked()
+  lockObserver = new MutationObserver(() => {
+    const locked = pageScrollLocked()
+    if (locked === wasLocked) return
+    wasLocked = locked
+    if (locked) {
+      lockedAt = Date.now()
+      return
+    }
+    if (lastAnchor?.isConnected && lockedAt - lastRequestAt < RESCROLL_WINDOW_MS) {
+      requestAnimationFrame(() => scrollPageToEnd(!prefersReducedMotion()))
+    }
+  })
+  lockObserver.observe(document.body, { attributes: true, attributeFilter: ['style'] })
+}
+
+/**
+ * 對話頁捲到最底（新訊息、AI 回覆每收到一段時呼叫），anchor 是訊息列表最後面的元素。
+ * - 捲到整頁最底，不是把 anchor 對齊視窗底部：底部輸入列是 sticky，會蓋住視窗最下面約 80px，
+ *   對齊視窗底部的話，最新一則訊息會被輸入列擋住，看不到進場動畫
+ * - 同一個 anchor（每次進入對話頁）第一次直接跳到底，之後才用平滑捲動
+ * - 平滑捲動途中跳出對話框（例如達成目標）會鎖住頁面捲動，捲動停在半路：
+ *   等對話框關掉、解除鎖定後再捲一次
+ */
+export function scrollChatToEnd(anchor: Element | null | undefined) {
+  if (!anchor || typeof window === 'undefined') return
+  const first = !seenAnchors.has(anchor)
+  seenAnchors.add(anchor)
+  lastAnchor = anchor
+  lastRequestAt = Date.now()
+  watchScrollLock()
+  scrollPageToEnd(!first && !prefersReducedMotion())
 }
 
 /** 彈簧動畫設定：bounce 越大越彈，duration 是秒數 */

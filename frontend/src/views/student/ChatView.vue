@@ -13,7 +13,7 @@ import ChatInput from '@/components/common/ChatInput.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import QueryState from '@/components/common/QueryState.vue'
-import { messageEnter } from '@/composables/useTactile'
+import { messageEnter, scrollChatToEnd } from '@/composables/useTactile'
 import SpeakButton from '@/components/common/SpeakButton.vue'
 import { RefreshIcon, SpinnerIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -70,7 +70,7 @@ const {
 // 捲到最下面：多一則訊息、AI 回覆每收到一段、出現結束分隔線
 const listEnd = useTemplateRef<HTMLElement>('listEnd')
 function scrollToBottom() {
-  void nextTick(() => listEnd.value?.scrollIntoView({ block: 'end', behavior: 'smooth' }))
+  void nextTick(() => scrollChatToEnd(listEnd.value))
 }
 watch(() => messages.value.length, scrollToBottom)
 watch(() => messages.value[messages.value.length - 1]?.content, scrollToBottom)
