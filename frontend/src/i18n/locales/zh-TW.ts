@@ -303,8 +303,10 @@ export default {
       studentName: '學生姓名',
       studentNameHint: '會顯示在老師的學生名單',
       studentNameRequired: '請輸入學生姓名',
-      deleteStudentDescription: '刪除後「{name}」將無法登入，他的對話與報告也會一併刪除，這個動作無法復原。',
-      deleteTeacherDescription: '刪除後「{name}」將無法登入，他建立的課程也會一併刪除，這個動作無法復原。',
+      deleteStudentDescription:
+        '刪除後「{name}」將無法登入，他的對話與報告也會一併刪除，這個動作無法復原。',
+      deleteTeacherDescription:
+        '刪除後「{name}」將無法登入，他建立的課程也會一併刪除，這個動作無法復原。',
     },
     user: {
       loadError: '無法取得帳號資料',
@@ -331,11 +333,13 @@ export default {
       delete: '刪除課程',
       deleteAria: '刪除課程 {name}',
       deleteConfirmTitle: '確認刪除課程?',
-      deleteConfirmDescription: '「{name}」的探究活動、學生對話與報告都會一併刪除，這個動作無法復原。',
+      deleteConfirmDescription:
+        '「{name}」的探究活動、學生對話與報告都會一併刪除，這個動作無法復原。',
       removeMember: '退出',
       removeMemberAria: '將 {name} 退出課程',
       removeConfirmTitle: '確認將成員退出課程?',
-      removeStudentDescription: '「{name}」會被退出這門課，之前的對話會保留，之後不能再用邀請碼加入。',
+      removeStudentDescription:
+        '「{name}」會被退出這門課，之前的對話會保留，之後不能再用邀請碼加入。',
       removeTaDescription: '「{name}」的助教權限和在這門課的對話會被刪除，之後不能再用邀請碼加入。',
     },
     ai: {

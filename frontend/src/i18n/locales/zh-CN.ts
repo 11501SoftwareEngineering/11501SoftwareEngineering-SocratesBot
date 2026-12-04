@@ -298,8 +298,10 @@ export default {
       studentName: '学生姓名',
       studentNameHint: '会显示在老师的学生名单',
       studentNameRequired: '请输入学生姓名',
-      deleteStudentDescription: '删除后「{name}」将无法登录，他的对话与报告也会一并删除，此操作无法撤销。',
-      deleteTeacherDescription: '删除后「{name}」将无法登录，他创建的课程也会一并删除，此操作无法撤销。',
+      deleteStudentDescription:
+        '删除后「{name}」将无法登录，他的对话与报告也会一并删除，此操作无法撤销。',
+      deleteTeacherDescription:
+        '删除后「{name}」将无法登录，他创建的课程也会一并删除，此操作无法撤销。',
     },
     user: {
       loadError: '无法获取账号资料',
@@ -326,11 +328,13 @@ export default {
       delete: '删除课程',
       deleteAria: '删除课程 {name}',
       deleteConfirmTitle: '确认删除课程?',
-      deleteConfirmDescription: '「{name}」的探究活动、学生对话与报告都会一并删除，此操作无法撤销。',
+      deleteConfirmDescription:
+        '「{name}」的探究活动、学生对话与报告都会一并删除，此操作无法撤销。',
       removeMember: '退出',
       removeMemberAria: '将 {name} 退出课程',
       removeConfirmTitle: '确认将成员退出课程?',
-      removeStudentDescription: '「{name}」会被退出这门课，之前的对话会保留，之后不能再用邀请码加入。',
+      removeStudentDescription:
+        '「{name}」会被退出这门课，之前的对话会保留，之后不能再用邀请码加入。',
       removeTaDescription: '「{name}」的助教权限和在这门课的对话会被删除，之后不能再用邀请码加入。',
     },
     ai: {

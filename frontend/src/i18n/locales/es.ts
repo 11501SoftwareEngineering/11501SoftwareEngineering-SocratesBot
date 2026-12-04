@@ -305,8 +305,10 @@ export default {
       studentName: 'Nombre del estudiante',
       studentNameHint: 'Se muestra en las listas de estudiantes del docente',
       studentNameRequired: 'Introduce el nombre del estudiante',
-      deleteStudentDescription: '“{name}” ya no podrá iniciar sesión y se eliminarán sus conversaciones e informes. No se puede deshacer.',
-      deleteTeacherDescription: '“{name}” ya no podrá iniciar sesión y se eliminarán los cursos que creó. No se puede deshacer.',
+      deleteStudentDescription:
+        '“{name}” ya no podrá iniciar sesión y se eliminarán sus conversaciones e informes. No se puede deshacer.',
+      deleteTeacherDescription:
+        '“{name}” ya no podrá iniciar sesión y se eliminarán los cursos que creó. No se puede deshacer.',
     },
     user: {
       loadError: 'No se pudo cargar la cuenta',
@@ -333,12 +335,15 @@ export default {
       delete: 'Eliminar curso',
       deleteAria: 'Eliminar curso {name}',
       deleteConfirmTitle: '¿Eliminar el curso?',
-      deleteConfirmDescription: 'Se eliminarán todas las actividades, conversaciones e informes de “{name}”. No se puede deshacer.',
+      deleteConfirmDescription:
+        'Se eliminarán todas las actividades, conversaciones e informes de “{name}”. No se puede deshacer.',
       removeMember: 'Retirar',
       removeMemberAria: 'Retirar a {name} del curso',
       removeConfirmTitle: '¿Retirar a este miembro?',
-      removeStudentDescription: '“{name}” saldrá de este curso. Sus conversaciones se conservan y no podrá volver a unirse con el código de invitación.',
-      removeTaDescription: '“{name}” perderá sus permisos de asistente y sus conversaciones en este curso, y no podrá volver a unirse con el código de invitación.',
+      removeStudentDescription:
+        '“{name}” saldrá de este curso. Sus conversaciones se conservan y no podrá volver a unirse con el código de invitación.',
+      removeTaDescription:
+        '“{name}” perderá sus permisos de asistente y sus conversaciones en este curso, y no podrá volver a unirse con el código de invitación.',
     },
     ai: {
       title: 'Uso y eventos de IA',

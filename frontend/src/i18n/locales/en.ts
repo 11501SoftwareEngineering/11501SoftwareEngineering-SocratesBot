@@ -304,8 +304,10 @@ export default {
       studentName: 'Student name',
       studentNameHint: 'Shown in teachers’ student lists',
       studentNameRequired: 'Please enter the student’s name',
-      deleteStudentDescription: '“{name}” will no longer be able to log in, and their conversations and reports will be deleted. This cannot be undone.',
-      deleteTeacherDescription: '“{name}” will no longer be able to log in, and the courses they created will be deleted. This cannot be undone.',
+      deleteStudentDescription:
+        '“{name}” will no longer be able to log in, and their conversations and reports will be deleted. This cannot be undone.',
+      deleteTeacherDescription:
+        '“{name}” will no longer be able to log in, and the courses they created will be deleted. This cannot be undone.',
     },
     user: {
       loadError: "Couldn't load the account",
@@ -332,12 +334,15 @@ export default {
       delete: 'Delete course',
       deleteAria: 'Delete course {name}',
       deleteConfirmTitle: 'Delete this course?',
-      deleteConfirmDescription: 'All activities, student conversations and reports in “{name}” will be deleted. This cannot be undone.',
+      deleteConfirmDescription:
+        'All activities, student conversations and reports in “{name}” will be deleted. This cannot be undone.',
       removeMember: 'Remove',
       removeMemberAria: 'Remove {name} from the course',
       removeConfirmTitle: 'Remove this member?',
-      removeStudentDescription: '“{name}” will be removed from this course. Their past conversations are kept, and they can’t rejoin with the invite code.',
-      removeTaDescription: '“{name}” will lose their TA permissions and their conversations in this course, and they can’t rejoin with the invite code.',
+      removeStudentDescription:
+        '“{name}” will be removed from this course. Their past conversations are kept, and they can’t rejoin with the invite code.',
+      removeTaDescription:
+        '“{name}” will lose their TA permissions and their conversations in this course, and they can’t rejoin with the invite code.',
     },
     ai: {
       title: 'AI usage & events',

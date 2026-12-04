@@ -305,8 +305,10 @@ export default {
       studentName: 'Nom de l’étudiant',
       studentNameHint: 'Affiché dans les listes d’étudiants des enseignants',
       studentNameRequired: 'Saisissez le nom de l’étudiant',
-      deleteStudentDescription: '« {name} » ne pourra plus se connecter, et ses conversations et rapports seront supprimés. Action irréversible.',
-      deleteTeacherDescription: '« {name} » ne pourra plus se connecter, et les cours créés seront supprimés. Action irréversible.',
+      deleteStudentDescription:
+        '« {name} » ne pourra plus se connecter, et ses conversations et rapports seront supprimés. Action irréversible.',
+      deleteTeacherDescription:
+        '« {name} » ne pourra plus se connecter, et les cours créés seront supprimés. Action irréversible.',
     },
     user: {
       loadError: 'Impossible de charger le compte',
@@ -333,12 +335,15 @@ export default {
       delete: 'Supprimer le cours',
       deleteAria: 'Supprimer le cours {name}',
       deleteConfirmTitle: 'Supprimer ce cours ?',
-      deleteConfirmDescription: 'Toutes les activités, conversations et rapports de « {name} » seront supprimés. Action irréversible.',
+      deleteConfirmDescription:
+        'Toutes les activités, conversations et rapports de « {name} » seront supprimés. Action irréversible.',
       removeMember: 'Retirer',
       removeMemberAria: 'Retirer {name} du cours',
       removeConfirmTitle: 'Retirer ce membre ?',
-      removeStudentDescription: '« {name} » sera retiré de ce cours. Ses conversations sont conservées et il ne pourra pas revenir avec le code d’invitation.',
-      removeTaDescription: '« {name} » perdra ses droits d’assistant et ses conversations dans ce cours, et ne pourra pas revenir avec le code d’invitation.',
+      removeStudentDescription:
+        '« {name} » sera retiré de ce cours. Ses conversations sont conservées et il ne pourra pas revenir avec le code d’invitation.',
+      removeTaDescription:
+        '« {name} » perdra ses droits d’assistant et ses conversations dans ce cours, et ne pourra pas revenir avec le code d’invitation.',
     },
     ai: {
       title: 'Usage et événements IA',
