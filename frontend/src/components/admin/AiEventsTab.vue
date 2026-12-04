@@ -239,7 +239,9 @@ const statusClass = (value: AdminAiStatus) =>
           </thead>
           <tbody>
             <tr v-for="event in items" :key="event.id" :class="[tableClass.row, 'align-top']">
-              <td :class="[tableClass.td, 'whitespace-nowrap']">{{ formatDateTime(event.started_at) }}</td>
+              <td :class="[tableClass.td, 'whitespace-nowrap']">
+                {{ formatDateTime(event.started_at) }}
+              </td>
               <td :class="tableClass.td" :title="event.teacher.name">
                 {{ event.teacher.account_id }}
               </td>

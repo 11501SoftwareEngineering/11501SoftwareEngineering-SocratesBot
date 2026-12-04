@@ -167,7 +167,9 @@ const noOwnKey = (row: AdminAiTeacherRow) => !row.api_key_configured && !row.tea
                   :to="eventsLink(row)"
                   :class="tableLinkClass"
                   :title="row.teacher.name"
-                  :aria-label="t('adminConsole.ai.viewTeacherEvents', { account: row.teacher.account_id })"
+                  :aria-label="
+                    t('adminConsole.ai.viewTeacherEvents', { account: row.teacher.account_id })
+                  "
                 >
                   {{ row.teacher.account_id }}
                 </RouterLink>
