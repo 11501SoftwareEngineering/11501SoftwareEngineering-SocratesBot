@@ -9,6 +9,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import Select, case, func, literal_column, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +19,7 @@ from app.crud.course import MEMBERSHIP_STUDENT
 from app.models.ai_usage import AiUsageEvent
 from app.models.course import Course, CourseInstructor, CourseMembership
 from app.models.session import Session
+from app.models.teacher_ai_settings import TeacherAiSettings
 from app.models.topic import Topic
 from app.models.user import User, UserPassword
 
@@ -427,18 +429,246 @@ async def list_course_topics(db: AsyncSession, course_id: uuid.UUID) -> list[Top
     ]
 
 
-async def list_ai_usage_events(
-    db: AsyncSession, *, start: datetime, end: datetime
-) -> list[AiUsageEvent]:
-    """Return every recorded AI call in ``[start, end)`` across all teachers."""
-    return list(
-        await db.scalars(
-            select(AiUsageEvent).where(
-                AiUsageEvent.started_at >= start,
-                AiUsageEvent.started_at < end,
-            )
-        )
+@dataclass(frozen=True)
+class AiTeacherUsageRow:
+    teacher_id: uuid.UUID
+    account_id: str
+    name: str
+    api_key_configured: bool
+    request_count: int
+    # ``None`` when a successful call in range lacks the value (never a false zero).
+    total_tokens: int | None
+    server_cost_usd: Decimal | None
+    teacher_cost_usd: Decimal | None
+    failed_count: int
+    completed_count: int
+    last_used_at: datetime | None
+
+
+@dataclass(frozen=True)
+class AiEventRow:
+    id: uuid.UUID
+    started_at: datetime
+    teacher_id: uuid.UUID
+    teacher_account_id: str
+    teacher_name: str
+    course_id: uuid.UUID | None
+    course_name: str | None
+    stage: str
+    task: str
+    model_id: str
+    credential_source: str
+    status: str
+    error_reason: str | None
+    http_status: int | None
+    latency_ms: int | None
+    total_tokens: int | None
+    cost_usd: Decimal | None
+
+
+@dataclass(frozen=True)
+class AiEventStats:
+    request_count: int
+    total_tokens: int | None
+    server_cost_usd: Decimal | None
+    teacher_cost_usd: Decimal | None
+    failed_count: int
+    completed_count: int
+
+
+def _known_sum(column, *, where=None):
+    """``SUM`` over the matching calls; 0 for none.
+
+    NULL when a successful call lacks the value. Failed calls without usage
+    (e.g. HTTP 429) and still-running calls do not make the total unknown.
+    """
+    unknown_where = column.is_(None) & (AiUsageEvent.status == "success")
+    if where is not None:
+        unknown_where = unknown_where & where
+    unknown = func.count().filter(unknown_where)
+    total = func.sum(column) if where is None else func.sum(column).filter(where)
+    return case((unknown > 0, None), else_=func.coalesce(total, 0))
+
+
+def _usage_columns():
+    event = AiUsageEvent
+    return (
+        func.count().label("request_count"),
+        _known_sum(event.total_tokens).label("total_tokens"),
+        _known_sum(event.cost_usd, where=event.credential_source == "server").label(
+            "server_cost_usd"
+        ),
+        _known_sum(event.cost_usd, where=event.credential_source == "teacher").label(
+            "teacher_cost_usd"
+        ),
+        func.count().filter(event.status == "failed").label("failed_count"),
+        func.count()
+        .filter(event.status.in_(("success", "failed")))
+        .label("completed_count"),
     )
+
+
+def _event_range(start: datetime | None, end: datetime | None) -> list:
+    clauses = []
+    if start is not None:
+        clauses.append(AiUsageEvent.started_at >= start)
+    if end is not None:
+        clauses.append(AiUsageEvent.started_at < end)
+    return clauses
+
+
+async def list_ai_teacher_usage(
+    db: AsyncSession,
+    *,
+    start: datetime | None,
+    end: datetime | None,
+    super_admin_accounts: list[str],
+) -> list[AiTeacherUsageRow]:
+    """One row per teacher: every TEACHER account (except config admins) plus
+    any user with AI calls in range, including those with no usage."""
+    usage = (
+        select(
+            AiUsageEvent.teacher_id.label("teacher_id"),
+            *_usage_columns(),
+            func.max(AiUsageEvent.started_at).label("last_used_at"),
+        )
+        .where(*_event_range(start, end))
+        .group_by(AiUsageEvent.teacher_id)
+        .subquery()
+    )
+    configured = TeacherAiSettings.api_key_ciphertext.is_not(None) & (
+        TeacherAiSettings.api_key_ciphertext != ""
+    )
+    is_teacher = User.role == UserRole.TEACHER.value
+    if super_admin_accounts:
+        is_teacher = is_teacher & User.account_id.not_in(super_admin_accounts)
+    rows = (
+        await db.execute(
+            select(
+                User.id,
+                User.account_id,
+                User.name,
+                func.coalesce(configured, False).label("api_key_configured"),
+                func.coalesce(usage.c.request_count, 0).label("request_count"),
+                case(
+                    (usage.c.teacher_id.is_(None), 0), else_=usage.c.total_tokens
+                ).label("total_tokens"),
+                case(
+                    (usage.c.teacher_id.is_(None), 0), else_=usage.c.server_cost_usd
+                ).label("server_cost_usd"),
+                case(
+                    (usage.c.teacher_id.is_(None), 0), else_=usage.c.teacher_cost_usd
+                ).label("teacher_cost_usd"),
+                func.coalesce(usage.c.failed_count, 0).label("failed_count"),
+                func.coalesce(usage.c.completed_count, 0).label("completed_count"),
+                usage.c.last_used_at,
+            )
+            .outerjoin(usage, usage.c.teacher_id == User.id)
+            .outerjoin(TeacherAiSettings, TeacherAiSettings.user_id == User.id)
+            .where(is_teacher | usage.c.teacher_id.is_not(None))
+            .order_by(User.created_at, User.id)
+        )
+    ).all()
+    return [
+        AiTeacherUsageRow(
+            teacher_id=row.id,
+            account_id=row.account_id,
+            name=row.name,
+            api_key_configured=bool(row.api_key_configured),
+            request_count=int(row.request_count),
+            total_tokens=row.total_tokens,
+            server_cost_usd=row.server_cost_usd,
+            teacher_cost_usd=row.teacher_cost_usd,
+            failed_count=int(row.failed_count),
+            completed_count=int(row.completed_count),
+            last_used_at=row.last_used_at,
+        )
+        for row in rows
+    ]
+
+
+async def list_ai_events(
+    db: AsyncSession,
+    *,
+    start: datetime | None,
+    end: datetime | None,
+    teacher_id: uuid.UUID | None,
+    status: str | None,
+    stage: str | None,
+    offset: int,
+    limit: int,
+) -> tuple[list[AiEventRow], AiEventStats]:
+    """Newest AI calls first, plus totals over every call matching the filters."""
+    where = _event_range(start, end)
+    if teacher_id is not None:
+        where.append(AiUsageEvent.teacher_id == teacher_id)
+    if status is not None:
+        where.append(AiUsageEvent.status == status)
+    if stage is not None:
+        where.append(AiUsageEvent.stage == stage)
+
+    totals = (await db.execute(select(*_usage_columns()).where(*where))).one()
+    stats = AiEventStats(
+        request_count=int(totals.request_count),
+        total_tokens=totals.total_tokens,
+        server_cost_usd=totals.server_cost_usd,
+        teacher_cost_usd=totals.teacher_cost_usd,
+        failed_count=int(totals.failed_count),
+        completed_count=int(totals.completed_count),
+    )
+    event = AiUsageEvent
+    rows = (
+        await db.execute(
+            select(
+                event.id,
+                event.started_at,
+                event.teacher_id,
+                User.account_id,
+                User.name,
+                event.course_id,
+                Course.name.label("course_name"),
+                event.stage,
+                event.task,
+                event.model_id,
+                event.credential_source,
+                event.status,
+                event.error_reason,
+                event.http_status,
+                event.latency_ms,
+                event.total_tokens,
+                event.cost_usd,
+            )
+            .join(User, User.id == event.teacher_id)
+            .outerjoin(Course, Course.id == event.course_id)
+            .where(*where)
+            .order_by(event.started_at.desc(), event.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+    ).all()
+    items = [
+        AiEventRow(
+            id=row.id,
+            started_at=row.started_at,
+            teacher_id=row.teacher_id,
+            teacher_account_id=row.account_id,
+            teacher_name=row.name,
+            course_id=row.course_id,
+            course_name=row.course_name,
+            stage=row.stage,
+            task=row.task,
+            model_id=row.model_id,
+            credential_source=row.credential_source,
+            status=row.status,
+            error_reason=row.error_reason,
+            http_status=row.http_status,
+            latency_ms=row.latency_ms,
+            total_tokens=row.total_tokens,
+            cost_usd=row.cost_usd,
+        )
+        for row in rows
+    ]
+    return items, stats
 
 
 async def get_people(

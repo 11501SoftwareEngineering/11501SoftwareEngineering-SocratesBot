@@ -632,13 +632,23 @@ version: 0.2
 
 ## 管理員
 
-### 取得全系統 AI 用量
-- 功能說明: 本月（UTC）所有老師的 AI 呼叫彙總，以及每位老師的用量（依花費由高到低）。包含系統 key 與老師自有 key 的呼叫，每次呼叫計入課程建立老師；任何一筆用量不明時，該項總和為 null（不會顯示成 0）
-- 呼叫方式: GET /admin/ai/usage
-- 輸入資料: 無
-- 成功回應: `month`, `updated_at`, `request_count`, `total_tokens`, `cost_usd`, `failed_count`（已結束但不是 2xx 的呼叫，含逾時與連線失敗）, `teacher_count`, `teachers`[`teacher`[`id`, `account_id`, `name`], `request_count`, `total_tokens`, `cost_usd`, `failed_count`]
+### 取得老師 AI 使用狀況
+- 功能說明: 每位老師一列，含沒有設定 API key、沒有用量的老師。每次 AI 呼叫計入課程建立老師，系統 key 與老師自有 key 的成本分開計算（只有系統 key 由專案付費）。失敗但沒有用量的呼叫（例如 429）以 0 計；成功的呼叫缺少 token 或成本時，該項回 null（不會顯示成 0）
+- 呼叫方式: GET /admin/ai/teachers?start=&end=
+- 輸入資料: `start`、`end`（選填，`YYYY-MM-DD`，以 Asia/Taipei 解讀，當天包含在內；省略代表全部時間）
+- 成功回應: 清單[`teacher`[`id`, `account_id`, `name`], `api_key_configured`, `request_count`, `total_tokens`, `server_cost_usd`, `teacher_cost_usd`, `failed_count`, `failure_rate`（失敗 ÷ 已結束的呼叫，沒有已結束的呼叫時為 null）, `last_used_at`]
 - 錯誤:
     - 非管理員 (403)
+    - 日期格式無效或 `start` 晚於 `end` (422)
+
+### 取得 AI 事件列表
+- 功能說明: 分頁列出 AI 呼叫，新的在前；`stats` 為符合篩選條件的全部呼叫的統計，不限於目前這一頁。重試或換 key 的每一次嘗試各算一筆
+- 呼叫方式: GET /admin/ai/events?start=&end=&teacher_id=&status=&stage=&page=&page_size=
+- 輸入資料: `start`、`end`（同老師使用狀況）, `teacher_id`（選填）, `status`（選填，`success`／`failed`；進行中的呼叫只在不篩選狀態時出現）, `stage`（選填，`setup`／`dialogue`／`report`／`summary`）, `page`（預設 1）, `page_size`（預設 20，最大 100）
+- 成功回應: `items`[`id`, `started_at`, `teacher`[`id`, `account_id`, `name`], `course`[`id`, `name`]（課程已刪除時為 null）, `stage`, `task`, `model_id`, `credential_source`（`server`／`teacher`）, `status`（`pending`／`success`／`failed`）, `error_reason`（例如 `http_429`、`timeout`、`transport_error`、`output_truncated`、`model_refusal`、`schema_validation`）, `http_status`, `latency_ms`, `total_tokens`, `cost_usd`], `total`, `page`, `page_size`, `stats`[`request_count`, `total_tokens`, `server_cost_usd`, `teacher_cost_usd`, `failed_count`, `failure_rate`]
+- 錯誤:
+    - 非管理員 (403)
+    - 篩選或分頁參數無效、`start` 晚於 `end` (422)
 
 ### 取得帳號列表
 - 功能說明: 分頁列出某一類帳號，新建立的在前。設定檔超級管理員只出現在 `ADMIN`，不會出現在 `USER`／`TEACHER`

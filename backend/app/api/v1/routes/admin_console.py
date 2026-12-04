@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated
 from uuid import UUID
 
@@ -12,9 +13,11 @@ from app.api.openapi_responses import (
     ADMIN_USER_CREATE_RESPONSES,
     ADMIN_USER_DELETE_RESPONSES,
 )
+from app.core.enums import AiUsageStage
 from app.schemas.admin_console import (
     AdminAccountFilter,
-    AdminAiUsage,
+    AdminAiEventPage,
+    AdminAiTeacherRow,
     AdminCourseDetail,
     AdminCoursePage,
     AdminPasswordResetResponse,
@@ -24,6 +27,7 @@ from app.schemas.admin_console import (
     AdminUserListItem,
     AdminUserPage,
     AdminUserRenameRequest,
+    AiEventStatusFilter,
 )
 from app.services import admin_console as admin_console_service
 
@@ -32,20 +36,49 @@ router = APIRouter(prefix="/admin", tags=["admin-console"])
 Page = Annotated[int, Query(ge=1)]
 PageSize = Annotated[int, Query(ge=1, le=100)]
 Keyword = Annotated[str | None, Query(max_length=128)]
+Day = Annotated[date | None, Query(description="Inclusive Asia/Taipei date")]
 
 _NOT_FOUND = {404: {"description": "Not found"}}
 
 
-@router.get("/ai/usage", response_model=AdminAiUsage)
-async def read_ai_usage(
+@router.get("/ai/teachers", response_model=list[AdminAiTeacherRow])
+async def list_ai_teachers(
     _admin: SuperAdminUser,
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> AdminAiUsage:
-    """This UTC month's AI usage: totals, failures and one row per teacher.
+    start: Day = None,
+    end: Day = None,
+) -> list[AdminAiTeacherRow]:
+    """Every teacher's AI calls, cost by key source, failure rate and last use.
 
-    Counts server-key and teacher-key calls, attributed to the course owner.
+    ``start``/``end`` are inclusive Asia/Taipei dates; omit both for all time.
+    Calls are attributed to the course owner, with either key.
     """
-    return await admin_console_service.read_ai_usage(db)
+    return await admin_console_service.list_ai_teachers(db, start=start, end=end)
+
+
+@router.get("/ai/events", response_model=AdminAiEventPage)
+async def list_ai_events(
+    _admin: SuperAdminUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    start: Day = None,
+    end: Day = None,
+    teacher_id: UUID | None = None,
+    status: AiEventStatusFilter | None = None,
+    stage: AiUsageStage | None = None,
+    page: Page = 1,
+    page_size: PageSize = 20,
+) -> AdminAiEventPage:
+    """AI calls, newest first; ``stats`` totals every call matching the filters."""
+    return await admin_console_service.list_ai_events(
+        db,
+        start=start,
+        end=end,
+        teacher_id=teacher_id,
+        status_filter=status,
+        stage=stage,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.get("/users", response_model=AdminUserPage)
