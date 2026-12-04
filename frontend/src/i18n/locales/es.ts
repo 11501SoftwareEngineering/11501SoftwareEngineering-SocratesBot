@@ -18,7 +18,8 @@ export default {
     processing: 'Procesando…',
     loading: 'Cargando…',
     reload: 'Volver a cargar',
-    maintenanceNotice: 'El sistema se está actualizando. Se restablecerá automáticamente en unos momentos.',
+    maintenanceNotice:
+      'El sistema se está actualizando. Se restablecerá automáticamente en unos momentos.',
     newVersionNotice: 'Hay una nueva versión. Actualiza la página para usarla.',
     newVersionReload: 'Actualizar',
     search: 'Buscar',

@@ -115,4 +115,3 @@ describe('vite:preloadError', () => {
     expect(reload).toHaveBeenCalledTimes(2)
   })
 })
-

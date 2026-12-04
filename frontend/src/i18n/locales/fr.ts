@@ -18,7 +18,8 @@ export default {
     processing: 'Traitement…',
     loading: 'Chargement…',
     reload: 'Recharger',
-    maintenanceNotice: 'Le système est en cours de mise à jour. Il sera rétabli automatiquement sous peu.',
+    maintenanceNotice:
+      'Le système est en cours de mise à jour. Il sera rétabli automatiquement sous peu.',
     newVersionNotice: 'Une nouvelle version est disponible. Actualisez la page pour l’utiliser.',
     newVersionReload: 'Actualiser',
     search: 'Rechercher',

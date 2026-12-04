@@ -18,7 +18,8 @@ export default {
     processing: 'Wird verarbeitet…',
     loading: 'Wird geladen…',
     reload: 'Neu laden',
-    maintenanceNotice: 'Das System wird aktualisiert und steht in Kürze automatisch wieder zur Verfügung.',
+    maintenanceNotice:
+      'Das System wird aktualisiert und steht in Kürze automatisch wieder zur Verfügung.',
     newVersionNotice: 'Eine neue Version ist verfügbar. Zum Verwenden bitte die Seite neu laden.',
     newVersionReload: 'Aktualisieren',
     search: 'Suchen',
