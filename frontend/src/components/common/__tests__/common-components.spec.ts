@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import SearchInput from '../SearchInput.vue'
@@ -9,6 +9,11 @@ import ChatInput from '../ChatInput.vue'
 import AppCheckbox from '../AppCheckbox.vue'
 import FormDialog from '../FormDialog.vue'
 import ConfirmDialog from '../ConfirmDialog.vue'
+import CopyButton from '../CopyButton.vue'
+import FormField from '../FormField.vue'
+import TabNav from '../TabNav.vue'
+import DonutChart from '@/components/report/DonutChart.vue'
+import { Input } from '@/components/ui/input'
 import { setLocale } from '@/i18n'
 
 const router = createRouter({
@@ -217,5 +222,98 @@ describe('FormDialog', () => {
     expect(document.body.textContent).toContain('Cancel')
     await setLocale('zh-TW')
     wrapper.unmount()
+  })
+})
+
+describe('TabNav', () => {
+  const items = [
+    { key: 'a', label: '個人報告' },
+    { key: 'b', label: '全班摘要' },
+  ]
+
+  it('量不到分頁位置（jsdom）時，目前分頁仍有自己的粗底線', async () => {
+    const wrapper = mount(TabNav, { props: { items, label: '報告', modelValue: 'a' } })
+    const tabs = wrapper.findAll('button')
+    expect(wrapper.find('[data-tab-indicator]').exists()).toBe(false)
+    expect(tabs[0]!.classes()).toContain('after:bg-foreground')
+    await tabs[1]!.trigger('click')
+    expect(wrapper.emitted('update:modelValue')).toEqual([['b']])
+    await wrapper.setProps({ modelValue: 'b' })
+    expect(tabs[1]!.attributes('aria-pressed')).toBe('true')
+    expect(tabs[1]!.classes()).toContain('after:bg-foreground')
+    expect(tabs[0]!.classes()).not.toContain('after:bg-foreground')
+  })
+
+  it('量得到的時候改用一條滑動的粗底線，放在目前分頁下面', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(120)
+    const left = vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.dataset.tabKey === 'b' ? 124 : 4
+    })
+    const wrapper = mount(TabNav, { props: { items, label: '報告', modelValue: 'a' } })
+    await wrapper.vm.$nextTick()
+    const indicator = wrapper.find('[data-tab-indicator]')
+    expect(indicator.attributes('style')).toContain('left: 4px')
+    expect(indicator.attributes('style')).toContain('width: 120px')
+    expect(wrapper.findAll('button')[0]!.classes()).not.toContain('after:bg-foreground')
+    await wrapper.setProps({ modelValue: 'b' })
+    await new Promise((r) => setTimeout(r))
+    expect(wrapper.find('[data-tab-indicator]').attributes('style')).toContain('left: 124px')
+    width.mockRestore()
+    left.mockRestore()
+  })
+})
+
+describe('FormField', () => {
+  it('出現錯誤訊息時照常顯示，輸入框標成 aria-invalid（搖動在 jsdom 略過）', async () => {
+    const wrapper = mount(FormField, {
+      props: { label: '帳號' },
+      slots: {
+        default: `<template #default="field"><input v-bind="field" /></template>`,
+      },
+    })
+    await wrapper.setProps({ error: '請輸入帳號' })
+    expect(wrapper.find('[role="alert"]').text()).toBe('請輸入帳號')
+    expect(wrapper.find('input').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.find('input').attributes('style')).toBeUndefined()
+    await wrapper.setProps({ error: '' })
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+})
+
+describe('Input 聚焦手感', () => {
+  it('聚焦時浮起只用 motion-safe，減少動態的使用者只有陰影', () => {
+    const wrapper = mount(Input)
+    const classes = wrapper.find('input').classes()
+    expect(classes).toContain('motion-safe:focus-visible:-translate-y-0.5')
+    expect(classes).toContain('focus-visible:shadow-lift')
+  })
+})
+
+describe('CopyButton', () => {
+  it('複製完成換成打勾、唸出完成文字（圖示彈出在 jsdom 略過）', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve())
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const wrapper = mount(CopyButton, {
+      props: { text: 'ABC123', label: '複製代碼', doneLabel: '已複製' },
+    })
+    await wrapper.find('button').trigger('click')
+    await new Promise((r) => setTimeout(r))
+    expect(writeText).toHaveBeenCalledWith('ABC123')
+    expect(wrapper.find('button').attributes('aria-label')).toBe('已複製')
+    expect(wrapper.find('[aria-live]').text()).toBe('已複製')
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('DonutChart', () => {
+  it('每一段的長度照人數比例，中間是總人數（畫出動畫在 jsdom 直接是完成的樣子）', () => {
+    const wrapper = mount(DonutChart, { props: { counts: [1, 3], total: 4, label: '分布' } })
+    const C = 2 * Math.PI * 40
+    const segments = wrapper.findAll('[data-segment]')
+    expect(segments).toHaveLength(2)
+    expect(segments[0]!.attributes('stroke-dasharray')).toBe(`${C / 4} ${C - C / 4}`)
+    expect(wrapper.find('figcaption').text()).toBe('4')
   })
 })

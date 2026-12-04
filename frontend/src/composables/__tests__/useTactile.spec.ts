@@ -1,7 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
-import { playSendEffect, prefersReducedMotion, scrollChatToEnd, vPress } from '../useTactile'
+import {
+  playSendEffect,
+  popIcon,
+  popIn,
+  prefersReducedMotion,
+  scrollChatToEnd,
+  shake,
+  tween,
+  vCountUp,
+  vPress,
+} from '../useTactile'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -41,6 +51,80 @@ describe('手感動畫在 jsdom 不會出錯', () => {
     playSendEffect(wrapper.find('button').element)
     expect(wrapper.find('button').element.children).toHaveLength(0)
     wrapper.unmount()
+  })
+})
+
+describe('全站手感工具在 jsdom 不會出錯', () => {
+  it('popIn、shake、popIcon 不留下行內樣式；元素不存在時也不出錯', () => {
+    const el = document.createElement('div')
+    popIn(el)
+    popIn(el, false)
+    shake(el)
+    popIcon(el)
+    expect(el.getAttribute('style')).toBeNull()
+    popIn(null)
+    shake(undefined)
+    popIcon(null)
+  })
+
+  it('減少動態時 tween 直接跑到終點', () => {
+    const values: number[] = []
+    tween(0.8, (p) => values.push(p))
+    expect(values).toEqual([1])
+  })
+})
+
+describe('v-count-up', () => {
+  const countUp = (text: string) =>
+    defineComponent({
+      directives: { countUp: vCountUp },
+      props: { value: { type: String, default: text } },
+      template: '<p v-count-up>{{ value }}</p>',
+    })
+
+  it('減少動態時直接顯示原本的文字', () => {
+    const wrapper = mount(countUp('3/12'))
+    expect(wrapper.text()).toBe('3/12')
+  })
+
+  it('有動畫時從 0 數上去，只數第一個整數，最後是原本的文字', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn<(query: string) => { matches: boolean }>(() => ({ matches: false })),
+    )
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frames.push(callback)
+      return frames.length
+    })
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    const wrapper = mount(countUp('8/12'))
+    frames.shift()?.(0)
+    expect(wrapper.text()).toBe('0/12')
+    frames.shift()?.(400)
+    expect(wrapper.text()).toMatch(/^[1-7]\/12$/)
+    frames.shift()?.(800)
+    expect(wrapper.text()).toBe('8/12')
+    expect(frames).toHaveLength(0)
+  })
+
+  it('數到一半資料變了：停下來，顯示新的值', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn<(query: string) => { matches: boolean }>(() => ({ matches: false })),
+    )
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frames.push(callback)
+      return frames.length
+    })
+    vi.stubGlobal('cancelAnimationFrame', () => frames.splice(0))
+    const wrapper = mount(countUp('8'))
+    frames.shift()?.(0)
+    expect(wrapper.text()).toBe('0')
+    await wrapper.setProps({ value: '9' })
+    expect(wrapper.text()).toBe('9')
+    expect(frames).toHaveLength(0)
   })
 })
 
