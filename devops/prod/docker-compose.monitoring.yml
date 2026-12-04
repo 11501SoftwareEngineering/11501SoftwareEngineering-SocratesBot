@@ -50,7 +50,7 @@ services:
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       # Read-only image: no background plugin installs (none are needed)
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
-      # Grafana 的預設首頁幾乎是空的：直接開 AI 用量儀表
+      # Grafana 的預設首頁幾乎是空的：直接開 AI 呼叫監控
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana-dashboards/ai-usage.json
       # Used by provisioning/datasources/datasources.yml
       MONITORING_PG_HOST: db:5432
