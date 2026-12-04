@@ -330,6 +330,27 @@ async def unblacklist_membership_by_ids(
     return (result.rowcount or 0) > 0
 
 
+async def list_blacklisted_members(
+    db: AsyncSession, *, teacher_id: UUID, course_id: UUID | None = None
+) -> list[tuple[Course, User, CourseMembership]]:
+    """Blacklisted memberships in the courses ``teacher_id`` teaches, newest first."""
+    statement = (
+        select(Course, User, CourseMembership)
+        .join(CourseInstructor, CourseInstructor.course_id == Course.id)
+        .join(CourseMembership, CourseMembership.course_id == Course.id)
+        .join(User, User.id == CourseMembership.user_id)
+        .where(
+            CourseInstructor.teacher_id == teacher_id,
+            CourseMembership.blocked_at.is_not(None),
+        )
+        .order_by(CourseMembership.blocked_at.desc(), User.account_id.asc())
+    )
+    if course_id is not None:
+        statement = statement.where(Course.id == course_id)
+    result = await db.execute(statement)
+    return list(result.all())
+
+
 async def get_active_membership(
     db: AsyncSession,
     *,

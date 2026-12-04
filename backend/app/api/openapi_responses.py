@@ -337,6 +337,31 @@ COURSE_BLACKLIST_ADD_RESPONSES: dict[int | str, dict[str, Any]] = {
     ),
 }
 
+COURSE_BLACKLIST_LIST_RESPONSES: dict[int | str, dict[str, Any]] = {
+    401: json_detail_example(
+        AUTH_UNAUTHORIZED_DETAIL,
+        AUTH_UNAUTHORIZED_DETAIL,
+    ),
+    403: json_detail_example(
+        "Not a teacher account",
+        "Teacher privileges required",
+    ),
+    404: json_detail_example(
+        "course_id is not a course you teach",
+        "Course not found",
+    ),
+    422: json_detail_example(
+        "course_id is not a UUID",
+        [
+            {
+                "type": "uuid_parsing",
+                "loc": ["query", "course_id"],
+                "msg": "Input should be a valid UUID",
+            }
+        ],
+    ),
+}
+
 COURSE_BLACKLIST_REMOVE_RESPONSES: dict[int | str, dict[str, Any]] = {
     401: json_detail_example(
         AUTH_UNAUTHORIZED_DETAIL,

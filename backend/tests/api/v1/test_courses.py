@@ -1925,3 +1925,83 @@ def test_unblacklist_requires_course_teacher(
     )
 
     assert response.status_code == expected
+
+
+def test_list_blacklist_returns_the_rows(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store, "teach", UserRole.TEACHER)
+    course = _course()
+    member = SimpleNamespace(id=uuid4(), account_id="alice", name="Alice")
+    blocked_by = uuid4()
+    membership = SimpleNamespace(blocked_at=_BLOCKED_AT, blocked_by=blocked_by)
+    monkeypatch.setattr(
+        course_crud,
+        "list_blacklisted_members",
+        AsyncMock(return_value=[(course, member, membership)]),
+    )
+
+    response = auth_client.get(
+        "/api/v1/courses/blacklist", headers={"Authorization": bearer}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "course_id": str(course.id),
+            "course_name": "SE",
+            "user_id": str(member.id),
+            "account_id": "alice",
+            "name": "Alice",
+            "blocked_at": "2026-11-02T00:00:00Z",
+            "blocked_by": str(blocked_by),
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("role", "query", "expected", "detail"),
+    [
+        (UserRole.USER, "", 403, "Teacher privileges required"),
+        (UserRole.TEACHER, "?course_id={id}", 404, "Course not found"),
+    ],
+)
+def test_list_blacklist_rejected(
+    role: UserRole,
+    query: str,
+    expected: int,
+    detail: str,
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store, "caller", role)
+    course = _patch_blacklist_course(monkeypatch, instructor=False)
+    monkeypatch.setattr(
+        course_crud, "list_blacklisted_members", AsyncMock(return_value=[])
+    )
+
+    response = auth_client.get(
+        f"/api/v1/courses/blacklist{query.format(id=course.id)}",
+        headers={"Authorization": bearer},
+    )
+
+    assert response.status_code == expected
+    assert response.json()["detail"] == detail
+
+
+def test_list_blacklist_invalid_course_id_is_422(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+) -> None:
+    bearer, _ = _login(auth_client, store, "teach", UserRole.TEACHER)
+    response = auth_client.get(
+        "/api/v1/courses/blacklist?course_id=not-a-uuid",
+        headers={"Authorization": bearer},
+    )
+    assert response.status_code == 422

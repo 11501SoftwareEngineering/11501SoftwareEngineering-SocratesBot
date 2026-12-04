@@ -274,3 +274,66 @@ def test_blacklisted_student_cannot_become_ta_until_unblocked() -> None:
             assert ta.left_at is None
 
     asyncio.run(_run())
+
+
+@pytest.mark.integration
+def test_blacklist_lists_the_teachers_courses_and_filters_by_course() -> None:
+    async def _run() -> None:
+        await engine.dispose()
+        await run_migrations()
+
+        async with AsyncSessionLocal() as db:
+            teacher, first, course_a, _ = await _setup_course(db, "bl-list-a")
+            course = await course_crud.create_course_with_instructor(
+                db,
+                name="Second Course",
+                description=None,
+                created_by=teacher.id,
+                invitation_code=generate_invite_code(),
+            )
+            course_b = uuid.UUID(str(course.id))
+            second = await user_crud.create_user(
+                db,
+                account_id=f"bl-list-b-{uuid.uuid4().hex[:10]}",
+                name="Second Student",
+                password="password1",
+                role=UserRole.USER,
+            )
+            for user_id in (first.id, second.id):
+                await course_crud.add_student_membership(
+                    db, course_id=course_b, user_id=user_id
+                )
+            other_teacher, other_student, course_c, _ = await _setup_course(
+                db, "bl-list-c"
+            )
+
+            await _block(db, teacher, course_a, first.id)
+            await _block(db, teacher, course_b, second.id)
+            await _block(db, other_teacher, course_c, other_student.id)
+
+            listed = await courses_service.list_course_blacklist(db, teacher, None)
+            assert [(item.course_id, item.user_id) for item in listed] == [
+                (course_b, second.id),
+                (course_a, first.id),
+            ]
+            assert listed[0].course_name == "Second Course"
+            assert listed[0].account_id == second.account_id
+            assert listed[0].blocked_by == teacher.id
+
+            only_a = await courses_service.list_course_blacklist(db, teacher, course_a)
+            assert [(item.course_id, item.user_id) for item in only_a] == [
+                (course_a, first.id)
+            ]
+            for course_id in (course_c, uuid.uuid4()):
+                with pytest.raises(HTTPException) as exc_info:
+                    await courses_service.list_course_blacklist(db, teacher, course_id)
+                assert exc_info.value.status_code == 404
+                assert exc_info.value.detail == "Course not found"
+
+            await courses_service.remove_course_blacklist(
+                db, teacher, course_a, first.id
+            )
+            listed = await courses_service.list_course_blacklist(db, teacher, None)
+            assert [item.user_id for item in listed] == [second.id]
+
+    asyncio.run(_run())

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import ActiveUser, TeacherUser, UserAccount, get_db
 from app.api.openapi_responses import (
     COURSE_BLACKLIST_ADD_RESPONSES,
+    COURSE_BLACKLIST_LIST_RESPONSES,
     COURSE_BLACKLIST_REMOVE_RESPONSES,
     COURSE_CREATE_RESPONSES,
     COURSE_DELETE_RESPONSES,
@@ -26,6 +27,7 @@ from app.api.openapi_responses import (
 from app.core.enums import CourseRole
 from app.schemas.course import (
     CourseBlacklistAddRequest,
+    CourseBlacklistItem,
     CourseCreateRequest,
     CourseCreateResponse,
     CourseDetailResponse,
@@ -72,8 +74,8 @@ async def create_course(
     return await courses_service.create_course(db, current_user, payload)
 
 
-# Fixed-path routes are declared before ``/{courseId}`` so ``join`` is not
-# captured as a course id.
+# Fixed-path routes are declared before ``/{courseId}`` so ``join`` and
+# ``blacklist`` are not captured as a course id.
 @router.post(
     "/join",
     response_model=CourseJoinResponse,
@@ -85,6 +87,23 @@ async def join_course(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> CourseJoinResponse:
     return await courses_service.join_course(db, current_user, payload)
+
+
+@router.get(
+    "/blacklist",
+    response_model=list[CourseBlacklistItem],
+    responses=COURSE_BLACKLIST_LIST_RESPONSES,
+)
+async def list_blacklist(
+    current_user: TeacherUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    course_id: Annotated[
+        UUID | None,
+        Query(description="Only list this course; omit for all your courses"),
+    ] = None,
+) -> list[CourseBlacklistItem]:
+    """Blacklisted students in the courses you teach, newest first."""
+    return await courses_service.list_course_blacklist(db, current_user, course_id)
 
 
 @router.get(

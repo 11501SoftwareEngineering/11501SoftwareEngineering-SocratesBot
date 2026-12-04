@@ -112,6 +112,21 @@ class CourseBlacklistAddRequest(BaseModel):
     user_id: UUID = Field(examples=[_EXAMPLE_USER_ID])
 
 
+class CourseBlacklistItem(BaseModel):
+    course_id: UUID = Field(examples=[_EXAMPLE_COURSE_ID])
+    course_name: str = Field(examples=["Software Engineering"])
+    user_id: UUID = Field(examples=[_EXAMPLE_USER_ID])
+    account_id: str = Field(examples=["alice"])
+    name: str = Field(examples=["Alice"])
+    blocked_at: datetime = Field(examples=[_EXAMPLE_JOINED_AT])
+    blocked_by: UUID | None = Field(
+        examples=[None],
+        description=(
+            "Teacher who blacklisted the student; null once that account is deleted"
+        ),
+    )
+
+
 _EXAMPLE_TA_PERMISSIONS = [TaPermission.EDIT_TOPICS, TaPermission.VIEW_MEMBERS]
 
 

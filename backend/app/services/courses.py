@@ -18,6 +18,7 @@ from app.models.course import Course, CourseMembership
 from app.models.user import User
 from app.schemas.course import (
     CourseBlacklistAddRequest,
+    CourseBlacklistItem,
     CourseCreateRequest,
     CourseCreateResponse,
     CourseDetailResponse,
@@ -500,6 +501,38 @@ async def add_course_blacklist(
     except Exception:
         await db.rollback()
         raise
+
+
+async def list_course_blacklist(
+    db: AsyncSession, teacher: User, course_id: UUID | None
+) -> list[CourseBlacklistItem]:
+    """Blacklisted students in every course ``teacher`` teaches, newest first.
+
+    With ``course_id`` only that course is listed.
+
+    Raises:
+        HTTPException: with ``course_id``, 404 if it is not a course
+            ``teacher`` teaches, missing or not.
+    """
+    if course_id is not None and not await course_crud.is_course_instructor(
+        db, course_id=course_id, teacher_id=teacher.id
+    ):
+        raise course_not_found()
+    rows = await course_crud.list_blacklisted_members(
+        db, teacher_id=teacher.id, course_id=course_id
+    )
+    return [
+        CourseBlacklistItem(
+            course_id=course.id,
+            course_name=course.name,
+            user_id=member.id,
+            account_id=member.account_id,
+            name=member.name,
+            blocked_at=membership.blocked_at,
+            blocked_by=membership.blocked_by,
+        )
+        for course, member, membership in rows
+    ]
 
 
 async def remove_course_blacklist(
