@@ -275,6 +275,7 @@ export default {
     joinSubmit: '参加',
     inviteCode: 'コースコード',
     inviteCodeLabel: 'コースコード：{code}',
+    teacherLine: '担当の先生：{name}',
     inviteRequired: 'コースコードを入力してください',
     inviteLength: 'コースコードは {n} 文字です。もう一度確認してください。',
     joinFailed: '参加できませんでした。しばらくしてからお試しください。',

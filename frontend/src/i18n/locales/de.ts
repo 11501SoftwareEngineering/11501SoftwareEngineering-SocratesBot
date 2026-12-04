@@ -282,6 +282,7 @@ export default {
     joinSubmit: 'Beitreten',
     inviteCode: 'Kurscode',
     inviteCodeLabel: 'Kurscode: {code}',
+    teacherLine: 'Lehrkraft: {name}',
     inviteRequired: 'Bitte Kurscode eingeben',
     inviteLength: 'Der Kurscode hat {n} Zeichen. Bitte prüfen.',
     joinFailed: 'Beitritt fehlgeschlagen. Bitte später erneut versuchen.',

@@ -271,6 +271,7 @@ export default {
     joinSubmit: '加入',
     inviteCode: '课程代码',
     inviteCodeLabel: '课程代码：{code}',
+    teacherLine: '授课老师：{name}',
     inviteRequired: '请输入课程代码',
     inviteLength: '课程代码是 {n} 个字符，请再确认一次',
     joinFailed: '加入失败，请稍后再试',

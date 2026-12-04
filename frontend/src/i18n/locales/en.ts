@@ -277,6 +277,7 @@ export default {
     joinSubmit: 'Join',
     inviteCode: 'Course code',
     inviteCodeLabel: 'Course code: {code}',
+    teacherLine: 'Teacher: {name}',
     inviteRequired: 'Please enter a course code',
     inviteLength: 'Course codes have {n} characters. Please check again.',
     joinFailed: 'Could not join. Please try again later.',
