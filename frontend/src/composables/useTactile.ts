@@ -40,10 +40,31 @@ function pageScrollLocked() {
   return document.body.style.overflow === 'hidden'
 }
 
+/** 距離底部這麼近就直接跳過去（AI 回覆每收到一段只長一行，平滑捲動反而會跟不上） */
+const JUMP_DISTANCE_PX = 120
+/** 一次平滑捲動大約的時間；這段時間內再被要求捲到底不重來，結束後再補一次 */
+const SMOOTH_SCROLL_MS = 450
+let smoothUntil = 0
+let followUpTimer: ReturnType<typeof setTimeout> | undefined
+
 function scrollPageToEnd(smooth: boolean) {
   const root = document.scrollingElement ?? document.documentElement
-  if (smooth) window.scrollTo({ top: root.scrollHeight, behavior: 'smooth' })
-  else root.scrollTop = root.scrollHeight
+  const distance = root.scrollHeight - root.clientHeight - root.scrollTop
+  if (distance <= 1) return
+  if (!smooth || distance <= JUMP_DISTANCE_PX) {
+    root.scrollTop = root.scrollHeight
+    return
+  }
+  // 平滑捲動進行中又要求一次（串流每收到一段就會要求）：重新開始的話會一直從頭加速、越捲越落後，
+  // 所以先不動，等這次捲完再補到最底
+  const now = Date.now()
+  if (now < smoothUntil) return
+  smoothUntil = now + SMOOTH_SCROLL_MS
+  window.scrollTo({ top: root.scrollHeight, behavior: 'smooth' })
+  clearTimeout(followUpTimer)
+  followUpTimer = setTimeout(() => {
+    if (lastAnchor?.isConnected && !pageScrollLocked()) scrollPageToEnd(true)
+  }, SMOOTH_SCROLL_MS + 50)
 }
 
 function watchScrollLock() {
