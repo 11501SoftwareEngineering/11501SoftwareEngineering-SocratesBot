@@ -18,6 +18,9 @@ export default {
     processing: '処理中…',
     loading: '読み込み中…',
     reload: '再読み込み',
+    maintenanceNotice: 'システムを更新中です。しばらくすると自動的に復旧します。',
+    newVersionNotice: '新しいバージョンがあります。更新すると利用できます。',
+    newVersionReload: '更新',
     search: '検索',
     clearSearch: '検索をクリア',
     copied: 'コピーしました',
@@ -93,6 +96,7 @@ export default {
     removeFailed: '外せませんでした。しばらくしてからお試しください。',
     regenerateFailed: '再生成できませんでした。しばらくしてからお試しください。',
     api: {
+      maintenance: 'システムを更新中です。しばらくしてからもう一度お試しください。',
       invalidLogin: 'アカウントまたはパスワードが正しくありません',
       accountExists: 'このアカウント名はすでに使われています',
       accountReserved: 'このアカウント名は使用できません',

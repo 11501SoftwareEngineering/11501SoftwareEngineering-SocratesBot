@@ -18,6 +18,9 @@ export default {
     processing: 'Procesando…',
     loading: 'Cargando…',
     reload: 'Volver a cargar',
+    maintenanceNotice: 'El sistema se está actualizando. Se restablecerá automáticamente en unos momentos.',
+    newVersionNotice: 'Hay una nueva versión. Actualiza la página para usarla.',
+    newVersionReload: 'Actualizar',
     search: 'Buscar',
     clearSearch: 'Borrar búsqueda',
     copied: 'Copiado',
@@ -93,6 +96,7 @@ export default {
     removeFailed: 'No se pudo quitar. Inténtalo más tarde.',
     regenerateFailed: 'No se pudo volver a generar. Inténtalo más tarde.',
     api: {
+      maintenance: 'El sistema se está actualizando. Vuelve a intentarlo en un momento.',
       invalidLogin: 'Cuenta o contraseña incorrectas',
       accountExists: 'Este nombre de cuenta ya está en uso',
       accountReserved: 'Este nombre de cuenta no se puede usar',

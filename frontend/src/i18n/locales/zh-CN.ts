@@ -18,6 +18,9 @@ export default {
     processing: '处理中…',
     loading: '加载中…',
     reload: '重新加载',
+    maintenanceNotice: '系统更新中，稍后会自动恢复。',
+    newVersionNotice: '有新版本，刷新即可使用。',
+    newVersionReload: '刷新',
     search: '搜索',
     clearSearch: '清除搜索',
     copied: '已拷贝',
@@ -93,6 +96,7 @@ export default {
     removeFailed: '移除失败，请稍后再试',
     regenerateFailed: '重新产生失败，请稍后再试',
     api: {
+      maintenance: '系统更新中，请稍后再试',
       invalidLogin: '账号或密码错误',
       accountExists: '这个账号已经有人使用',
       accountReserved: '这个账号名称不能使用',
