@@ -10,7 +10,6 @@ import CourseDetailView from '../CourseDetailView.vue'
 import CourseManageView from '../CourseManageView.vue'
 import UserDetailView from '../UserDetailView.vue'
 import UserManageView from '../UserManageView.vue'
-import { adminApi } from '@/api/admin'
 import {
   adminConsoleApi,
   type AdminCourseDetail,
@@ -20,8 +19,6 @@ import {
 
 type Module = typeof import('@/api/adminConsole')
 type Api = Module['adminConsoleApi']
-type AdminModule = typeof import('@/api/admin')
-type TeacherApi = AdminModule['adminApi']
 
 vi.mock('@/api/adminConsole', async (importOriginal) => {
   const actual = await importOriginal<Module>()
@@ -35,16 +32,10 @@ vi.mock('@/api/adminConsole', async (importOriginal) => {
       resetUserPassword: vi.fn<Api['resetUserPassword']>(),
       getCourses: vi.fn<Api['getCourses']>(),
       getCourse: vi.fn<Api['getCourse']>(),
-    },
-  }
-})
-vi.mock('@/api/admin', async (importOriginal) => {
-  const actual = await importOriginal<AdminModule>()
-  return {
-    ...actual,
-    adminApi: {
-      createTeacher: vi.fn<TeacherApi['createTeacher']>(),
-      deleteTeacher: vi.fn<TeacherApi['deleteTeacher']>(),
+      createUser: vi.fn<Api['createUser']>(),
+      deleteUser: vi.fn<Api['deleteUser']>(),
+      deleteCourse: vi.fn<Api['deleteCourse']>(),
+      removeCourseMember: vi.fn<Api['removeCourseMember']>(),
     },
   }
 })
@@ -246,15 +237,19 @@ describe('管理員主控台', () => {
     })
     const tabs = w.findAll('[aria-pressed]').map((b) => b.text().replace(/\s+/g, ''))
     expect(tabs).toEqual(['學生120', '老師5', '管理員2'])
-    // 學生分頁沒有「新增老師」、沒有刪除
+    // 學生分頁是「新增學生」，學生也可以刪除
     expect(w.text()).not.toContain('新增老師')
-    expect(w.find('button[aria-label="刪除 王小明"]').exists()).toBe(false)
+    expect(w.text()).toContain('新增學生')
+    expect(w.find('button[aria-label="刪除 王小明"]').exists()).toBe(true)
     expect(w.find('a[href="/admin/users/u1"]').exists()).toBe(true)
   })
 
   it('帳號以表格列出，改名、重設密碼只有文字沒有圖示', async () => {
     vi.mocked(adminConsoleApi.getUsers).mockResolvedValue(
-      page([{ ...student, must_change_password: true }, { ...student, id: 'u2', name: '李小華' }]),
+      page([
+        { ...student, must_change_password: true },
+        { ...student, id: 'u2', name: '李小華' },
+      ]),
     )
     const w = await mountAt('/admin/users', UserManageView)
     expect(w.findAll('thead th').map((th) => th.text())).toEqual([
@@ -265,14 +260,17 @@ describe('管理員主控台', () => {
       '狀態',
       '操作',
     ])
-    const cells = w.findAll('tbody tr')[0]!.findAll('th, td').map((c) => c.text())
+    const cells = w
+      .findAll('tbody tr')[0]!
+      .findAll('th, td')
+      .map((c) => c.text())
     expect(cells.slice(0, 5)).toEqual(['stu1', '王小明', '2', '2026-11-01', '待修改密碼'])
     // 狀態是純文字（不是標籤），待修改密碼只換字色
     expect(w.findAll('tbody tr')[0]!.findAll('td')[3]!.classes()).toContain('text-destructive-dark')
     // 沒有特別狀態的顯示「正常」，不留空
     expect(w.findAll('tbody tr')[1]!.findAll('td')[3]!.text()).toBe('正常')
     const buttons = w.findAll('tbody tr')[0]!.findAll('button')
-    expect(buttons.map((b) => b.text())).toEqual(['改名', '重設密碼'])
+    expect(buttons.map((b) => b.text())).toEqual(['改名', '重設密碼', '刪除'])
     expect(buttons.every((b) => !b.find('svg, img').exists())).toBe(true)
   })
 
@@ -298,10 +296,12 @@ describe('管理員主控台', () => {
 
   it('老師分頁可以新增老師，並顯示初始密碼', async () => {
     vi.mocked(adminConsoleApi.getUsers).mockResolvedValue(page([teacher]))
-    vi.mocked(adminApi.createTeacher).mockResolvedValue({
+    vi.mocked(adminConsoleApi.createUser).mockResolvedValue({
       account_id: 'teach2',
       name: '陳老師',
+      role: 'TEACHER',
       password: 'init-pass-123',
+      message: 'User created',
     })
     const w = await mountAt('/admin/users?role=TEACHER', UserManageView)
     await w
@@ -316,19 +316,23 @@ describe('管理員主控台', () => {
     inputs[1]!.dispatchEvent(new Event('input'))
     document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit()
     await flushPromises()
-    expect(adminApi.createTeacher).toHaveBeenCalledWith({ account_id: 'teach2', name: '陳老師' })
+    expect(adminConsoleApi.createUser).toHaveBeenCalledWith({
+      account_id: 'teach2',
+      name: '陳老師',
+      role: 'TEACHER',
+    })
     expect(document.body.textContent).toContain('init-pass-123')
   })
 
   it('老師分頁可以刪除老師', async () => {
     vi.mocked(adminConsoleApi.getUsers).mockResolvedValue(page([teacher]))
-    vi.mocked(adminApi.deleteTeacher).mockResolvedValue({} as never)
+    vi.mocked(adminConsoleApi.deleteUser).mockResolvedValue()
     const w = await mountAt('/admin/users?role=TEACHER', UserManageView)
     await w.find('button[aria-label="刪除 林老師"]').trigger('click')
     await flushPromises()
     bodyButton('確認')!.click()
     await flushPromises()
-    expect(adminApi.deleteTeacher).toHaveBeenCalledWith('t1')
+    expect(adminConsoleApi.deleteUser).toHaveBeenCalledWith('t1')
   })
 
   it('改名：帶入原本的姓名，送出去掉前後空白的新姓名', async () => {
@@ -408,7 +412,7 @@ describe('管理員主控台', () => {
     expect(w.find('a[href="/admin/users?role=TEACHER"]').exists()).toBe(true)
   })
 
-  it('學生的帳號詳情沒有刪除，退出的課程顯示退出日期', async () => {
+  it('學生的帳號詳情可以刪除，退出的課程顯示退出日期', async () => {
     vi.mocked(adminConsoleApi.getUser).mockResolvedValue({
       ...student,
       courses: [
@@ -422,9 +426,12 @@ describe('管理員主控台', () => {
       ],
     })
     const w = await mountAt('/admin/users/u1', UserDetailView)
-    expect(w.findAll('button').map((b) => b.text())).not.toContain('刪除')
+    expect(w.findAll('button').map((b) => b.text())).toContain('刪除')
     expect(w.findAll('button').every((b) => !b.find('svg, img').exists())).toBe(true)
-    const cells = w.findAll('tbody tr')[0]!.findAll('th, td').map((c) => c.text())
+    const cells = w
+      .findAll('tbody tr')[0]!
+      .findAll('th, td')
+      .map((c) => c.text())
     expect(cells).toEqual(['哲學概論', '學生', '2026-11-02', '2026-11-20'])
     expect(w.find('a[href="/admin/courses/c1"]').exists()).toBe(true)
   })
@@ -507,6 +514,137 @@ describe('管理員主控台', () => {
     expect(new Set(classes)).toEqual(new Set(['text-h1-title']))
   })
 
+  it('學生分頁可以新增學生，並顯示初始密碼（姓名欄是「學生姓名」）', async () => {
+    vi.mocked(adminConsoleApi.getUsers).mockResolvedValue(page([student]))
+    vi.mocked(adminConsoleApi.createUser).mockResolvedValue({
+      account_id: 'stu9',
+      name: '李小華',
+      role: 'USER',
+      password: 'student-pass-9',
+      message: 'User created',
+    })
+    const w = await mountAt('/admin/users', UserManageView)
+    await w
+      .findAll('button')
+      .find((b) => b.text().includes('新增學生'))!
+      .trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('建立學生帳號')
+    const inputs = document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')
+    inputs[0]!.value = 'stu9'
+    inputs[0]!.dispatchEvent(new Event('input'))
+    inputs[1]!.value = '李小華'
+    inputs[1]!.dispatchEvent(new Event('input'))
+    document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit()
+    await flushPromises()
+    expect(adminConsoleApi.createUser).toHaveBeenCalledWith({
+      account_id: 'stu9',
+      name: '李小華',
+      role: 'USER',
+    })
+    expect(document.body.textContent).toContain('student-pass-9')
+    expect(document.body.textContent).toContain('學生姓名')
+    expect(document.body.textContent).not.toContain('教師姓名')
+  })
+
+  it('刪除學生：確認文字說明對話與報告會一起刪除', async () => {
+    vi.mocked(adminConsoleApi.getUsers).mockResolvedValue(page([student]))
+    vi.mocked(adminConsoleApi.deleteUser).mockResolvedValue()
+    const w = await mountAt('/admin/users', UserManageView)
+    await w.find('button[aria-label="刪除 王小明"]').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('他的對話與報告也會一併刪除')
+    bodyButton('確認')!.click()
+    await flushPromises()
+    expect(adminConsoleApi.deleteUser).toHaveBeenCalledWith('u1')
+  })
+
+  it('課程管理可以刪除課程', async () => {
+    vi.mocked(adminConsoleApi.getCourses).mockResolvedValue({
+      items: [
+        {
+          id: 'c1',
+          name: '哲學概論',
+          creator: { id: 't1', account_id: 'teach1', name: '林老師' },
+          instructors: [],
+          student_count: 3,
+          topic_count: 1,
+          created_at: '2026-11-01T00:00:00Z',
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 20,
+    })
+    vi.mocked(adminConsoleApi.deleteCourse).mockResolvedValue()
+    const w = await mountAt('/admin/courses', CourseManageView)
+    await w.find('button[aria-label="刪除課程 哲學概論"]').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('確認刪除課程?')
+    bodyButton('確認')!.click()
+    await flushPromises()
+    expect(adminConsoleApi.deleteCourse).toHaveBeenCalledWith('c1')
+  })
+
+  it('課程詳情：成員可以退出，沒有退出日期欄；刪除課程後回到列表', async () => {
+    vi.mocked(adminConsoleApi.getCourse).mockResolvedValue({
+      id: 'c1',
+      name: '哲學概論',
+      description: null,
+      invitation_code: 'ABC1234',
+      creator: { id: 't1', account_id: 'teach1', name: '林老師' },
+      instructors: [{ id: 't1', account_id: 'teach1', name: '林老師' }],
+      student_count: 1,
+      topic_count: 0,
+      created_at: '2026-11-01T00:00:00Z',
+      members: [
+        {
+          user: { id: 'u1', account_id: 'stu1', name: '王小明' },
+          role: 'STUDENT',
+          joined_at: '2026-11-02T00:00:00Z',
+        },
+        {
+          user: { id: 'u2', account_id: 'stu2', name: '李小華' },
+          role: 'TA',
+          joined_at: '2026-11-02T00:00:00Z',
+        },
+      ],
+      topics: [],
+    })
+    vi.mocked(adminConsoleApi.removeCourseMember).mockResolvedValue()
+    vi.mocked(adminConsoleApi.deleteCourse).mockResolvedValue()
+    const w = await mountAt('/admin/courses/c1', CourseDetailView)
+    expect(w.find('button[aria-label="將 王小明 退出課程"]').exists()).toBe(true)
+    const memberTable = w.findAll('table').slice(-1)[0]!
+    expect(memberTable.findAll('thead th').map((th) => th.text())).toEqual([
+      '姓名',
+      '帳號',
+      '身分',
+      '加入日期',
+      '操作',
+    ])
+
+    // 助教的確認文字說明權限和對話會被刪除
+    await w.find('button[aria-label="將 李小華 退出課程"]').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('助教權限和在這門課的對話會被刪除')
+    Array.from(document.querySelectorAll('[role="dialog"] button'))
+      .find((b) => b.textContent?.trim() === '退出')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    expect(adminConsoleApi.removeCourseMember).toHaveBeenCalledWith('c1', 'u2')
+
+    await w
+      .findAll('button')
+      .find((b) => b.text() === '刪除課程')!
+      .trigger('click')
+    await flushPromises()
+    bodyButton('確認')!.click()
+    await flushPromises()
+    expect(adminConsoleApi.deleteCourse).toHaveBeenCalledWith('c1')
+    expect(router.currentRoute.value.name).toBe('AdminCourses')
+  })
+
   it('課程詳情顯示活動階段、對話數與成員', async () => {
     const course: AdminCourseDetail = {
       id: 'c1',
@@ -523,7 +661,6 @@ describe('管理員主控台', () => {
           user: { id: 'u1', account_id: 'stu1', name: '王小明' },
           role: 'STUDENT',
           joined_at: '2026-11-02T00:00:00Z',
-          left_at: null,
         },
       ],
       topics: [
@@ -544,7 +681,7 @@ describe('管理員主控台', () => {
     const topicCells = topics!.findAll('tbody th, tbody td').map((c) => c.text())
     expect(topicCells).toEqual(['說謊一定是錯的嗎', '對話中', '3', '2026-11-05'])
     const memberCells = members!.findAll('tbody th, tbody td').map((c) => c.text())
-    expect(memberCells).toEqual(['王小明', 'stu1', '學生', '2026-11-02', '—'])
+    expect(memberCells).toEqual(['王小明', 'stu1', '學生', '2026-11-02', '退出'])
     expect(w.find('a[href="/admin/users/u1"]').exists()).toBe(true)
   })
 })

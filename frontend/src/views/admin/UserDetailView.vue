@@ -1,14 +1,13 @@
 <script setup lang="ts">
 /**
- * 管理員：學生／老師的帳號詳情（基本資料＋教授、加入過的課程的表格），可以改名、重設密碼；老師可以刪除。
- * API：GET /admin/users/{id}、PATCH /admin/users/{id}、POST /admin/users/{id}/reset-password、
- *      DELETE /admin/teachers/{id}
+ * 管理員：學生／老師的帳號詳情（基本資料＋教授、加入過的課程的表格），可以改名、重設密碼、刪除。
+ * API：GET／PATCH／DELETE /admin/users/{id}、POST /admin/users/{id}/reset-password
  */
 import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { adminConsoleApi, adminConsoleKeys, type AdminUserCourse } from '@/api/adminConsole'
-import DeleteTeacherDialog from '@/components/admin/DeleteTeacherDialog.vue'
+import DeleteUserDialog from '@/components/admin/DeleteUserDialog.vue'
 import RenameUserDialog from '@/components/admin/RenameUserDialog.vue'
 import ResetPasswordDialogs from '@/components/admin/ResetPasswordDialogs.vue'
 import AdminPageTitle from '@/components/admin/AdminPageTitle.vue'
@@ -47,7 +46,7 @@ function courseRoleLabel(course: AdminUserCourse) {
   return t('roles.STUDENT')
 }
 
-type Target = { id: string; account_id: string; name: string }
+type Target = { id: string; account_id: string; name: string; role: string }
 const renameTarget = ref<Target | null>(null)
 const resetTarget = ref<Target | null>(null)
 const deleteTarget = ref<Target | null>(null)
@@ -86,11 +85,7 @@ const deleteTarget = ref<Target | null>(null)
             <Button variant="secondary" @click="resetTarget = data">
               {{ t('admin.password.reset') }}
             </Button>
-            <Button
-              v-if="data.role === 'TEACHER'"
-              variant="destructive"
-              @click="deleteTarget = data"
-            >
+            <Button variant="destructive" @click="deleteTarget = data">
               {{ t('common.delete') }}
             </Button>
           </div>
@@ -152,6 +147,6 @@ const deleteTarget = ref<Target | null>(null)
 
     <RenameUserDialog v-model:target="renameTarget" />
     <ResetPasswordDialogs v-model:target="resetTarget" />
-    <DeleteTeacherDialog v-model:target="deleteTarget" @deleted="router.replace(listRoute)" />
+    <DeleteUserDialog v-model:target="deleteTarget" @deleted="router.replace(listRoute)" />
   </div>
 </template>
