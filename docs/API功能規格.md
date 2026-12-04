@@ -670,6 +670,71 @@ version: 0.2
     - 查無此老師帳號 (404)
     - 目標帳號為設定檔超級管理員，不可重設 (403)
 
+### 取得全系統 AI 用量
+- 功能說明: 本月（UTC）所有老師的 AI 呼叫彙總，以及每位老師的用量（依花費由高到低）。目前只記錄老師自有 key 的呼叫；任何一筆用量不明時，該項總和為 null（不會顯示成 0）
+- 呼叫方式: GET /admin/ai/usage
+- 輸入資料: 無
+- 成功回應: `month`, `updated_at`, `request_count`, `total_tokens`, `cost_usd`, `failed_count`（已結束但不是 2xx 的呼叫）, `teacher_count`, `teachers`[`teacher`[`id`, `account_id`, `name`], `request_count`, `total_tokens`, `cost_usd`, `failed_count`]
+- 錯誤:
+    - 非管理員 (403)
+
+### 取得帳號列表
+- 功能說明: 分頁列出某一類帳號，新建立的在前。設定檔超級管理員只出現在 `ADMIN`，不會出現在 `USER`／`TEACHER`
+- 呼叫方式: GET /admin/users?role=&q=&page=&page_size=
+- 輸入資料: `role`（`USER`（預設）／`TEACHER`／`ADMIN`）, `q`（選填，比對帳號或姓名，最長 128）, `page`（預設 1）, `page_size`（預設 20，最大 100）
+- 成功回應: `items`[`id`, `account_id`, `name`, `role`, `is_super_admin`, `must_change_password`, `course_count`（目前加入中的課程數加授課數）, `created_at`], `total`, `page`, `page_size`, `counts`（`USER`／`TEACHER`／`ADMIN` 各自符合 `q` 的人數）
+- 錯誤:
+    - 非管理員 (403)
+    - 分頁參數無效 (422)
+
+### 取得帳號詳情
+- 功能說明: 單一帳號資料與其課程（含已退出的課程）
+- 呼叫方式: GET /admin/users/{userId}
+- 輸入資料: 無
+- 成功回應: 帳號列表欄位，加上 `courses`[`course_id`, `course_name`, `course_role`（`TEACHER`／`STUDENT`／`TA`）, `joined_at`, `left_at`]
+- 錯誤:
+    - 非管理員 (403)
+    - 查無此帳號 (404)
+
+### 修改帳號姓名
+- 功能說明: 修改學生或老師的姓名
+- 呼叫方式: PATCH /admin/users/{userId}
+- 輸入資料: `name`（去除前後空白後 1–128 字）
+- 成功回應: 帳號列表的單筆欄位
+- 錯誤:
+    - 姓名空白或過長 (422)
+    - 非管理員 (403)
+    - 查無此帳號 (404)
+    - 目標帳號為設定檔超級管理員，不可修改 (403)
+
+### 重設帳號密碼
+- 功能說明: 重設學生或老師的密碼，要求下次登入修改，並登出該帳號所有裝置
+- 呼叫方式: POST /admin/users/{userId}/reset-password
+- 輸入資料: 無
+- 成功回應: `password`（一次性初始密碼）, `message`
+- 錯誤:
+    - 非管理員 (403)
+    - 查無此帳號 (404)
+    - 目標帳號為設定檔超級管理員，不可重設 (403)
+
+### 取得課程列表
+- 功能說明: 分頁列出所有課程，新建立的在前
+- 呼叫方式: GET /admin/courses?q=&page=&page_size=
+- 輸入資料: `q`（選填，比對課程名稱）, `page`, `page_size`（同帳號列表）
+- 成功回應: `items`[`id`, `name`, `creator`, `instructors`, `student_count`（目前在課程中的學生）, `topic_count`, `created_at`], `total`, `page`, `page_size`；`creator`／`instructors` 為 [`id`, `account_id`, `name`]
+- 錯誤:
+    - 非管理員 (403)
+    - 分頁參數無效 (422)
+
+### 取得課程詳情
+- 功能說明: 單一課程資料、成員與題目（唯讀）
+- 呼叫方式: GET /admin/courses/{courseId}
+- 輸入資料: 無
+- 成功回應: 課程列表欄位，加上 `description`, `invitation_code`, `members`[`user`, `role`, `joined_at`, `left_at`], `topics`[`id`, `title`, `stage`, `session_count`, `created_at`]
+- 錯誤:
+    - 非管理員 (403)
+    - 查無此課程 (404)
+
 ## 模型與語言設定補充（Chunk02）
 
 建立題目可明確傳入 `model_id`、`content_language`。老師或助教建立時，未指定模型則使用課程建立老師的預設模型，再回退到伺服器設定；失效的已儲存模型回應422。此規則不改變金鑰擁有者。PUT setup 與 POST publish 可傳入上述兩個選填欄位；省略保留原值，null／空白無效。設定讀取、儲存、AI產生、修訂、開場白允許該課程老師或有 edit_topics 的助教；發布僅允許該課程老師。
