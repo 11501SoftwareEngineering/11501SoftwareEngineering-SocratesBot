@@ -77,6 +77,7 @@ export default {
     adminCourses: '강의 관리',
     adminCourse: '강의 상세',
     adminAi: 'AI 사용량 및 이벤트',
+    adminGrafana: '모니터링',
     teacherCourses: '내 강좌',
     aiSettings: 'AI 사용량 및 키',
     course: '강좌',
@@ -278,6 +279,7 @@ export default {
     nav: '관리 메뉴',
     openMenu: '관리 메뉴 열기',
     closeMenu: '관리 메뉴 닫기',
+    opensInNewTab: ' (새 탭에서 열림)',
     columns: {
       account: '계정',
       name: '이름',

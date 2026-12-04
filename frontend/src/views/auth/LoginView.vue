@@ -11,6 +11,7 @@ import AuthCard from '@/components/common/AuthCard.vue'
 import FormField from '@/components/common/FormField.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { grafanaUrl, isGrafanaRedirect } from '@/lib/grafana'
 import { getApiErrorMessage } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
@@ -29,8 +30,11 @@ const mutation = useMutation({
   mutationFn: () => authStore.login({ account_id: form.account.trim(), password: form.password }),
   onSuccess: () => {
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    // 只接受站內路徑，避免被導到外部網站
-    if (redirect.startsWith('/') && !redirect.startsWith('//')) {
+    // Grafana 不是 SPA 的頁面（nginx 的 /grafana/），要整頁跳過去
+    if (isGrafanaRedirect(redirect)) {
+      window.location.assign(grafanaUrl)
+    } else if (redirect.startsWith('/') && !redirect.startsWith('//')) {
+      // 只接受站內路徑，避免被導到外部網站
       void router.replace(redirect)
     } else {
       void router.replace({ name: authStore.homeRoute })

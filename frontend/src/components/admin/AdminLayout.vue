@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * 管理員頁面的共用版型：左側選單（帳號管理｜課程管理｜AI 用量與事件）＋右側內容。
+ * 管理員頁面的共用版型：左側選單（帳號管理｜課程管理｜AI 用量與事件｜監控儀表板）＋右側內容。
+ *   監控儀表板是 Grafana（另開分頁），只在有設定 VITE_GRAFANA_URL 時顯示
  *   寬螢幕（lg 以上）：選單貼齊畫面左邊，內容填滿剩下的寬度；可以收起來
  *   窄螢幕：選單收起來，點了從左邊滑出；換頁、按 Esc、點旁邊就關
  * 開關按鈕在頁首「問導魷」右邊（AppHeader），狀態放在 useAdminMenu 共用。
@@ -16,9 +17,10 @@ import {
   DialogTitle,
 } from 'reka-ui'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { CloseRingIcon } from '@/components/icons'
+import { CloseRingIcon, ExternalIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { useAdminMenu } from '@/composables/useAdminMenu'
+import { grafanaUrl } from '@/lib/grafana'
 import { cn } from '@/lib/utils'
 import { useI18n } from 'vue-i18n'
 
@@ -81,6 +83,19 @@ watch(isWide, (wide) => {
               {{ item.label }}
             </RouterLink>
           </li>
+          <li v-if="grafanaUrl">
+            <a
+              :href="grafanaUrl"
+              target="_blank"
+              rel="noopener"
+              :class="cn(linkClass(false), 'flex items-center gap-2')"
+              data-testid="admin-grafana-link"
+            >
+              {{ t('routes.adminGrafana') }}
+              <ExternalIcon aria-hidden="true" class="size-4" />
+              <span class="sr-only">{{ t('adminConsole.opensInNewTab') }}</span>
+            </a>
+          </li>
         </ul>
       </nav>
     </aside>
@@ -117,6 +132,18 @@ watch(isWide, (wide) => {
                 >
                   {{ item.label }}
                 </RouterLink>
+              </li>
+              <li v-if="grafanaUrl">
+                <a
+                  :href="grafanaUrl"
+                  target="_blank"
+                  rel="noopener"
+                  :class="cn(linkClass(false), 'flex items-center gap-2')"
+                >
+                  {{ t('routes.adminGrafana') }}
+                  <ExternalIcon aria-hidden="true" class="size-4" />
+                  <span class="sr-only">{{ t('adminConsole.opensInNewTab') }}</span>
+                </a>
               </li>
             </ul>
           </nav>
