@@ -215,22 +215,33 @@ export function popIn(el: HTMLElement | null | undefined, bouncy = true) {
   void animate(el, { marginTop: [bouncy ? '20px' : '8px', '0px'] }, pop)
 }
 
-/** 左右搖一下（0.4 秒），結束後清掉行內 transform，不會蓋掉元素自己的 translate class */
-export function shake(el: HTMLElement | null | undefined) {
-  if (!el || prefersReducedMotion()) return
-  const clear = () => {
-    el.style.transform = ''
-  }
-  animate(el, { x: [0, -6, 6, -4, 4, -2, 0] }, { duration: 0.4 }).then(clear, clear)
+/*
+ * shake、popIcon 用瀏覽器原生的 Element.animate，動的是 CSS 的 translate／scale／rotate 屬性，不是 transform：
+ * - 跟元素自己的 Tailwind transform class（例如輸入框聚焦時的 -translate-y-0.5）疊在一起，不會互相蓋掉
+ * - 結束後不留下任何行內樣式（motion 的 x／scale 結束後會留下 transform: none，把 class 的位移蓋掉）
+ */
+/** 彈一下的緩動曲線：稍微超過終點再回來 */
+const OVERSHOOT = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
+
+/** 左右搖一下（0.4 秒） */
+export function shake(el: Element | null | undefined) {
+  if (!el || typeof el.animate !== 'function' || prefersReducedMotion()) return
+  el.animate(
+    ['0', '-6px', '6px', '-4px', '4px', '-2px', '0'].map((x) => ({ translate: `${x} 0` })),
+    { duration: 400, easing: 'ease-out' },
+  )
 }
 
-/** 圖示從 0.3 倍、轉 -30 度彈出來，結束後清掉行內 transform */
+/** 圖示從 0.3 倍、轉 -30 度彈出來（0.5 秒） */
 export function popIcon(el: Element | null | undefined) {
-  if (!(el instanceof HTMLElement) || prefersReducedMotion()) return
-  const clear = () => {
-    el.style.transform = ''
-  }
-  animate(el, { scale: [0.3, 1], rotate: [-30, 0] }, spring(0.5, 0.5)).then(clear, clear)
+  if (!el || typeof el.animate !== 'function' || prefersReducedMotion()) return
+  el.animate(
+    [
+      { scale: '0.3', rotate: '-30deg' },
+      { scale: '1', rotate: '0deg' },
+    ],
+    { duration: 500, easing: OVERSHOOT },
+  )
 }
 
 /**
@@ -242,6 +253,8 @@ export function tween(seconds: number, onUpdate: (progress: number) => void): ()
     onUpdate(1)
     return () => {}
   }
+  // 先畫出起點，避免第一格之前閃一下完成的樣子
+  onUpdate(0)
   let frame = 0
   let start: number | undefined
   const step = (now: number) => {
