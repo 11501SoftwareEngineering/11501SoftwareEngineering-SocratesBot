@@ -29,7 +29,9 @@ const modelValue = defineModel<string>()
       cn(
         'flex w-full resize-y rounded-lg border border-border bg-background px-4 py-3 text-base text-foreground shadow-input',
         'placeholder:text-muted-foreground/70',
-        'transition-colors hover:border-foreground focus-visible:border-foreground focus-visible:outline-none',
+        'transition-[color,background-color,border-color,box-shadow,transform] duration-200 hover:border-foreground focus-visible:border-foreground focus-visible:outline-none',
+        // 打字中微微浮起並出現陰影（useTactile 手感；減少動態時只有陰影）
+        'focus-visible:shadow-lift motion-safe:focus-visible:-translate-y-0.5',
         'disabled:cursor-not-allowed disabled:opacity-50',
         props.class,
       )

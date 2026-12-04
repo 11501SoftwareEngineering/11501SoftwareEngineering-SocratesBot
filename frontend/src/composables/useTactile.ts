@@ -3,10 +3,14 @@
  * 動畫用 motion-v（Motion for Vue）的 animate()。
  *
  * 用法：
- *   <button v-press>…</button>                      按下縮小、放開彈回；disabled 的按鈕不會動
+ *   <button v-press>…</button>                      按下縮小、放開彈回；disabled 的按鈕（或包著 disabled 輸入框的外框）不會動
  *   playSendEffect(buttonEl)                        送出鈕的白色漣漪＋圖示飛出再飛回
  *   rollNumber(wrapEl, numEl, oldValue)             數字往上翻成新的
- *   popIn(dialogContentEl)                          對話框帶彈性彈出
+ *   popIn(dialogContentEl, bouncy)                  對話框彈出；bouncy=false 是所有對話框用的溫和版
+ *   shake(el)                                       左右搖一下（表單欄位出現錯誤）
+ *   popIcon(el)                                     圖示轉一下彈出來（複製完成的勾、勾選方塊）
+ *   <dd v-count-up>{{ value }}</dd>                 文字裡第一個整數從 0 數上去（報告的統計數字）
+ *   tween(seconds, (progress) => …)                 自己畫的數值動畫（甜甜圈圖），回傳停止函式
  *   scrollChatToEnd(listEndEl)                      對話頁捲到最底（不被底部輸入列擋住）
  *   <TransitionGroup :css="false" @before-enter="messageEnter.beforeEnter" @enter="messageEnter.enter">
  *                                                   對話頁新訊息進場
@@ -120,7 +124,11 @@ export const vPress: Directive<PressEl> = {
       void animate(el, { scale: 1 }, spring(0.6, 0.45))
     }
     const down = () => {
-      if (prefersReducedMotion() || el.matches(':disabled, [aria-disabled="true"]')) return
+      if (
+        prefersReducedMotion() ||
+        el.matches(':disabled, [aria-disabled="true"], :has(> input:disabled)')
+      )
+        return
       pressed = true
       void animate(el, { scale: 0.92 }, { duration: 0.08 })
     }
@@ -192,14 +200,102 @@ export function rollNumber(
   animate(numEl, { y: ['100%', '0%'] }, spring(0.3, 0.5)).then(clear, clear)
 }
 
-/** 對話框彈出：scale 0.85→1、往上 20px，彈簧 bounce 0.45／0.6 秒（不碰 transform，因為對話框靠它置中） */
-export function popIn(el: HTMLElement | null | undefined) {
+/**
+ * 對話框彈出（不碰 transform，因為對話框靠它置中）：
+ * - bouncy（值得慶祝的時刻，例如達成學習目標）：scale 0.85→1、往上 20px，彈簧 bounce 0.45／0.6 秒
+ * - 溫和版（其他所有對話框）：scale 0.94→1、往上 8px，彈簧 bounce 0.3／0.45 秒
+ */
+export function popIn(el: HTMLElement | null | undefined, bouncy = true) {
   if (!el || prefersReducedMotion()) return
   // Tailwind v3 的置中（-translate-x/y-1/2）和縮放都是用 --tw-* 變數組成 transform，所以改變數與 margin
-  const pop = spring(0.45, 0.6)
+  const pop = bouncy ? spring(0.45, 0.6) : spring(0.3, 0.45)
+  const from = bouncy ? 0.85 : 0.94
   void animate(el, { opacity: [0, 1] }, { duration: 0.2 })
-  void animate(el, { '--tw-scale-x': [0.85, 1], '--tw-scale-y': [0.85, 1] }, pop)
-  void animate(el, { marginTop: ['20px', '0px'] }, pop)
+  void animate(el, { '--tw-scale-x': [from, 1], '--tw-scale-y': [from, 1] }, pop)
+  void animate(el, { marginTop: [bouncy ? '20px' : '8px', '0px'] }, pop)
+}
+
+/** 左右搖一下（0.4 秒），結束後清掉行內 transform，不會蓋掉元素自己的 translate class */
+export function shake(el: HTMLElement | null | undefined) {
+  if (!el || prefersReducedMotion()) return
+  const clear = () => {
+    el.style.transform = ''
+  }
+  animate(el, { x: [0, -6, 6, -4, 4, -2, 0] }, { duration: 0.4 }).then(clear, clear)
+}
+
+/** 圖示從 0.3 倍、轉 -30 度彈出來，結束後清掉行內 transform */
+export function popIcon(el: Element | null | undefined) {
+  if (!(el instanceof HTMLElement) || prefersReducedMotion()) return
+  const clear = () => {
+    el.style.transform = ''
+  }
+  animate(el, { scale: [0.3, 1], rotate: [-30, 0] }, spring(0.5, 0.5)).then(clear, clear)
+}
+
+/**
+ * 從 0 到 1 的數值動畫（先快後慢），每一格呼叫 onUpdate(progress)，最後一定會呼叫 onUpdate(1)。
+ * 回傳停止函式（停止時不會再呼叫 onUpdate）。減少動態時直接 onUpdate(1)。
+ */
+export function tween(seconds: number, onUpdate: (progress: number) => void): () => void {
+  if (prefersReducedMotion() || typeof requestAnimationFrame === 'undefined') {
+    onUpdate(1)
+    return () => {}
+  }
+  let frame = 0
+  let start: number | undefined
+  const step = (now: number) => {
+    start ??= now
+    const t = Math.min((now - start) / (seconds * 1000), 1)
+    onUpdate(1 - (1 - t) ** 3)
+    if (t < 1) frame = requestAnimationFrame(step)
+  }
+  frame = requestAnimationFrame(step)
+  return () => cancelAnimationFrame(frame)
+}
+
+type CountEl = HTMLElement & { __countStop?: () => void }
+
+/** 找出元素裡第一個含有整數的文字節點 */
+function firstNumberText(el: Element) {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const match = /\d+/.exec(node.nodeValue ?? '')
+    if (match) return { node, match }
+  }
+  return null
+}
+
+/**
+ * 數字往上數：掛上時把文字裡第一個整數從 0 數到原本的值（約 0.8 秒），其他文字不動（例如「3/12」只數 3）。
+ * 只改畫面上的文字節點；元素要更新（數字變了）或移除前先停下來、把原文字還回去，Vue 才比對得到。
+ */
+export const vCountUp: Directive<CountEl> = {
+  mounted(el) {
+    if (prefersReducedMotion()) return
+    const found = firstNumberText(el)
+    if (!found) return
+    const { node, match } = found
+    const original = node.nodeValue ?? ''
+    const target = Number(match[0])
+    if (!target) return
+    const before = original.slice(0, match.index)
+    const after = original.slice(match.index + match[0].length)
+    const stop = tween(0.8, (p) => {
+      node.nodeValue = p >= 1 ? original : `${before}${Math.round(target * p)}${after}`
+    })
+    el.__countStop = () => {
+      stop()
+      node.nodeValue = original
+      el.__countStop = undefined
+    }
+  },
+  beforeUpdate(el) {
+    el.__countStop?.()
+  },
+  beforeUnmount(el) {
+    el.__countStop?.()
+  },
 }
 
 /**

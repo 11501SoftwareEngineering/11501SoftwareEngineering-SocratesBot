@@ -7,15 +7,21 @@
  *   <AppCheckbox v-model="isAnonymous" label="匿名分享我的結論" />
  *
  * - 點文字也能切換；空白鍵可以切換（用原生 checkbox，鍵盤和螢幕報讀器都支援）
+ * - 方框按下有縮放回彈手感（v-press），勾起來時勾勾轉一下彈出來
  * - 文字用 label 屬性傳，不用 slot：label 和 checkbox 用 for / id 明確綁在一起，
  *   靜態檢查（SonarCloud 無障礙規則）才看得出這個 label 有文字、有對應的控制項
  */
-import { useId } from 'vue'
+import { nextTick, ref, useId, watch } from 'vue'
 import { CheckboxCheckedIcon, CheckboxUncheckedIcon } from '@/components/icons'
+import { popIcon, vPress } from '@/composables/useTactile'
 
 defineProps<{ label: string; disabled?: boolean }>()
 const checked = defineModel<boolean>({ default: false })
 const id = useId()
+const boxEl = ref<HTMLElement | null>(null)
+watch(checked, (value) => {
+  if (value) void nextTick(() => popIcon(boxEl.value?.querySelector('img, svg')))
+})
 </script>
 
 <template>
@@ -24,6 +30,8 @@ const id = useId()
     class="inline-flex cursor-pointer items-center gap-2 text-body-lg text-foreground select-none has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"
   >
     <span
+      ref="boxEl"
+      v-press
       class="relative inline-flex size-6 shrink-0 rounded-md has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50"
     >
       <input

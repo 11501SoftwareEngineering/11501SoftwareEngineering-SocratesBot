@@ -18,12 +18,11 @@
  *
  * - loading 時按鈕會變成「處理中…」並且不能再按，避免重複送出
  * - 按 Esc、點背景或「取消」都會關閉
- * - bouncy：打開時帶彈性彈出（縮放 0.85→1、由下往上 20px），給值得慶祝的時刻用（例如達成學習目標）；
- *   其他對話框不要開。使用者設定減少動態效果時不動
+ * - 所有對話框打開時都會溫和彈出（DialogContent 處理）。bouncy：改成彈性比較大的版本
+ *   （縮放 0.85→1、由下往上 20px），給值得慶祝的時刻用（例如達成學習目標）。使用者設定減少動態效果時不動
  * - 開啟時焦點會移到對話框裡，關閉後回到原本的按鈕（reka-ui 自動處理）
  */
 import { Button } from '@/components/ui/button'
-import { popIn } from '@/composables/useTactile'
 import {
   Dialog,
   DialogClose,
@@ -37,7 +36,7 @@ import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     title: string
     description?: string
@@ -54,7 +53,7 @@ const props = withDefaults(
      * 確認鈕放左邊、取消鈕改成主色放右邊。Figma「P11_Confirm」離開提醒：左「離開」（紅）右「留下」（主色）
      */
     confirmFirst?: boolean
-    /** 打開時帶彈性彈出 */
+    /** 打開時彈性比較大（值得慶祝的時刻） */
     bouncy?: boolean
   }>(),
   {
@@ -65,11 +64,6 @@ const props = withDefaults(
     bouncy: false,
   },
 )
-
-// 對話框內容一掛上就會送出這個事件（reka-ui 的焦點管理），event.target 就是對話框本體
-function onOpenAutoFocus(event: Event) {
-  if (props.bouncy) popIn(event.target as HTMLElement)
-}
 
 const open = defineModel<boolean>('open', { default: false })
 defineEmits<{ confirm: [] }>()
@@ -84,7 +78,7 @@ defineEmits<{ confirm: [] }>()
   <Dialog v-model:open="open">
     <DialogContent
       :show-close-button="false"
-      @open-auto-focus="onOpenAutoFocus"
+      :bouncy="bouncy"
       class="w-[calc(100%-2rem)] rounded-2xl border-0 bg-card p-8 shadow-elevated sm:max-w-[404px]"
       :class="centered ? 'gap-6' : 'gap-4'"
     >

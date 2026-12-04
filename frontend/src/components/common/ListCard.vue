@@ -4,7 +4,8 @@
  *   左邊：標題（H4 20px）＋說明（Body1 18px）；右邊：0～2 個 Small 按鈕
  *   Expand=Yes：標題下方多一段展開內容（例如學生名單）
  *   Highlight=Yes：輔色底，用來標示目前選中的項目
- *   hover（可以點的卡片）：米白底＋文字輔色外框
+ *   hover（可以點的卡片）：米白底＋文字輔色外框，微微浮起＋陰影；按下標題（整張卡片）時稍微縮小。
+ *     卡片裡的動作按鈕按下時卡片不縮（只看帶 data-card-target 的標題）
  *
  * 用法：
  *   <ListCard title="帳號：wang" description="王老師">
@@ -63,10 +64,12 @@ const titleAttrs = computed(() => {
   <article
     :class="
       cn(
-        'relative flex flex-row justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-elevated transition-colors sm:gap-4',
+        'relative flex flex-row justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-elevated transition-[color,background-color,border-color,box-shadow,transform] duration-200 sm:gap-4',
         $slots.details && showDetails ? 'items-start' : 'items-center',
         interactive &&
           'hover:border-[1.5px] hover:border-muted-foreground hover:bg-background focus-within:ring-[3px] focus-within:ring-ring/50',
+        interactive &&
+          'motion-safe:hover:-translate-y-0.5 hover:shadow-lift has-[[data-card-target]:active]:scale-[0.99]',
         highlight &&
           'border-[1.5px] border-muted-foreground bg-secondary/80 hover:bg-secondary hover:brightness-[0.8]',
         props.class,
@@ -80,6 +83,7 @@ const titleAttrs = computed(() => {
         :title="title"
         class="block w-full text-left text-h2-title text-foreground outline-none max-sm:line-clamp-2 max-sm:break-words sm:truncate"
         :class="interactive && 'after:absolute after:inset-0 after:rounded-2xl'"
+        :data-card-target="interactive || undefined"
       >
         {{ title }}
       </component>
