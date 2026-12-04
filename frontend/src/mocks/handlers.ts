@@ -126,6 +126,11 @@ function profile(user: DbUser) {
 
 const userById = (id: string) => db.users.find((u) => u.id === id)
 
+/** 這個學生是否在課程黑名單中 */
+function isBlocked(courseId: string, userId: string) {
+  return db.blacklist.some((b) => b.course_id === courseId && b.user_id === userId)
+}
+
 function membership(
   user: DbUser,
   course: DbCourse,
@@ -752,6 +757,7 @@ export const handlers = [
     db.summaries = db.summaries.filter((s) => !topicIds.includes(s.topic_id))
     db.topics = db.topics.filter((t) => t.course_id !== course.id)
     db.members = db.members.filter((m) => m.course_id !== course.id)
+    db.blacklist = db.blacklist.filter((b) => b.course_id !== course.id)
     db.courses = db.courses.filter((c) => c.id !== course.id)
     return noContent()
   }),
@@ -767,6 +773,7 @@ export const handlers = [
     const access = membership(user, course)
     if (access?.role === 'student') return fail(400, 'Already enrolled in this course')
     if (access) return fail(400, 'Already a teacher or TA of this course')
+    if (isBlocked(course.id, user.id)) return fail(400, 'Blacklisted from this course')
     db.members.push({
       course_id: course.id,
       user_id: user.id,
@@ -861,6 +868,99 @@ export const handlers = [
     return noContent()
   }),
 
+  // ===== 黑名單（後端 #320）、老師用帳號新增學生（後端還沒有，提案見 PR 說明） =====
+  route('members', 'get', '/courses/:courseId/blacklist', ({ request, params, empty }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const found = courseFor(user, params.courseId)
+    if (found instanceof Response) return found
+    if (found[1].role !== 'teacher') return fail(403, 'Course teacher required')
+    const list = empty
+      ? []
+      : db.blacklist
+          .filter((b) => b.course_id === params.courseId)
+          .sort((a, b) => b.blocked_at.localeCompare(a.blocked_at))
+          .map((b) => {
+            const u = userById(b.user_id)
+            return {
+              user_id: b.user_id,
+              account_id: u?.account_id ?? '',
+              name: u?.name ?? '',
+              blocked_at: b.blocked_at,
+            }
+          })
+    return HttpResponse.json(list)
+  }),
+
+  route('members', 'post', '/courses/:courseId/blacklist', async ({ request, params }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const found = courseFor(user, params.courseId)
+    if (found instanceof Response) return found
+    const [course, access] = found
+    if (access.role !== 'teacher') return fail(403, 'Course teacher required')
+    const data = await body<{ user_id: string }>(request)
+    const target = userById(data.user_id ?? '')
+    if (target?.role !== 'USER') return fail(404, 'Student not found')
+    const m = db.members.find((x) => x.course_id === course.id && x.user_id === target.id)
+    if (m?.role === 'ta') return fail(400, 'Only students can be blacklisted')
+    // 還在課程裡就同時移出；已經在黑名單就不動（冪等）
+    db.members = db.members.filter((x) => x !== m)
+    if (!isBlocked(course.id, target.id))
+      db.blacklist.push({ course_id: course.id, user_id: target.id, blocked_at: now() })
+    return noContent()
+  }),
+
+  route('members', 'delete', '/courses/:courseId/blacklist/:userId', ({ request, params }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const found = courseFor(user, params.courseId)
+    if (found instanceof Response) return found
+    if (found[1].role !== 'teacher') return fail(403, 'Course teacher required')
+    db.blacklist = db.blacklist.filter(
+      (b) => !(b.course_id === params.courseId && b.user_id === params.userId),
+    )
+    return noContent()
+  }),
+
+  route('members', 'post', '/courses/:courseId/students', async ({ request, params }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const found = courseFor(user, params.courseId)
+    if (found instanceof Response) return found
+    const [course, access] = found
+    if (access.role !== 'teacher') return fail(403, 'Course teacher required')
+    const data = await body<{ account_id: string; check?: boolean }>(request)
+    const account = (data.account_id ?? '').trim()
+    if (!account) return validationError('account_id', 'Field required')
+    const target = db.users.find((u) => u.account_id === account)
+    if (!target) return fail(404, 'Account not found')
+    if (target.role !== 'USER') return fail(400, 'Only student accounts can join courses')
+    const existing = membership(target, course)
+    if (existing?.role === 'student') return fail(400, 'Already a member of this course')
+    if (existing) return fail(400, 'Already a teacher or TA of this course')
+    const result = {
+      user_id: target.id,
+      account_id: target.account_id,
+      name: target.name,
+      was_blacklisted: isBlocked(course.id, target.id),
+    }
+    // check: true 只檢查、不寫入，回傳姓名和是否在黑名單給確認視窗
+    if (data.check) return HttpResponse.json({ ...result, message: 'Student can be added' })
+    // 在黑名單的人：新增 = 解除黑名單＋加回課程
+    db.blacklist = db.blacklist.filter(
+      (b) => !(b.course_id === course.id && b.user_id === target.id),
+    )
+    db.members.push({
+      course_id: course.id,
+      user_id: target.id,
+      role: 'student',
+      permissions: [],
+      joined_at: now(),
+    })
+    return HttpResponse.json({ ...result, message: 'Student added' }, { status: 201 })
+  }),
+
   route('members', 'post', '/courses/:courseId/tas', async ({ request, params }) => {
     const user = authorize(request)
     if (user instanceof Response) return user
@@ -881,6 +981,8 @@ export const handlers = [
     if (target.role !== 'USER') return fail(400, 'Teacher accounts cannot be TAs')
     const existing = db.members.find((m) => m.course_id === course.id && m.user_id === target.id)
     if (existing?.role === 'ta') return fail(400, 'Already a TA of this course')
+    if (isBlocked(course.id, target.id))
+      return fail(400, 'User is blacklisted; unblock before assigning as TA')
     const ALL: TaPermission[] = ['edit_topics', 'view_reports', 'edit_summary', 'view_members']
     // 沒給權限 = 四項全開（跟真後端一樣）
     const permissions = data.permissions ? ALL.filter((p) => data.permissions!.includes(p)) : ALL

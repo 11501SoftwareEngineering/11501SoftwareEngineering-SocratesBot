@@ -42,6 +42,13 @@ export interface DbMember {
   joined_at: string
 }
 
+/** 課程黑名單：被老師封鎖的學生不能用課程代碼加入、不能被指派為助教（後端 #320 的 blocked_at） */
+export interface DbBlock {
+  course_id: string
+  user_id: string
+  blocked_at: string
+}
+
 export interface DbTopic {
   id: string
   course_id: string
@@ -132,6 +139,7 @@ export interface Db {
   users: DbUser[]
   courses: DbCourse[]
   members: DbMember[]
+  blacklist: DbBlock[]
   topics: DbTopic[]
   sessions: DbSession[]
   reports: DbReport[]
@@ -193,6 +201,7 @@ const STUDENT_NAMES = [
   '楊子晴',
   '許家豪',
   '鄭心怡',
+  '謝宜蓁',
 ]
 
 function user(id: string, account_id: string, name: string, role: DbRole, n: number): DbUser {
@@ -359,7 +368,8 @@ export function createSeed(): Db {
     },
   ]
 
-  // 哲學概論：s001–s010 是學生，s011 是助教；s012 還沒加入（可以用 PHSP3456 加入）
+  // 哲學概論：s001–s010 是學生，s011 是助教；s012 還沒加入（可以用 PHSP3456 加入）；
+  // s013 被列入黑名單（不能用代碼加入，老師可以從黑名單加回課程）
   const members: DbMember[] = []
   const student = (course_id: string, i: number, n: number): DbMember => ({
     course_id,
@@ -378,6 +388,7 @@ export function createSeed(): Db {
   })
   for (let i = 1; i <= 8; i += 1) members.push(student('c-civic', i, 9))
   for (let i = 6; i <= 12; i += 1) members.push(student('c-ethic', i, 9))
+  const blacklist: DbBlock[] = [{ course_id: 'c-phil', user_id: 'u-s13', blocked_at: day(12) }]
 
   const topics: DbTopic[] = SEED_TOPICS.map((t) => ({
     id: t.id,
@@ -503,6 +514,7 @@ export function createSeed(): Db {
     users,
     courses,
     members,
+    blacklist,
     topics,
     sessions,
     reports,
@@ -513,7 +525,7 @@ export function createSeed(): Db {
 }
 
 // 資料格式改了就把版本加一，舊的假資料會自動丟掉
-const STORAGE_KEY = 'socratesbot-mock-db-v3'
+const STORAGE_KEY = 'socratesbot-mock-db-v4'
 
 function load(): Db {
   try {
