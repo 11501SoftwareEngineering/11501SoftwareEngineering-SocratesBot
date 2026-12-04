@@ -87,7 +87,8 @@ describe('v-count-up', () => {
     expect(wrapper.text()).toBe('3/12')
   })
 
-  it('有動畫時從 0 數上去，只數第一個整數，最後是原本的文字', () => {
+  /** 允許動畫，並把 requestAnimationFrame 收進陣列，由測試自己一格一格推進；取消時清空 */
+  function fakeFrames() {
     vi.stubGlobal(
       'matchMedia',
       vi.fn<(query: string) => { matches: boolean }>(() => ({ matches: false })),
@@ -97,7 +98,12 @@ describe('v-count-up', () => {
       frames.push(callback)
       return frames.length
     })
-    vi.stubGlobal('cancelAnimationFrame', () => {})
+    vi.stubGlobal('cancelAnimationFrame', () => frames.splice(0))
+    return frames
+  }
+
+  it('有動畫時從 0 數上去，只數第一個整數，最後是原本的文字', () => {
+    const frames = fakeFrames()
     const wrapper = mount(countUp('8/12'))
     frames.shift()?.(0)
     expect(wrapper.text()).toBe('0/12')
@@ -109,16 +115,7 @@ describe('v-count-up', () => {
   })
 
   it('一開始是載入中的「—」：數字第一次出現時才數，之後資料更新不再重數', async () => {
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn<(query: string) => { matches: boolean }>(() => ({ matches: false })),
-    )
-    const frames: FrameRequestCallback[] = []
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      frames.push(callback)
-      return frames.length
-    })
-    vi.stubGlobal('cancelAnimationFrame', () => frames.splice(0))
+    const frames = fakeFrames()
     const wrapper = mount(countUp('—'))
     expect(frames).toHaveLength(0)
     await wrapper.setProps({ value: '8/10' })
@@ -132,16 +129,7 @@ describe('v-count-up', () => {
   })
 
   it('數到一半資料變了：停下來，顯示新的值', async () => {
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn<(query: string) => { matches: boolean }>(() => ({ matches: false })),
-    )
-    const frames: FrameRequestCallback[] = []
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      frames.push(callback)
-      return frames.length
-    })
-    vi.stubGlobal('cancelAnimationFrame', () => frames.splice(0))
+    const frames = fakeFrames()
     const wrapper = mount(countUp('8'))
     frames.shift()?.(0)
     expect(wrapper.text()).toBe('0')
