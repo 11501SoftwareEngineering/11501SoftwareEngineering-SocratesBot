@@ -85,7 +85,10 @@ export default {
   },
   errors: {
     generic: 'Une erreur est survenue. Réessayez plus tard.',
-    network: 'Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.',
+    network: 'Impossible de se connecter au serveur. Vérifiez votre connexion réseau et réessayez.',
+    timeout: 'Le serveur met trop de temps à répondre. Réessayez plus tard.',
+    unavailable: 'Le serveur est temporairement indisponible. Réessayez plus tard.',
+    streamTimeout: "L'IA a mis trop de temps à répondre. Envoyez à nouveau.",
     validation: 'Certaines données sont mal formées. Vérifiez-les avant d’envoyer.',
     saveFailed: 'Échec de l’enregistrement. Réessayez plus tard.',
     actionFailed: 'Action impossible. Réessayez plus tard.',
@@ -160,6 +163,7 @@ export default {
       finishTooEarly: 'Répondez au moins 3 fois avant de terminer plus tôt',
       dialogueChanged: 'Le dialogue vient de changer. Rechargez la page.',
       server: 'Erreur du serveur. Réessayez plus tard.',
+      generationTimeout: "La génération par l'IA a expiré. Réessayez.",
     },
   },
   status: {

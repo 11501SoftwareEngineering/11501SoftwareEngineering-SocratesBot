@@ -93,6 +93,12 @@ const API_ERROR_KEYS = new Map<string, string>([
   ['Dialogue is not report-eligible', 'sessionNotCompleted'],
   ['Dialogue changed while replying', 'dialogueChanged'],
   ['Internal Server Error', 'server'],
+  // 後端 504：AI 產生課程設定逾時（45 秒）。第二筆是 OpenAPI 文件裡的摘要標題，一併收進來
+  [
+    'Course setup took longer than 45 seconds and was stopped. Your input was kept; try again or shorten the description.',
+    'generationTimeout',
+  ],
+  ['Model generation timed out', 'generationTimeout'],
 ])
 
 /** 後端訊息裡帶變數的（權限名稱、缺少的欄位），用開頭比對 */
@@ -107,7 +113,12 @@ function apiErrorPatternKey(detail: string) {
 // `catch (err: any)` 去猜 err.response.data.detail 長怎樣。
 export function getApiErrorMessage(error: unknown, fallback?: string): string {
   if (axios.isAxiosError(error)) {
-    if (!error.response) return translate('errors.network')
+    if (!error.response) {
+      // 請求逾時（axios timeout）跟真的連不上要分開講
+      if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
+        return translate('errors.timeout')
+      return translate('errors.network')
+    }
     const detail = error.response.data?.detail
     if (typeof detail === 'string') {
       if (detail === 'Request validation failed') return translate('errors.validation')
@@ -116,7 +127,14 @@ export function getApiErrorMessage(error: unknown, fallback?: string): string {
     }
     // FastAPI 欄位驗證錯誤（422）的 detail 是陣列
     if (Array.isArray(detail)) return translate('errors.validation')
+    // 沒有 detail 的閘道錯誤（例如 nginx 的 HTML 錯誤頁）：504 是逾時，502／503 是暫時無法使用
+    if (error.response.status === 504) return translate('errors.timeout')
+    if (error.response.status === 502 || error.response.status === 503)
+      return translate('errors.unavailable')
   }
+  // 串流閒置逾時（useChatStream 丟出的 StreamTimeoutError；用名稱判斷，避免 lib 反向依賴 composables）
+  if (error instanceof Error && error.name === 'StreamTimeoutError')
+    return translate('errors.streamTimeout')
   return fallback ?? translate('errors.generic')
 }
 /** 日期顯示成 YYYY-MM-DD（台北時區） */
