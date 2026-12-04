@@ -168,6 +168,8 @@ export default {
   announcements: {
     title: '公告',
     empty: '目前没有公告',
+    goToCourses: '前往我的课程',
+    goToTeachers: '前往老师管理',
     welcome: {
       title: '欢迎使用问导鱿',
       content:

@@ -176,6 +176,8 @@ export default {
   announcements: {
     title: 'Mitteilungen',
     empty: 'Noch keine Mitteilungen',
+    goToCourses: 'Zu meinen Kursen',
+    goToTeachers: 'Zur Lehrkräfteverwaltung',
     welcome: {
       title: 'Willkommen bei SocratesBot',
       content:

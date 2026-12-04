@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
  * 頁首。對應 Figma「Header/Course」（例如 P10-1 的 node 206:1572）：
- *   左邊：魷魚圖示＋「問導魷」（回首頁）
+ *   左邊：魷魚圖示＋「問導魷」（回公告頁，登入後也一樣，不會登出）
  *   右邊：介面語言（正體中文）、帳號（名稱／身分／頭像）
  *         帳號選單：助教「學生課程」、老師「AI 用量與金鑰」、修改密碼、登出
  *   沒登入：語言、「註冊」「登入」
- * 照 Figma 頁首不放導覽：Logo 回自己的首頁，頁內用麵包屑回上一層；
+ * 照 Figma 頁首不放導覽：Logo 一律回公告頁（要回自己的首頁，用公告頁上的「前往我的課程」），頁內用麵包屑回上一層；
  * 助教切到學生課程、老師的 AI 用量與金鑰放在帳號選單（Prototype 的帳號選單也有這兩項）。
  */
 import { computed } from 'vue'
@@ -58,9 +58,8 @@ const menuItems = computed(
       action?: () => void
     }[],
 )
-const homeLink = computed<RouteLocationRaw>(() =>
-  role.value ? { name: authStore.homeRoute } : { name: 'Home' },
-)
+/** Logo 一律回公告頁（Home 是公開頁，登入的人也看得到，頁首照樣顯示帳號選單） */
+const homeLink: RouteLocationRaw = { name: 'Home' }
 
 /** 助教在教學端頁面顯示「助教」，在學生頁面顯示「學生」 */
 const roleLabel = computed(() =>

@@ -173,6 +173,8 @@ export default {
   announcements: {
     title: 'Anuncios',
     empty: 'Todavía no hay anuncios',
+    goToCourses: 'Ir a mis cursos',
+    goToTeachers: 'Ir a la gestión de docentes',
     welcome: {
       title: 'Te damos la bienvenida a SocratesBot',
       content:
