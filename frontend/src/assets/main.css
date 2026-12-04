@@ -91,3 +91,27 @@
     font-synthesis: none;
   }
 }
+
+/*
+ * 觸控裝置（手機、平板）：只有圖示的小按鈕（朗讀、麥克風、送出、清除搜尋、對話框的關閉…）可點範圍至少 44×44。
+ * 「只有圖示」＝子元素只有 svg／img，加上給螢幕報讀器的隱藏文字（.sr-only）。
+ * 外觀不變：用透明的 ::after 往外擴大可點的範圍；按鈕本身已經夠大時 ::after 跟按鈕一樣大，沒有影響。
+ * - 整個選擇器都包在 :where() 裡、權重是 0：按鈕自己有 absolute 之類的定位 class 時以按鈕的為準
+ * - 已經用 after: class 畫東西的元素（例如整張卡片可點的連結）不套用
+ */
+@layer base {
+  @media (pointer: coarse) {
+    :where(button, a, [role='button']):where(:has(> :is(svg, img))):where(:not(:has(> :not(svg, img, .sr-only)))):where(:not([class*='after:'])) {
+      position: relative;
+    }
+    :where(button, a, [role='button']):where(:has(> :is(svg, img))):where(:not(:has(> :not(svg, img, .sr-only)))):where(:not([class*='after:']))::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
