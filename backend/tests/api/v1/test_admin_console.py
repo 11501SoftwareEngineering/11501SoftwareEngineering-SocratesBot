@@ -73,28 +73,69 @@ def elevated_client(
         return None
 
     teacher_a, teacher_b = uuid.uuid4(), uuid.uuid4()
+    ai_calls: dict[str, dict] = {}
 
-    async def fake_list_ai_usage_events(_db, *, start, end):
-        assert start.day == 1
-
-        def event(teacher_id, *, tokens, cost, status, finished=True):
-            return SimpleNamespace(
-                teacher_id=teacher_id,
-                stage=AiUsageStage.DIALOGUE.value,
-                total_tokens=tokens,
-                cost_usd=cost,
-                http_status=status,
-                started_at=start,
-                finished_at=start if finished else None,
-            )
-
+    async def fake_list_ai_teacher_usage(_db, **kwargs):
+        ai_calls["teachers"] = kwargs
         return [
-            event(teacher_a, tokens=100, cost=Decimal("0.10"), status=200),
-            event(teacher_b, tokens=300, cost=Decimal("0.50"), status=200),
-            event(teacher_b, tokens=None, cost=None, status=500),
-            # Still running: counted as a request, not as a failure.
-            event(teacher_b, tokens=0, cost=Decimal(0), status=None, finished=False),
+            admin_crud.AiTeacherUsageRow(
+                teacher_id=teacher_a,
+                account_id="ta",
+                name="Teacher A",
+                api_key_configured=True,
+                request_count=5,
+                total_tokens=400,
+                server_cost_usd=Decimal("0.50"),
+                teacher_cost_usd=Decimal("0.10"),
+                failed_count=1,
+                completed_count=4,
+                last_used_at=datetime(2026, 12, 3, tzinfo=UTC),
+            ),
+            admin_crud.AiTeacherUsageRow(
+                teacher_id=teacher_b,
+                account_id="tb",
+                name="Teacher B",
+                api_key_configured=False,
+                request_count=0,
+                total_tokens=0,
+                server_cost_usd=Decimal(0),
+                teacher_cost_usd=Decimal(0),
+                failed_count=0,
+                completed_count=0,
+                last_used_at=None,
+            ),
         ]
+
+    async def fake_list_ai_events(_db, **kwargs):
+        ai_calls["events"] = kwargs
+        row = admin_crud.AiEventRow(
+            id=uuid.uuid4(),
+            started_at=datetime(2026, 12, 3, tzinfo=UTC),
+            teacher_id=teacher_a,
+            teacher_account_id="ta",
+            teacher_name="Teacher A",
+            course_id=uuid.uuid4(),
+            course_name="Physics",
+            stage=AiUsageStage.DIALOGUE.value,
+            task="dialogue_status",
+            model_id="openai/gpt-5-mini",
+            credential_source="server",
+            status="failed",
+            error_reason="http_429",
+            http_status=429,
+            latency_ms=120,
+            total_tokens=None,
+            cost_usd=None,
+        )
+        stats = admin_crud.AiEventStats(
+            request_count=3,
+            total_tokens=None,
+            server_cost_usd=Decimal("0.2"),
+            teacher_cost_usd=Decimal(0),
+            failed_count=1,
+            completed_count=2,
+        )
+        return [row], stats
 
     async def fake_get_people(_db, ids):
         names = {teacher_a: ("ta", "Teacher A"), teacher_b: ("tb", "Teacher B")}
@@ -114,8 +155,10 @@ def elevated_client(
     )
     monkeypatch.setattr("app.crud.admin_console.get_course", fake_get_course)
     monkeypatch.setattr(
-        "app.crud.admin_console.list_ai_usage_events", fake_list_ai_usage_events
+        "app.crud.admin_console.list_ai_teacher_usage", fake_list_ai_teacher_usage
     )
+    monkeypatch.setattr("app.crud.admin_console.list_ai_events", fake_list_ai_events)
+    auth_client.ai_calls = ai_calls
 
     # Courses and memberships for delete / remove-member (records every call).
     courses: dict[uuid.UUID, SimpleNamespace] = {}
@@ -175,7 +218,8 @@ def _admin_headers(client: TestClient, store: FakeStore) -> dict[str, str]:
 @pytest.mark.parametrize(
     "method,path",
     [
-        ("get", "/api/v1/admin/ai/usage"),
+        ("get", "/api/v1/admin/ai/teachers"),
+        ("get", "/api/v1/admin/ai/events"),
         ("get", "/api/v1/admin/users"),
         ("get", f"/api/v1/admin/users/{uuid.uuid4()}"),
         ("patch", f"/api/v1/admin/users/{uuid.uuid4()}"),
@@ -380,29 +424,96 @@ def test_reset_elevated_teacher_password_forbidden(
     assert elevated.password.password_hash == original_hash
 
 
-def test_ai_usage_totals_failures_and_teachers(
+def test_ai_teachers_lists_cost_by_key_and_failure_rate(
     elevated_client: TestClient, store: FakeStore
 ) -> None:
     headers = _admin_headers(elevated_client, store)
-    body = elevated_client.get("/api/v1/admin/ai/usage", headers=headers).json()
-    assert body["month"] == datetime.now(UTC).strftime("%Y-%m")
-    assert body["request_count"] == 4
-    assert body["failed_count"] == 1
-    assert body["teacher_count"] == 2
-    # One call has unknown usage, so the totals are unknown, not a false sum.
-    assert body["total_tokens"] is None
-    assert body["cost_usd"] is None
-    teachers = body["teachers"]
-    assert [t["teacher"]["account_id"] for t in teachers] == ["ta", "tb"]
-    assert teachers[0] == {
-        "teacher": teachers[0]["teacher"],
-        "request_count": 1,
-        "total_tokens": 100,
-        "cost_usd": 0.1,
-        "failed_count": 0,
+    response = elevated_client.get("/api/v1/admin/ai/teachers", headers=headers)
+    assert response.status_code == 200
+    first, second = response.json()
+    assert first["teacher"]["account_id"] == "ta"
+    assert first["server_cost_usd"] == 0.5
+    assert first["teacher_cost_usd"] == 0.1
+    assert first["failure_rate"] == 0.25
+    assert first["last_used_at"].startswith("2026-12-03")
+    # A teacher without an API key and without calls is still listed.
+    assert second["api_key_configured"] is False
+    assert second["request_count"] == 0
+    assert second["failure_rate"] is None
+    assert second["last_used_at"] is None
+    # No dates means all time.
+    calls = elevated_client.ai_calls["teachers"]
+    assert calls["start"] is None and calls["end"] is None
+    assert calls["super_admin_accounts"] == ["admin"]
+
+
+def test_ai_dates_are_inclusive_taipei_days(
+    elevated_client: TestClient, store: FakeStore
+) -> None:
+    headers = _admin_headers(elevated_client, store)
+    response = elevated_client.get(
+        "/api/v1/admin/ai/teachers?start=2026-12-01&end=2026-12-04", headers=headers
+    )
+    assert response.status_code == 200
+    calls = elevated_client.ai_calls["teachers"]
+    assert calls["start"] == datetime(2026, 11, 30, 16, tzinfo=UTC)
+    assert calls["end"] == datetime(2026, 12, 4, 16, tzinfo=UTC)
+
+
+def test_ai_events_filters_page_and_stats(
+    elevated_client: TestClient, store: FakeStore
+) -> None:
+    headers = _admin_headers(elevated_client, store)
+    teacher_id = uuid.uuid4()
+    response = elevated_client.get(
+        "/api/v1/admin/ai/events",
+        params={
+            "teacher_id": str(teacher_id),
+            "status": "failed",
+            "stage": "dialogue",
+            "page": 2,
+            "page_size": 10,
+        },
+        headers=headers,
+    )
+    assert response.status_code == 200
+    calls = elevated_client.ai_calls["events"]
+    assert calls["teacher_id"] == teacher_id
+    assert (calls["status"], calls["stage"]) == ("failed", "dialogue")
+    assert (calls["offset"], calls["limit"]) == (10, 10)
+    body = response.json()
+    assert body["total"] == 3 and body["page"] == 2
+    assert body["stats"] == {
+        "request_count": 3,
+        "total_tokens": None,
+        "server_cost_usd": 0.2,
+        "teacher_cost_usd": 0.0,
+        "failed_count": 1,
+        "failure_rate": 0.5,
     }
-    assert teachers[1]["failed_count"] == 1
-    assert teachers[1]["cost_usd"] is None
+    item = body["items"][0]
+    assert item["course"]["name"] == "Physics"
+    assert item["teacher"]["account_id"] == "ta"
+    assert (item["status"], item["error_reason"]) == ("failed", "http_429")
+    assert item["credential_source"] == "server"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "start=2026-12-05&end=2026-12-01",
+        "status=pending",
+        "stage=unknown",
+        "start=not-a-date",
+        "page_size=101",
+    ],
+)
+def test_ai_events_rejects_invalid_filters(
+    elevated_client: TestClient, store: FakeStore, query: str
+) -> None:
+    headers = _admin_headers(elevated_client, store)
+    response = elevated_client.get(f"/api/v1/admin/ai/events?{query}", headers=headers)
+    assert response.status_code == 422
 
 
 def test_course_detail_404(elevated_client: TestClient, store: FakeStore) -> None:
