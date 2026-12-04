@@ -13,10 +13,10 @@ endif
 endif
 
 .PHONY: deploy
-deploy: prod-check tunnel-check db-prod frontend-prod-build backend-prod-deploy tunnel-prod nginx-prod prod-status
+deploy: prod-check tunnel-check db-prod frontend-prod-build backend-prod-deploy monitoring-prod tunnel-prod nginx-prod prod-status
 
 .PHONY: prod-check
-prod-check: prod/db_default_user_password.txt ../backend/.env
+prod-check: prod/db_default_user_password.txt ../backend/.env prod/monitoring.env
 	@get() { sed -n "s/^[[:space:]]*$$2[[:space:]]*=[[:space:]]*//p" "$$1" 2>/dev/null | tail -n 1 | tr -d "\"'\r"; }; \
 	errors=(); \
 	docker info >/dev/null 2>&1 || errors+=("無法連線 Docker daemon，請用 sudo 執行"); \
@@ -25,6 +25,10 @@ prod-check: prod/db_default_user_password.txt ../backend/.env
 	for key in JWT_SECRET_KEY TEACHER_API_KEY_SECRET; do \
 	  val="$$(get ../backend/.env $${key})"; \
 	  if [ $${#val} -lt 32 ] || [ "$${val#change_me}" != "$${val}" ]; then errors+=("backend/.env：$${key} 未設定或仍是範例值（openssl rand -hex 32）"); fi; \
+	done; \
+	for key in GRAFANA_ADMIN_PASSWORD GRAFANA_DB_PASSWORD POSTGRES_EXPORTER_PASSWORD; do \
+	  val="$$(get prod/monitoring.env $${key})"; \
+	  [[ "$${val}" =~ ^[0-9a-f]{32,}$$ ]] || errors+=("devops/prod/monitoring.env：$${key} 未設定或不是 hex（openssl rand -hex 24）"); \
 	done; \
 	if [ $${#errors[@]} -gt 0 ]; then printf '[error] %s\n' "$${errors[@]}" >&2; exit 1; fi
 
@@ -122,3 +126,57 @@ prod-status:
 	docker ps --filter network=db-network-prod --format 'table {{.Names}}\t{{.Status}}'
 	for i in 1 2 3 4 5; do docker exec socrates-nginx wget -q -O /dev/null http://127.0.0.1/ && docker exec socrates-nginx wget -q -O /dev/null http://127.0.0.1/api/v1/health && exit 0; sleep 2; done; exit 1
 	@if [ -n "$$(docker ps -q --filter network=db-network-prod --filter status=restarting)" ]; then echo "[error] 有容器在 Restarting，請看 docker logs" >&2; exit 1; fi
+
+# ---------------------------------------------------------------------------
+# Monitoring: Grafana + Prometheus + exporters (see devops/prod/README.md)
+# Passwords: prod/monitoring.env / dev/monitoring.env (copy prod/monitoring.env.example)
+
+MONITORING_PROD := docker compose --env-file prod/monitoring.env -f prod/docker-compose.monitoring.yml
+MONITORING_DEV := docker compose --env-file ../backend/.env --env-file dev/monitoring.env -f dev/docker-compose.monitoring.yml
+
+# $(1)=postgres container, $(2)=env file with the passwords, $(3)=db user, $(4)=db name
+define monitoring_db_roles
+	@get() { sed -n "s/^[[:space:]]*$$2[[:space:]]*=[[:space:]]*//p" "$$1" 2>/dev/null | tail -n 1 | tr -d "\"'\r"; }; \
+	{ printf "\\set grafana_password '%s'\n\\set exporter_password '%s'\n" \
+	    "$$(get $(2) GRAFANA_DB_PASSWORD)" "$$(get $(2) POSTGRES_EXPORTER_PASSWORD)"; \
+	  cat monitoring/sql/monitoring_roles.sql; } \
+	| docker exec -i $(1) psql -q -U $(3) -d $(4)
+	@echo "==> grafana_ro / postgres_exporter 權限已更新"
+endef
+
+# 每次 migration 後都要重跑（新欄位、重建的表不會自動有權限）
+.PHONY: monitoring-db-roles
+monitoring-db-roles: prod-check
+	$(call monitoring_db_roles,squicrates-postgres-prod,prod/monitoring.env,postgres,production)
+
+.PHONY: monitoring-prod
+monitoring-prod: monitoring-db-roles
+	$(MONITORING_PROD) up -d --wait --wait-timeout 120
+
+.PHONY: monitoring-prod-down
+monitoring-prod-down:
+	$(MONITORING_PROD) down
+
+prod/monitoring.env:
+	@echo "[error] 沒有 devops/prod/monitoring.env：複製 prod/monitoring.env.example，三個值用 openssl rand -hex 24" >&2; exit 1
+
+dev/monitoring.env:
+	@echo "[error] 沒有 devops/dev/monitoring.env：複製 prod/monitoring.env.example，三個值用 openssl rand -hex 24" >&2; exit 1
+
+# make db-reset 之後要重跑
+.PHONY: monitoring-dev-db-roles
+monitoring-dev-db-roles: dev/monitoring.env
+	@get() { sed -n "s/^[[:space:]]*$$2[[:space:]]*=[[:space:]]*//p" "$$1" 2>/dev/null | tail -n 1 | tr -d "\"'\r"; }; \
+	$(MAKE) --no-print-directory _monitoring-dev-db-roles DB_USER="$$(get ../backend/.env POSTGRES_USER)" DB_NAME="$$(get ../backend/.env POSTGRES_DB)"
+
+.PHONY: _monitoring-dev-db-roles
+_monitoring-dev-db-roles:
+	$(call monitoring_db_roles,squicrates-postgres-dev,dev/monitoring.env,$(DB_USER),$(DB_NAME))
+
+.PHONY: monitoring-dev
+monitoring-dev: monitoring-dev-db-roles
+	$(MONITORING_DEV) up -d
+
+.PHONY: monitoring-dev-down
+monitoring-dev-down:
+	$(MONITORING_DEV) down
