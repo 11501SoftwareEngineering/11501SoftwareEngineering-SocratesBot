@@ -50,6 +50,30 @@ class AdminUserPage(BaseModel):
     counts: AdminUserCounts
 
 
+class AdminCreatableRole(StrEnum):
+    """Roles the admin console can create: students and teachers."""
+
+    USER = "USER"
+    TEACHER = "TEACHER"
+
+
+class AdminUserCreateRequest(BaseModel):
+    account_id: str = Field(min_length=1, max_length=64, examples=["teacher1"])
+    name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)
+    ] = Field(examples=["Teacher One"])
+    role: AdminCreatableRole = Field(examples=[AdminCreatableRole.TEACHER])
+
+
+class AdminUserCreateResponse(BaseModel):
+    account_id: str = Field(examples=["teacher1"])
+    name: str = Field(examples=["Teacher One"])
+    role: UserRole = Field(examples=[UserRole.TEACHER])
+    # One-time plaintext initial password; only returned on create.
+    password: str = Field(examples=["generated-initial-password"])
+    message: str = Field(default="User created", examples=["User created"])
+
+
 class AdminUserRenameRequest(BaseModel):
     name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)
@@ -99,10 +123,11 @@ class AdminCoursePage(BaseModel):
 
 
 class AdminCourseMember(BaseModel):
+    """A current student or TA; members who left are not listed."""
+
     user: AdminPersonRef
     role: str
     joined_at: datetime
-    left_at: datetime | None
 
 
 class AdminCourseTopic(BaseModel):

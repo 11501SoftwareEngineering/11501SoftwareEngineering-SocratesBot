@@ -1,8 +1,5 @@
-"""Admin console: account/course views, password reset, rename, AI usage.
-
-Independent of ``admin_teachers``; that module keeps owning teacher create,
-delete and reset.
-"""
+"""Admin console: accounts (create, rename, reset, delete), courses (view,
+remove members, delete) and AI usage."""
 
 from __future__ import annotations
 
@@ -11,6 +8,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.authz import is_reserved_super_admin_account, is_super_admin
@@ -19,6 +17,7 @@ from app.core.security import generate_initial_password
 from app.core.yaml_config import yaml_config
 from app.crud import admin_console as admin_crud
 from app.crud import auth, user
+from app.crud import course as course_crud
 from app.schemas.admin_console import (
     AdminAccountFilter,
     AdminAiTeacherUsage,
@@ -32,6 +31,8 @@ from app.schemas.admin_console import (
     AdminPersonRef,
     AdminUserCounts,
     AdminUserCourse,
+    AdminUserCreateRequest,
+    AdminUserCreateResponse,
     AdminUserDetail,
     AdminUserListItem,
     AdminUserPage,
@@ -225,6 +226,132 @@ async def rename_user(
     return _user_item(replace(target, name=payload.name))
 
 
+async def create_user(
+    db: AsyncSession, payload: AdminUserCreateRequest
+) -> AdminUserCreateResponse:
+    """Create a student or teacher with a generated initial password.
+
+    Sets ``must_change_password=true``. The plaintext password is returned
+    once so the admin can hand it over.
+
+    Raises:
+        HTTPException: 400 if the account is reserved or already exists.
+    """
+    if is_reserved_super_admin_account(payload.account_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Account name reserved",
+        )
+    if await user.get_user_by_account(db, payload.account_id) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Account already exists",
+        )
+    initial_password = generate_initial_password()
+    try:
+        created = await user.create_user(
+            db,
+            account_id=payload.account_id,
+            name=payload.name,
+            password=initial_password,
+            role=UserRole(payload.role.value),
+            must_change_password=True,
+        )
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Account already exists",
+        ) from None
+    return AdminUserCreateResponse(
+        account_id=created.account_id,
+        name=created.name,
+        role=UserRole(created.role),
+        password=initial_password,
+    )
+
+
+async def delete_user(db: AsyncSession, user_id: UUID) -> None:
+    """Delete a student or teacher and the data they own.
+
+    Students lose their conversations, reports and course memberships;
+    teachers lose the courses they created. See ``crud.user.delete_user``.
+
+    Raises:
+        HTTPException: 404 if the user does not exist; 403 if the target is a
+            config-elevated admin.
+    """
+    target = await user.get_user_by_id(db, user_id)
+    if target is None or target.role not in _RESETTABLE_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+        )
+    if is_super_admin(target):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot delete elevated admin account",
+        )
+    await user.delete_user(db, target)
+
+
+def _course_not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail="Course not found"
+    )
+
+
+async def delete_course(db: AsyncSession, course_id: UUID) -> None:
+    """Hard-delete any course; topics, sessions and members cascade.
+
+    Raises:
+        HTTPException: 404 if the course does not exist.
+    """
+    course = await course_crud.get_course_by_id(db, course_id)
+    if course is None:
+        raise _course_not_found()
+    try:
+        await course_crud.delete_course(db, course)
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+
+async def remove_course_member(
+    db: AsyncSession, course_id: UUID, user_id: UUID
+) -> None:
+    """Remove an active student or TA from a course, as the teacher would.
+
+    Students are soft-removed (``left_at`` set; their conversations stay).
+    TAs lose their permissions and their sessions in this course, then end up
+    soft-removed like a student (same as revoking the TA).
+
+    Raises:
+        HTTPException: 404 if the course does not exist or the user is not an
+            active member.
+    """
+    if await course_crud.get_course_by_id(db, course_id) is None:
+        raise _course_not_found()
+    try:
+        membership = await course_crud.get_active_membership(
+            db, course_id=course_id, user_id=user_id, for_update=True
+        )
+        if membership is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Member not found"
+            )
+        if membership.role == course_crud.MEMBERSHIP_TA:
+            await course_crud.remove_ta_from_course(db, membership)
+        else:
+            await course_crud.soft_delete_student_membership_by_ids(
+                db, course_id=course_id, user_id=user_id
+            )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+
 def _person(row: admin_crud.PersonRow) -> AdminPersonRef:
     return AdminPersonRef(id=row.id, account_id=row.account_id, name=row.name)
 
@@ -271,9 +398,7 @@ async def get_course_detail(db: AsyncSession, course_id: UUID) -> AdminCourseDet
     """
     row = await admin_crud.get_course(db, course_id)
     if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Course not found"
-        )
+        raise _course_not_found()
     members = await admin_crud.list_course_members(db, course_id)
     topics = await admin_crud.list_course_topics(db, course_id)
     return AdminCourseDetail(
@@ -285,7 +410,6 @@ async def get_course_detail(db: AsyncSession, course_id: UUID) -> AdminCourseDet
                 user=_person(m.user),
                 role=m.role,
                 joined_at=m.joined_at,
-                left_at=m.left_at,
             )
             for m in members
         ],

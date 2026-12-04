@@ -112,6 +112,45 @@ def elevated_client(
     monkeypatch.setattr(
         "app.crud.admin_console.list_ai_usage_events", fake_list_ai_usage_events
     )
+
+    # Courses and memberships for delete / remove-member (records every call).
+    courses: dict[uuid.UUID, SimpleNamespace] = {}
+    memberships: dict[tuple[uuid.UUID, uuid.UUID], SimpleNamespace] = {}
+    calls: list[tuple] = []
+    auth_client.courses = courses
+    auth_client.memberships = memberships
+    auth_client.course_calls = calls
+
+    async def fake_get_course_by_id(_db, course_id):
+        return courses.get(course_id)
+
+    async def fake_delete_course(_db, course):
+        calls.append(("delete_course", course.id))
+        courses.pop(course.id, None)
+
+    async def fake_get_active_membership(_db, *, course_id, user_id, for_update=False):
+        m = memberships.get((course_id, user_id))
+        return m if m is not None and m.left_at is None else None
+
+    async def fake_soft_delete(_db, *, course_id, user_id):
+        calls.append(("soft_delete", course_id, user_id))
+        memberships[(course_id, user_id)].left_at = datetime.now(UTC)
+        return True
+
+    async def fake_remove_ta(_db, membership):
+        calls.append(("remove_ta", membership.course_id, membership.user_id))
+        membership.role = "STUDENT"
+        membership.left_at = datetime.now(UTC)
+
+    monkeypatch.setattr("app.crud.course.get_course_by_id", fake_get_course_by_id)
+    monkeypatch.setattr("app.crud.course.delete_course", fake_delete_course)
+    monkeypatch.setattr(
+        "app.crud.course.get_active_membership", fake_get_active_membership
+    )
+    monkeypatch.setattr(
+        "app.crud.course.soft_delete_student_membership_by_ids", fake_soft_delete
+    )
+    monkeypatch.setattr("app.crud.course.remove_ta_from_course", fake_remove_ta)
     return auth_client
 
 
@@ -139,6 +178,10 @@ def _admin_headers(client: TestClient, store: FakeStore) -> dict[str, str]:
         ("post", f"/api/v1/admin/users/{uuid.uuid4()}/reset-password"),
         ("get", "/api/v1/admin/courses"),
         ("get", f"/api/v1/admin/courses/{uuid.uuid4()}"),
+        ("post", "/api/v1/admin/users"),
+        ("delete", f"/api/v1/admin/users/{uuid.uuid4()}"),
+        ("delete", f"/api/v1/admin/courses/{uuid.uuid4()}"),
+        ("delete", f"/api/v1/admin/courses/{uuid.uuid4()}/members/{uuid.uuid4()}"),
     ],
 )
 def test_non_admin_forbidden(
@@ -146,7 +189,11 @@ def test_non_admin_forbidden(
 ) -> None:
     seed_user(store, account_id="teach1", role=UserRole.TEACHER)
     headers = {"Authorization": _login(elevated_client, "teach1")}
-    kwargs = {"json": {"name": "x"}} if method == "patch" else {}
+    kwargs = (
+        {"json": {"name": "x", "account_id": "x", "role": "USER"}}
+        if method in ("patch", "post") and not path.endswith("reset-password")
+        else {}
+    )
     response = getattr(elevated_client, method)(path, headers=headers, **kwargs)
     assert response.status_code == 403
 
@@ -360,3 +407,74 @@ def test_course_detail_404(elevated_client: TestClient, store: FakeStore) -> Non
         f"/api/v1/admin/courses/{uuid.uuid4()}", headers=headers
     )
     assert response.status_code == 404
+
+
+def _course(client: TestClient) -> uuid.UUID:
+    course_id = uuid.uuid4()
+    client.courses[course_id] = SimpleNamespace(id=course_id)
+    return course_id
+
+
+def _member(
+    client: TestClient, course_id: uuid.UUID, role: str = "STUDENT"
+) -> uuid.UUID:
+    user_id = uuid.uuid4()
+    client.memberships[(course_id, user_id)] = SimpleNamespace(
+        course_id=course_id, user_id=user_id, role=role, left_at=None
+    )
+    return user_id
+
+
+def test_delete_course(elevated_client: TestClient, store: FakeStore) -> None:
+    headers = _admin_headers(elevated_client, store)
+    course_id = _course(elevated_client)
+    response = elevated_client.delete(
+        f"/api/v1/admin/courses/{course_id}", headers=headers
+    )
+    assert response.status_code == 204
+    assert elevated_client.course_calls == [("delete_course", course_id)]
+
+    again = elevated_client.delete(
+        f"/api/v1/admin/courses/{course_id}", headers=headers
+    )
+    assert again.status_code == 404
+    assert again.json()["detail"] == "Course not found"
+
+
+def test_remove_student_is_soft_and_ta_is_revoked(
+    elevated_client: TestClient, store: FakeStore
+) -> None:
+    headers = _admin_headers(elevated_client, store)
+    course_id = _course(elevated_client)
+    student_id = _member(elevated_client, course_id)
+    ta_id = _member(elevated_client, course_id, role="TA")
+
+    for user_id in (student_id, ta_id):
+        response = elevated_client.delete(
+            f"/api/v1/admin/courses/{course_id}/members/{user_id}", headers=headers
+        )
+        assert response.status_code == 204
+    assert elevated_client.course_calls == [
+        ("soft_delete", course_id, student_id),
+        ("remove_ta", course_id, ta_id),
+    ]
+
+    # Already removed → 404, nothing else happens.
+    again = elevated_client.delete(
+        f"/api/v1/admin/courses/{course_id}/members/{student_id}", headers=headers
+    )
+    assert again.status_code == 404
+    assert again.json()["detail"] == "Member not found"
+    assert len(elevated_client.course_calls) == 2
+
+
+def test_remove_member_unknown_course(
+    elevated_client: TestClient, store: FakeStore
+) -> None:
+    headers = _admin_headers(elevated_client, store)
+    response = elevated_client.delete(
+        f"/api/v1/admin/courses/{uuid.uuid4()}/members/{uuid.uuid4()}",
+        headers=headers,
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course not found"
