@@ -327,6 +327,7 @@ export default {
     viewPerspective: 'Ver perspectivas',
     add: 'Nueva actividad',
     deleteAria: 'Eliminar {title}',
+    viewSetupAria: 'Ver configuración: {title}',
     deleteDescription:
       'Al eliminar «{title}» también se eliminan las conversaciones, los informes y el resumen de la clase. No se puede deshacer.',
   },
@@ -536,7 +537,6 @@ export default {
       'Cuando los estudiantes terminen, elige «Terminar y resumir» y la IA agrupará los puntos de vista de la clase a partir de los informes.',
     title: 'Perspectivas de la clase',
     editSetup: 'Editar configuración',
-    viewSetup: 'Ver configuración',
     summarizing: 'Resumiendo…',
     refresh: 'Actualizar resumen',
     generateFailed: 'No se pudo crear el resumen. Inténtalo más tarde.',

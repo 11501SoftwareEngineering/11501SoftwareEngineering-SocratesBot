@@ -328,6 +328,7 @@ export default {
     viewPerspective: 'Voir les points de vue',
     add: 'Ajouter une activité',
     deleteAria: 'Supprimer « {title} »',
+    viewSetupAria: 'Voir les réglages : {title}',
     deleteDescription:
       'Supprimer « {title} » supprime aussi les dialogues et rapports des élèves ainsi que la synthèse de la classe. Cette action est irréversible.',
   },
@@ -538,7 +539,6 @@ export default {
       "Quand les élèves ont terminé, choisissez « Terminer et synthétiser » : l'IA regroupera les points de vue de la classe à partir des rapports.",
     title: 'Points de vue de la classe',
     editSetup: 'Modifier la configuration',
-    viewSetup: 'Voir les réglages',
     summarizing: 'Synthèse en cours…',
     refresh: 'Actualiser la synthèse',
     generateFailed: 'Impossible de créer la synthèse. Réessayez plus tard.',

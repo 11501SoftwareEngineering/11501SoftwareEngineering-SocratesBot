@@ -324,6 +324,7 @@ export default {
     viewPerspective: '考えを見る',
     add: 'アクティビティを追加',
     deleteAria: '「{title}」を削除',
+    viewSetupAria: '設定を見る：{title}',
     deleteDescription:
       '「{title}」を削除すると、生徒の対話・レポートとクラスのまとめもすべて削除されます。この操作は元に戻せません。',
   },
@@ -529,7 +530,6 @@ export default {
       '学生の探究が一段落したら「対話を終えてまとめる」を押すと、AI がレポートをもとにクラスの観点をグループにまとめます。',
     title: 'クラスの考え',
     editSetup: '設定を編集',
-    viewSetup: '設定を見る',
     summarizing: 'まとめ中…',
     refresh: 'まとめを更新',
     generateFailed: 'まとめを作成できませんでした。しばらくしてからお試しください。',

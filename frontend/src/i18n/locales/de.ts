@@ -331,6 +331,7 @@ export default {
     viewPerspective: 'Sichtweisen ansehen',
     add: 'Aktivität hinzufügen',
     deleteAria: '„{title}“ löschen',
+    viewSetupAria: 'Einstellungen ansehen: {title}',
     deleteDescription:
       'Beim Löschen von „{title}“ werden auch die Dialoge und Berichte der Schüler/innen sowie die Zusammenfassung der Klasse gelöscht. Dies kann nicht rückgängig gemacht werden.',
   },
@@ -545,7 +546,6 @@ export default {
       'Wenn die Lernenden fertig sind, „Dialoge beenden und zusammenfassen“ wählen – die KI gruppiert die Perspektiven der Klasse anhand der Berichte.',
     title: 'Sichtweisen der Klasse',
     editSetup: 'Einrichtung bearbeiten',
-    viewSetup: 'Einstellungen ansehen',
     summarizing: 'Wird zusammengefasst…',
     refresh: 'Zusammenfassung aktualisieren',
     generateFailed: 'Zusammenfassung konnte nicht erstellt werden. Bitte später erneut versuchen.',

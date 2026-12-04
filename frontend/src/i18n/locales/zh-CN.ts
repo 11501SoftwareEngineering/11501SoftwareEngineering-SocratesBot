@@ -319,6 +319,7 @@ export default {
     viewPerspective: '查看观点',
     add: '添加活动',
     deleteAria: '删除 {title}',
+    viewSetupAria: '查看设置：{title}',
     deleteDescription:
       '删除「{title}」后，学生的对话、报告和全班摘要都会一起删除，这个动作无法复原。',
   },
@@ -519,7 +520,6 @@ export default {
       '学生探究告一段落后，按「结束对话并整理摘要」，AI 会依报告把全班的观点分组整理。',
     title: '全班观点',
     editSetup: '编辑设置',
-    viewSetup: '查看设置',
     summarizing: '整理中…',
     refresh: '刷新摘要',
     generateFailed: '整理摘要失败，请稍后再试',
