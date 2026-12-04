@@ -101,10 +101,14 @@
  */
 @layer base {
   @media (pointer: coarse) {
-    :where(button, a, [role='button']):where(:has(> :is(svg, img))):where(:not(:has(> :not(svg, img, .sr-only)))):where(:not([class*='after:'])) {
+    :where(button, a, [role='button']):where(:has(> :is(svg, img))):where(
+        :not(:has(> :not(svg, img, .sr-only)))
+      ):where(:not([class*='after:'])) {
       position: relative;
     }
-    :where(button, a, [role='button']):where(:has(> :is(svg, img))):where(:not(:has(> :not(svg, img, .sr-only)))):where(:not([class*='after:']))::after {
+    :where(button, a, [role='button']):where(:has(> :is(svg, img))):where(
+        :not(:has(> :not(svg, img, .sr-only)))
+      ):where(:not([class*='after:']))::after {
       content: '';
       position: absolute;
       left: 50%;

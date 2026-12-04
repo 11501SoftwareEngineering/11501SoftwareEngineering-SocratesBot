@@ -177,7 +177,10 @@ const gaps = computed(() => {
     </section>
 
     <section v-if="!noResponses && report.timeline?.length" aria-labelledby="report-timeline">
-      <h3 id="report-timeline" class="mb-4 font-heading text-[length:clamp(22px,16.3px_+_1.53vw,28px)] font-medium text-foreground">
+      <h3
+        id="report-timeline"
+        class="mb-4 font-heading text-[length:clamp(22px,16.3px_+_1.53vw,28px)] font-medium text-foreground"
+      >
         {{ t('report.timeline') }}
       </h3>
       <ol class="flex flex-col gap-4 border-l-2 border-muted-foreground/60 pl-6">
