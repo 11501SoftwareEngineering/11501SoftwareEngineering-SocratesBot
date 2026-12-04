@@ -340,7 +340,8 @@ export default {
     },
     ai: {
       title: 'AI usage & events',
-      usageNote: "AI usage only counts calls made with teachers' own API keys",
+      usageNote:
+        'Includes calls with the system key and with teachers’ own API keys, counted under the course owner',
       failed: 'Failed',
       activeTeachers: 'Active teachers',
       byTeacher: 'By teacher',

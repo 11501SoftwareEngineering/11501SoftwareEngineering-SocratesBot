@@ -278,6 +278,57 @@ def test_reset_super_admin_forbidden_and_missing_404(
     assert missing.status_code == 404
 
 
+def test_reset_teacher_password_revokes_sessions_and_forces_change(
+    elevated_client: TestClient, store: FakeStore
+) -> None:
+    headers = _admin_headers(elevated_client, store)
+    teacher = seed_user(store, account_id="teach1", role=UserRole.TEACHER)
+    _login(elevated_client, "teach1")
+    assert teacher.id in store.refresh_by_raw.values()
+
+    response = elevated_client.post(
+        f"/api/v1/admin/users/{teacher.id}/reset-password", headers=headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["message"] == "Password reset"
+    new_password = body["password"]
+    assert teacher.password.must_change_password is True
+    assert teacher.id not in store.refresh_by_raw.values()
+
+    old_login = elevated_client.post(
+        "/api/v1/auth/login",
+        json={"account_id": "teach1", "password": "password1"},
+    )
+    assert old_login.status_code == 401
+    new_login = elevated_client.post(
+        "/api/v1/auth/login",
+        json={"account_id": "teach1", "password": new_password},
+    )
+    assert new_login.status_code == 200
+    assert new_login.json()["must_change_password"] is True
+
+
+def test_reset_elevated_teacher_password_forbidden(
+    elevated_client: TestClient,
+    store: FakeStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = _admin_headers(elevated_client, store)
+    elevated = seed_user(store, account_id="elevated-teacher", role=UserRole.TEACHER)
+    original_hash = elevated.password.password_hash
+    monkeypatch.setattr(
+        yaml_config, "SUPER_ADMIN_ACCOUNTS", ["admin", "elevated-teacher"]
+    )
+
+    response = elevated_client.post(
+        f"/api/v1/admin/users/{elevated.id}/reset-password", headers=headers
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Cannot reset elevated admin account password"
+    assert elevated.password.password_hash == original_hash
+
+
 def test_ai_usage_totals_failures_and_teachers(
     elevated_client: TestClient, store: FakeStore
 ) -> None:

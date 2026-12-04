@@ -43,10 +43,8 @@ vi.mock('@/api/admin', async (importOriginal) => {
   return {
     ...actual,
     adminApi: {
-      getTeachers: vi.fn<TeacherApi['getTeachers']>(),
       createTeacher: vi.fn<TeacherApi['createTeacher']>(),
       deleteTeacher: vi.fn<TeacherApi['deleteTeacher']>(),
-      resetTeacherPassword: vi.fn<TeacherApi['resetTeacherPassword']>(),
     },
   }
 })

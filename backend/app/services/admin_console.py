@@ -68,8 +68,8 @@ def _usage_totals(rows) -> dict:
 async def read_ai_usage(db: AsyncSession) -> AdminAiUsage:
     """This UTC month's AI usage: system totals plus one row per teacher.
 
-    Only teacher-attributed calls are recorded in ``ai_usage_events``, so
-    server-key usage is absent.
+    Covers both server-key and teacher-key calls; each call is attributed to
+    the course owner.
     """
     now = datetime.now(UTC)
     start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)

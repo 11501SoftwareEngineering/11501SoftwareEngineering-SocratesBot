@@ -339,7 +339,8 @@ export default {
     },
     ai: {
       title: 'AI 사용량 및 이벤트',
-      usageNote: 'AI 사용량은 교사 본인의 API 키로 호출한 것만 집계됩니다',
+      usageNote:
+        '시스템 키와 교사 본인 API 키로 호출한 것을 모두 포함하며, 강의 개설 교사에게 집계됩니다',
       failed: '실패 횟수',
       activeTeachers: '사용 중인 교사',
       byTeacher: '교사별',

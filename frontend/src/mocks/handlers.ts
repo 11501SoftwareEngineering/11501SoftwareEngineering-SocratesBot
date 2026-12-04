@@ -668,20 +668,6 @@ export const handlers = [
   }),
 
   // ===== 管理員 =====
-  route('admin', 'get', '/admin/teachers', ({ request, empty }) => {
-    const user = authorize(request, ['SUPERADMIN'])
-    if (user instanceof Response) return user
-    const teachers = empty ? [] : db.users.filter((u) => u.role === 'TEACHER')
-    return HttpResponse.json(
-      teachers.map((t) => ({
-        id: t.id,
-        account_id: t.account_id,
-        name: t.name,
-        created_at: t.created_at,
-      })),
-    )
-  }),
-
   route('admin', 'post', '/admin/teachers', async ({ request }) => {
     const admin = authorize(request, ['SUPERADMIN'])
     if (admin instanceof Response) return admin
@@ -722,17 +708,7 @@ export const handlers = [
     return noContent()
   }),
 
-  route('admin', 'post', '/admin/teachers/:teacherId/reset-password', ({ request, params }) => {
-    const admin = authorize(request, ['SUPERADMIN'])
-    if (admin instanceof Response) return admin
-    const teacher = db.users.find((u) => u.id === params.teacherId && u.role === 'TEACHER')
-    if (!teacher) return fail(404, 'Teacher not found')
-    teacher.password = generatePassword()
-    teacher.must_change_password = true
-    return HttpResponse.json({ password: teacher.password, message: 'Password reset' })
-  }),
-
-  // ===== 管理員主控台（總覽、帳號、課程；唯讀＋重設密碼） =====
+  // ===== 管理員主控台（帳號、課程、AI 用量；改名＋重設密碼） =====
   route('adminConsole', 'get', '/admin/ai/usage', ({ request, empty }) => {
     const admin = authorize(request, ['SUPERADMIN'])
     if (admin instanceof Response) return admin

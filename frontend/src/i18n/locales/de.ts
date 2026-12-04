@@ -347,7 +347,8 @@ export default {
     },
     ai: {
       title: 'KI-Nutzung & Ereignisse',
-      usageNote: 'Die KI-Nutzung zählt nur Aufrufe mit dem eigenen API-Schlüssel der Lehrkräfte',
+      usageNote:
+        'Enthält Aufrufe mit dem Systemschlüssel und mit eigenen API-Schlüsseln der Lehrkräfte, zugeordnet der Kursleitung',
       failed: 'Fehlgeschlagen',
       activeTeachers: 'Aktive Lehrkräfte',
       byTeacher: 'Nach Lehrkraft',

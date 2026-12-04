@@ -671,14 +671,6 @@ version: 0.2
 
 ## 管理員
 
-### 取得老師帳號列表
-- 功能說明: 取得所有老師帳號名單
-- 呼叫方式: GET /admin/teachers
-- 輸入資料: 無
-- 成功回應: 老師清單[`id`, `account_id`, `name`, `created_at`]
-- 錯誤:
-    - 非管理員 (403)
-
 ### 建立老師帳號
 - 功能說明: 管理員新增老師帳號；系統產生一次性初始密碼，並將 `must_change_password` 設為 true
 - 呼叫方式: POST /admin/teachers
@@ -699,21 +691,11 @@ version: 0.2
     - 查無此老師帳號 (404)
     - 目標帳號為設定檔超級管理員，不可刪除 (403)
 
-### 重設老師初始密碼
-- 功能說明: 管理員重設老師初始密碼，要求下次登入修改。
-- 呼叫方式: POST /admin/teachers/{teacherId}/reset-password
-- 輸入資料: 無
-- 成功回應: `password`（一次性初始密碼）, `message`
-- 錯誤:
-    - 非管理員 (403)
-    - 查無此老師帳號 (404)
-    - 目標帳號為設定檔超級管理員，不可重設 (403)
-
 ### 取得全系統 AI 用量
-- 功能說明: 本月（UTC）所有老師的 AI 呼叫彙總，以及每位老師的用量（依花費由高到低）。目前只記錄老師自有 key 的呼叫；任何一筆用量不明時，該項總和為 null（不會顯示成 0）
+- 功能說明: 本月（UTC）所有老師的 AI 呼叫彙總，以及每位老師的用量（依花費由高到低）。包含系統 key 與老師自有 key 的呼叫，每次呼叫計入課程建立老師；任何一筆用量不明時，該項總和為 null（不會顯示成 0）
 - 呼叫方式: GET /admin/ai/usage
 - 輸入資料: 無
-- 成功回應: `month`, `updated_at`, `request_count`, `total_tokens`, `cost_usd`, `failed_count`（已結束但不是 2xx 的呼叫）, `teacher_count`, `teachers`[`teacher`[`id`, `account_id`, `name`], `request_count`, `total_tokens`, `cost_usd`, `failed_count`]
+- 成功回應: `month`, `updated_at`, `request_count`, `total_tokens`, `cost_usd`, `failed_count`（已結束但不是 2xx 的呼叫，含逾時與連線失敗）, `teacher_count`, `teachers`[`teacher`[`id`, `account_id`, `name`], `request_count`, `total_tokens`, `cost_usd`, `failed_count`]
 - 錯誤:
     - 非管理員 (403)
 
@@ -724,7 +706,7 @@ version: 0.2
 - 成功回應: `items`[`id`, `account_id`, `name`, `role`, `is_super_admin`, `must_change_password`, `course_count`（目前加入中的課程數加授課數）, `created_at`], `total`, `page`, `page_size`, `counts`（`USER`／`TEACHER`／`ADMIN` 各自符合 `q` 的人數）
 - 錯誤:
     - 非管理員 (403)
-    - 分頁參數無效 (422)
+    - `role`、`q` 或分頁參數無效 (422)
 
 ### 取得帳號詳情
 - 功能說明: 單一帳號資料與其課程（含已退出的課程）
@@ -759,11 +741,11 @@ version: 0.2
 ### 取得課程列表
 - 功能說明: 分頁列出所有課程，新建立的在前
 - 呼叫方式: GET /admin/courses?q=&page=&page_size=
-- 輸入資料: `q`（選填，比對課程名稱）, `page`, `page_size`（同帳號列表）
+- 輸入資料: `q`（選填，比對課程名稱，最長 128）, `page`, `page_size`（同帳號列表）
 - 成功回應: `items`[`id`, `name`, `creator`, `instructors`, `student_count`（目前在課程中的學生）, `topic_count`, `created_at`], `total`, `page`, `page_size`；`creator`／`instructors` 為 [`id`, `account_id`, `name`]
 - 錯誤:
     - 非管理員 (403)
-    - 分頁參數無效 (422)
+    - `q` 或分頁參數無效 (422)
 
 ### 取得課程詳情
 - 功能說明: 單一課程資料、成員與題目（唯讀）

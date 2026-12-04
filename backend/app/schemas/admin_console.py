@@ -132,7 +132,7 @@ class AdminAiTeacherUsage(BaseModel):
 class AdminAiUsage(BaseModel):
     """This UTC month's AI calls across all teachers.
 
-    Only calls attributed to a teacher's own API key are recorded today.
+    Includes server-key and teacher-key calls, attributed to the course owner.
     """
 
     month: str = Field(examples=["2026-12"])
@@ -140,7 +140,7 @@ class AdminAiUsage(BaseModel):
     request_count: int
     total_tokens: int | None
     cost_usd: float | None
-    # Finished calls without a 2xx response (errors, timeouts, refusals).
+    # Finished calls without a 2xx response (provider errors, timeouts, transport errors).
     failed_count: int
     teacher_count: int
     # Highest cost first.

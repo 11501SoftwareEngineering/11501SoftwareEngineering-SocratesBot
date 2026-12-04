@@ -338,7 +338,8 @@ export default {
     },
     ai: {
       title: 'AI 使用量とイベント',
-      usageNote: 'AI 使用量は教師自身の API キーによる呼び出しのみ集計されます',
+      usageNote:
+        'システムキーと教師自身の API キーによる呼び出しを含み、コース作成者の教師に集計されます',
       failed: '失敗回数',
       activeTeachers: '利用中の教師',
       byTeacher: '教師別',

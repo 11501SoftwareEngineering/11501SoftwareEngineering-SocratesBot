@@ -237,22 +237,6 @@ async def update_password(
     return loaded
 
 
-async def list_users_by_role(db: AsyncSession, role: UserRole) -> list[User]:
-    """Return all users with the given system role, ordered by created_at.
-
-    Args:
-        db: Async SQLAlchemy session.
-        role: System role to filter on.
-
-    Returns:
-        Matching ``User`` rows (password/languages not required).
-    """
-    result = await db.execute(
-        select(User).where(User.role == role.value).order_by(User.created_at.asc())
-    )
-    return list(result.scalars().all())
-
-
 async def delete_teacher(db: AsyncSession, teacher: User) -> None:
     """Delete a TEACHER only; password/language/refresh rows cascade in DB.
 
