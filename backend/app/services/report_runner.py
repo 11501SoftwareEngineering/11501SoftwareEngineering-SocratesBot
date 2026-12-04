@@ -16,7 +16,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.prompts import PromptDefinition, PromptStage, prompt_for
 from app.crud import message as message_crud
 from app.crud import report as report_crud
-from app.services import ai_diagnostics
+from app.services import ai_diagnostics, ai_usage
 from app.services.attempt_lease import refresh
 from app.services.dialogue_progress import sample_progress_evidence
 from app.services.model_client import ModelCallError, OpenAIChatClient
@@ -96,6 +96,7 @@ async def run_report(attempt_id: UUID) -> None:
         refresher = asyncio.create_task(
             refresh(report_crud.extend_lease, attempt_id, _live)
         )
+        answered = False
         try:
             source = await _source(attempt_id, session_id, progress)
             model_id = source["model_id"]
@@ -113,11 +114,14 @@ async def run_report(attempt_id: UUID) -> None:
                     max_tokens=prompt.max_output_tokens,
                     api_key=api_key,
                 )
+                answered = True
             body, native = project_summary(parsed, source)
             body = validate_report(body, source=source)
         except (ModelCallError, HTTPException, ValueError, TypeError) as exc:
             if isinstance(exc, ValidationError):
                 ai_diagnostics.validation_failure("native_personal_report", exc)
+            elif answered and not isinstance(exc, ModelCallError):
+                ai_usage.flag_output_failure("output_validation")
             ai_diagnostics.emit(
                 "job_validation_failed",
                 error_type=type(exc).__name__,

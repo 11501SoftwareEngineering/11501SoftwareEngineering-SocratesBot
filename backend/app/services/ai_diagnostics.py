@@ -76,6 +76,9 @@ def validation_failure(schema, exc):
         )
         errors.append({"location": location, "type": issue["type"]})
     emit("validation_failed", reason="schema_validation", schema=schema, errors=errors)
+    from app.services.ai_usage import flag_output_failure
+
+    flag_output_failure("schema_validation")
 
 
 def response_received(response, *, attempt, elapsed_ms, event_id, secret):
@@ -91,33 +94,26 @@ def response_received(response, *, attempt, elapsed_ms, event_id, secret):
     except ValueError:
         body = None
     if isinstance(body, dict):
-        ident = body.get("id")
-        if (
-            isinstance(ident, str)
-            and re.fullmatch(r"gen-[A-Za-z0-9_-]{1,180}", ident)
-            and "sk-" not in ident
+        from app.services.ai_usage import response_metadata
+
+        # Same validation as the durable usage row, so log and table agree.
+        facts = response_metadata(body)
+        for name in (
+            "provider_request_id",
+            "actual_model",
+            "provider_name",
+            "reasoning_tokens",
+            "cached_tokens",
         ):
-            metadata["provider_request_id"] = ident
+            if facts[name] is not None:
+                metadata[name] = facts[name]
+        metadata["finish_reason"] = facts["finish_reason"]
         choices = body.get("choices")
         choice = (
             choices[0]
             if isinstance(choices, list) and choices and isinstance(choices[0], dict)
             else {}
         )
-        reason = choice.get("finish_reason")
-        metadata["finish_reason"] = (
-            reason
-            if isinstance(reason, str)
-            and reason in {"stop", "length", "content_filter", "error", "tool_calls"}
-            else (None if reason is None else "other")
-        )
-        actual_model = body.get("model")
-        if (
-            isinstance(actual_model, str)
-            and re.fullmatch(r"[A-Za-z0-9_./:-]{1,200}", actual_model)
-            and "sk-" not in actual_model
-        ):
-            metadata["actual_model"] = actual_model
         message = choice.get("message")
         content = message.get("content") if isinstance(message, dict) else None
         metadata["content_chars"] = len(content) if isinstance(content, str) else None
@@ -127,12 +123,6 @@ def response_received(response, *, attempt, elapsed_ms, event_id, secret):
                 value = usage.get(name)
                 if type(value) is int and value >= 0:
                     metadata[name] = value
-            details = usage.get("completion_tokens_details")
-            if (
-                isinstance(details, dict)
-                and type(details.get("reasoning_tokens")) is int
-            ):
-                metadata["reasoning_tokens"] = details["reasoning_tokens"]
         metadata["provider_error_present"] = bool(body.get("error"))
     from app.services.ai_usage import usage_fields
 
