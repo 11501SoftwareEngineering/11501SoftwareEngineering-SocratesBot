@@ -156,7 +156,8 @@ def test_admin_console_queries() -> None:
             assert detail is not None
             assert detail.invitation_code == f"Q{suffix[:7]}".upper()
             members = await admin_crud.list_course_members(db, course_id)
-            assert {m.user.id for m in members} == {stay_id, left_id}
+            # Members who left are hidden from the course's member list.
+            assert [m.user.id for m in members] == [stay_id]
             topics = await admin_crud.list_course_topics(db, course_id)
             assert [(t.title, t.session_count) for t in topics] == [("T1", 1)]
             assert await admin_crud.get_course(db, uuid.uuid4()) is None

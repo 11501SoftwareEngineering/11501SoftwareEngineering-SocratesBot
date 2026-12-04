@@ -67,7 +67,6 @@ class MemberRow:
     user: PersonRow
     role: str
     joined_at: datetime
-    left_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -372,7 +371,7 @@ async def get_course(db: AsyncSession, course_id: uuid.UUID) -> CourseRow | None
 async def list_course_members(
     db: AsyncSession, course_id: uuid.UUID
 ) -> list[MemberRow]:
-    """Return every membership of the course, including members who left."""
+    """Return the course's current students and TAs (members who left are hidden)."""
     rows = (
         await db.execute(
             select(
@@ -381,10 +380,12 @@ async def list_course_members(
                 User.name,
                 CourseMembership.role,
                 CourseMembership.joined_at,
-                CourseMembership.left_at,
             )
             .join(User, User.id == CourseMembership.user_id)
-            .where(CourseMembership.course_id == course_id)
+            .where(
+                CourseMembership.course_id == course_id,
+                CourseMembership.left_at.is_(None),
+            )
             .order_by(CourseMembership.joined_at, User.account_id)
         )
     ).all()
@@ -393,7 +394,6 @@ async def list_course_members(
             user=PersonRow(id=row.id, account_id=row.account_id, name=row.name),
             role=row.role,
             joined_at=row.joined_at,
-            left_at=row.left_at,
         )
         for row in rows
     ]

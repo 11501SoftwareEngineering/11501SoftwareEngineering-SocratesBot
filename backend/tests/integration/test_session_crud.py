@@ -14,8 +14,8 @@ from app.core.database import Base
 from app.core.enums import SessionStatus, UserRole
 from app.crud import session as session_crud
 from app.crud import topic as topic_crud
-from app.crud.user import delete_teacher
-from app.models.course import Course, CourseMembership
+from app.crud.user import delete_user
+from app.models.course import Course, CourseMembership, CourseTaPermission
 from app.models.session import Session
 from app.models.topic import Topic
 from app.models.user import User
@@ -434,7 +434,7 @@ def test_delete_teacher_cascades_course_data() -> None:
                 (Topic, other_topic.id),
             )
 
-            await delete_teacher(db, teacher)
+            await delete_user(db, teacher)
             await db.execute(
                 text("SET CONSTRAINTS fk_topics_created_by_users IMMEDIATE")
             )
@@ -455,6 +455,89 @@ def test_delete_teacher_cascades_course_data() -> None:
             )
 
             for model, record_id in preserved_records:
+                assert (
+                    await db.scalar(select(model.id).where(model.id == record_id))
+                    == record_id
+                )
+
+    asyncio.run(run())
+
+
+def test_delete_student_removes_sessions_memberships_and_hands_over_topics() -> None:
+    async def run() -> None:
+        async with session_test_db() as db:
+            course, topic = await create_course_and_topic(db)
+            other_course, other_topic = await create_course_and_topic(db)
+            student = await create_student(db)
+            classmate = await create_student(db)
+
+            # The student is a TA in ``course`` and created a topic there.
+            ta_membership = CourseMembership(
+                course_id=course.id, user_id=student.id, role="TA"
+            )
+            db.add_all(
+                [
+                    ta_membership,
+                    CourseMembership(
+                        course_id=other_course.id, user_id=student.id, role="STUDENT"
+                    ),
+                    CourseMembership(
+                        course_id=other_course.id,
+                        user_id=classmate.id,
+                        role="STUDENT",
+                    ),
+                ]
+            )
+            await db.flush()
+            db.add(
+                CourseTaPermission(
+                    course_membership_id=ta_membership.id, permission="edit_topics"
+                )
+            )
+            ta_topic = Topic(
+                course_id=course.id,
+                created_by=student.id,
+                title="TA topic",
+                stage="setup",
+            )
+            own_session = Session(user_id=student.id, topic_id=other_topic.id)
+            classmate_session = Session(user_id=classmate.id, topic_id=other_topic.id)
+            db.add_all([ta_topic, own_session, classmate_session])
+            await db.flush()
+            student_id, ta_topic_id = student.id, ta_topic.id
+
+            await delete_user(db, student)
+            await db.execute(
+                text("SET CONSTRAINTS fk_topics_created_by_users IMMEDIATE")
+            )
+
+            assert await db.scalar(select(User.id).where(User.id == student_id)) is None
+            assert (
+                await db.scalar(select(Session.id).where(Session.user_id == student_id))
+                is None
+            )
+            assert (
+                await db.scalar(
+                    select(CourseMembership.id).where(
+                        CourseMembership.user_id == student_id
+                    )
+                )
+                is None
+            )
+            # The TA's topic survives, now owned by the course creator.
+            assert (
+                await db.scalar(select(Topic.created_by).where(Topic.id == ta_topic_id))
+                == course.created_by
+            )
+            # Courses, topics and classmates are untouched.
+            for model, record_id in (
+                (Course, course.id),
+                (Course, other_course.id),
+                (Topic, topic.id),
+                (Topic, other_topic.id),
+                (User, classmate.id),
+                (Session, classmate_session.id),
+            ):
                 assert (
                     await db.scalar(select(model.id).where(model.id == record_id))
                     == record_id

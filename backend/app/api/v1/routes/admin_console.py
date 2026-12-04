@@ -1,17 +1,25 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import SuperAdminUser, get_db
-from app.api.openapi_responses import ADMIN_PASSWORD_RESET_RESPONSES
+from app.api.openapi_responses import (
+    ADMIN_COURSE_DELETE_RESPONSES,
+    ADMIN_MEMBER_REMOVE_RESPONSES,
+    ADMIN_PASSWORD_RESET_RESPONSES,
+    ADMIN_USER_CREATE_RESPONSES,
+    ADMIN_USER_DELETE_RESPONSES,
+)
 from app.schemas.admin_console import (
     AdminAccountFilter,
     AdminAiUsage,
     AdminCourseDetail,
     AdminCoursePage,
     AdminPasswordResetResponse,
+    AdminUserCreateRequest,
+    AdminUserCreateResponse,
     AdminUserDetail,
     AdminUserListItem,
     AdminUserPage,
@@ -59,6 +67,24 @@ async def list_users(
     )
 
 
+@router.post(
+    "/users",
+    response_model=AdminUserCreateResponse,
+    responses=ADMIN_USER_CREATE_RESPONSES,
+)
+async def create_user(
+    payload: AdminUserCreateRequest,
+    _admin: SuperAdminUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> AdminUserCreateResponse:
+    """Create a student (``USER``) or teacher with a generated initial password.
+
+    The account must change the password on first login. The plaintext
+    password is returned only in this response.
+    """
+    return await admin_console_service.create_user(db, payload)
+
+
 @router.get("/users/{userId}", response_model=AdminUserDetail, responses=_NOT_FOUND)
 async def get_user(
     userId: UUID,
@@ -101,6 +127,25 @@ async def reset_user_password(
     return await admin_console_service.reset_user_password(db, userId)
 
 
+@router.delete(
+    "/users/{userId}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=ADMIN_USER_DELETE_RESPONSES,
+)
+async def delete_user(
+    userId: UUID,
+    _admin: SuperAdminUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """Delete a student or teacher (204, no body).
+
+    A student's conversations, reports and course memberships are deleted; a
+    teacher's courses are deleted. Topics they created in other people's
+    courses move to that course's creator.
+    """
+    await admin_console_service.delete_user(db, userId)
+
+
 @router.get("/courses", response_model=AdminCoursePage)
 async def list_courses(
     _admin: SuperAdminUser,
@@ -125,3 +170,37 @@ async def get_course(
 ) -> AdminCourseDetail:
     """One course with its instructors, members and topics."""
     return await admin_console_service.get_course_detail(db, courseId)
+
+
+@router.delete(
+    "/courses/{courseId}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=ADMIN_COURSE_DELETE_RESPONSES,
+)
+async def delete_course(
+    courseId: UUID,
+    _admin: SuperAdminUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """Delete a course with its topics, conversations and members (204)."""
+    await admin_console_service.delete_course(db, courseId)
+
+
+@router.delete(
+    "/courses/{courseId}/members/{userId}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=ADMIN_MEMBER_REMOVE_RESPONSES,
+)
+async def remove_course_member(
+    courseId: UUID,
+    userId: UUID,
+    _admin: SuperAdminUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """Remove an active student or TA from a course (204).
+
+    Same as the teacher removing them: a student keeps their conversations
+    and shows as left; a TA loses their permissions and conversations in the
+    course. Neither can rejoin with the invite code.
+    """
+    await admin_console_service.remove_course_member(db, courseId, userId)
