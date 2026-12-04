@@ -74,6 +74,7 @@ export default {
     adminCourses: 'コース管理',
     adminCourse: 'コース詳細',
     adminAi: 'AI 使用量とイベント',
+    adminGrafana: 'モニタリング',
     teacherCourses: 'マイコース',
     aiSettings: 'AI 利用状況とキー',
     course: 'コース',
@@ -263,6 +264,7 @@ export default {
     nav: '管理メニュー',
     openMenu: '管理メニューを開く',
     closeMenu: '管理メニューを閉じる',
+    opensInNewTab: '（新しいタブで開く）',
     columns: {
       account: 'アカウント',
       name: '氏名',

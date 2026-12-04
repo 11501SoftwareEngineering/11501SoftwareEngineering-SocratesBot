@@ -74,6 +74,7 @@ export default {
     adminCourses: '课程管理',
     adminCourse: '课程详情',
     adminAi: 'AI 用量与事件',
+    adminGrafana: '监控仪表板',
     teacherCourses: '我的课程',
     aiSettings: 'AI 用量与密钥',
     course: '课程',
@@ -259,6 +260,7 @@ export default {
     nav: '管理菜单',
     openMenu: '打开管理菜单',
     closeMenu: '关闭管理菜单',
+    opensInNewTab: '（在新标签页打开）',
     columns: {
       account: '账号',
       name: '姓名',

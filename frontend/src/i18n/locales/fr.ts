@@ -74,6 +74,7 @@ export default {
     adminCourses: 'Cours',
     adminCourse: 'Cours',
     adminAi: 'Usage et événements IA',
+    adminGrafana: 'Supervision',
     teacherCourses: 'Mes cours',
     aiSettings: 'Utilisation de l’IA et clés',
     course: 'Cours',
@@ -266,6 +267,7 @@ export default {
     nav: 'Menu d’administration',
     openMenu: "Ouvrir le menu d'administration",
     closeMenu: "Fermer le menu d'administration",
+    opensInNewTab: ' (s’ouvre dans un nouvel onglet)',
     columns: {
       account: 'Compte',
       name: 'Nom',

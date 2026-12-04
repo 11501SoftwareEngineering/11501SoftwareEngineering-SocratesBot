@@ -79,6 +79,7 @@ export default {
     adminCourses: '課程管理',
     adminCourse: '課程詳情',
     adminAi: 'AI 用量與事件',
+    adminGrafana: '監控儀表板',
     teacherCourses: '我的課程',
     aiSettings: 'AI 用量與金鑰',
     course: '課程',
@@ -264,6 +265,7 @@ export default {
     nav: '管理選單',
     openMenu: '開啟管理選單',
     closeMenu: '關閉管理選單',
+    opensInNewTab: '（另開分頁）',
     columns: {
       account: '帳號',
       name: '姓名',

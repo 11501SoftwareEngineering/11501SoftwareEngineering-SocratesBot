@@ -74,6 +74,7 @@ export default {
     adminCourses: 'Kurse',
     adminCourse: 'Kurs',
     adminAi: 'KI-Nutzung & Ereignisse',
+    adminGrafana: 'Monitoring',
     teacherCourses: 'Meine Kurse',
     aiSettings: 'KI-Nutzung und Schlüssel',
     course: 'Kurs',
@@ -269,6 +270,7 @@ export default {
     nav: 'Verwaltungsmenü',
     openMenu: 'Admin-Menü öffnen',
     closeMenu: 'Admin-Menü schließen',
+    opensInNewTab: ' (öffnet in neuem Tab)',
     columns: {
       account: 'Konto',
       name: 'Name',
