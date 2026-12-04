@@ -50,7 +50,7 @@ cd ~/11501SoftwareEngineering-SocratesBot && CLOUDFLARE_TUNNEL_TOKEN="$(systemd-
   - Grafana：儀表板放在 `devops/monitoring/grafana/dashboards/*.json`，用 provisioning 載入，UI 上改了不會存回去。要改儀表：在 UI 調整 → 匯出 JSON → 覆蓋檔案並 commit
   - Prometheus（保留 30 天）：抓 backend `/metrics`、`/api/v1/health` 探測（blackbox exporter）、postgres_exporter、redis_exporter。backend 的 `/metrics` 只在內部網路，nginx 對外回 404
   - nginxlog exporter：nginx 用 syslog（UDP，固定 IP `10.200.200.251`）送一份精簡的 access log 過來，轉成指標，用來看 nginx 自己擋下的請求（例如 `limit_req` 的 429，這些不會到後端）。原本的 `access.log` 照舊
-- **儀表板**：AI 用量與成本、平台使用狀況（讀 PostgreSQL）、API 健康度（總覽、流量、路由明細、錯誤、延遲；不含健康檢查和 Grafana 登入檢查的請求）、PostgreSQL、Redis（讀 Prometheus）
+- **儀表板**：AI 呼叫監控（趨勢與異常；各老師、課程的用量和單筆事件在管理員頁的「AI 用量與事件」）、平台使用狀況（讀 PostgreSQL）、API 健康度（總覽、流量、路由明細、錯誤、延遲；不含健康檢查和 Grafana 登入檢查的請求）、PostgreSQL、Redis（讀 Prometheus）
 - **DB 角色**（`devops/monitoring/sql/monitoring_roles.sql`）
   - `grafana_ro`：唯讀、30 秒查詢上限，只能讀統計需要的表與欄位，讀不到對話內容、密碼、token、AI key
   - `postgres_exporter`：只有內建的 `pg_monitor`

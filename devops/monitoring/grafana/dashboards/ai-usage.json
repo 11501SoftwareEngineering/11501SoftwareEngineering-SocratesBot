@@ -1,7 +1,7 @@
 {
   "uid": "ai-usage",
-  "title": "AI 用量與成本",
-  "description": "每次 AI 呼叫（ai_usage_events）。成本是 OpenRouter 實際扣款；失敗率 = 失敗 ÷ 已結束。",
+  "title": "AI 呼叫監控",
+  "description": "AI 呼叫的趨勢與異常：成本、失敗、延遲、模型、卡住的呼叫。各老師、課程的用量與單筆事件請看管理員頁的「AI 用量與事件」。",
   "tags": [
     "ai",
     "postgres"
@@ -18,58 +18,6 @@
   "refresh": "",
   "templating": {
     "list": [
-      {
-        "type": "query",
-        "name": "teacher",
-        "label": "老師帳號",
-        "datasource": {
-          "type": "grafana-postgresql-datasource",
-          "uid": "app-postgres"
-        },
-        "query": "SELECT account_id AS __text, id::text AS __value FROM users WHERE role = 'TEACHER' OR id IN (SELECT DISTINCT teacher_id FROM ai_usage_events) ORDER BY 1",
-        "definition": "SELECT account_id AS __text, id::text AS __value FROM users WHERE role = 'TEACHER' OR id IN (SELECT DISTINCT teacher_id FROM ai_usage_events) ORDER BY 1",
-        "refresh": 1,
-        "multi": true,
-        "includeAll": true,
-        "allValue": "'__all'",
-        "current": {
-          "selected": true,
-          "text": [
-            "All"
-          ],
-          "value": [
-            "$__all"
-          ]
-        },
-        "sort": 1,
-        "hide": 0
-      },
-      {
-        "type": "query",
-        "name": "course",
-        "label": "課程",
-        "datasource": {
-          "type": "grafana-postgresql-datasource",
-          "uid": "app-postgres"
-        },
-        "query": "SELECT name AS __text, id::text AS __value FROM courses ORDER BY 1",
-        "definition": "SELECT name AS __text, id::text AS __value FROM courses ORDER BY 1",
-        "refresh": 1,
-        "multi": true,
-        "includeAll": true,
-        "allValue": "'__all'",
-        "current": {
-          "selected": true,
-          "text": [
-            "All"
-          ],
-          "value": [
-            "$__all"
-          ]
-        },
-        "sort": 1,
-        "hide": 0
-      },
       {
         "type": "custom",
         "name": "stage",
@@ -118,7 +66,7 @@
   "panels": [
     {
       "type": "row",
-      "title": "總覽",
+      "title": "警示",
       "id": 2,
       "collapsed": false,
       "gridPos": {
@@ -128,248 +76,6 @@
         "y": 0
       },
       "panels": []
-    },
-    {
-      "type": "stat",
-      "title": "呼叫次數",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "app-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "app-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table",
-          "rawSql": "SELECT count(*) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring}))"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "id": 3,
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 0,
-        "y": 1
-      }
-    },
-    {
-      "type": "stat",
-      "title": "系統 key",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "app-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "app-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table",
-          "rawSql": "SELECT coalesce(sum(e.cost_usd) FILTER (WHERE e.credential_source = 'server'), 0) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring}))"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "decimals": 2
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "id": 4,
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 4,
-        "y": 1
-      }
-    },
-    {
-      "type": "stat",
-      "title": "自有 key",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "app-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "app-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table",
-          "rawSql": "SELECT coalesce(sum(e.cost_usd) FILTER (WHERE e.credential_source = 'teacher'), 0) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring}))"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "decimals": 2
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "id": 5,
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 8,
-        "y": 1
-      }
-    },
-    {
-      "type": "stat",
-      "title": "總 tokens",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "app-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "app-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table",
-          "rawSql": "SELECT coalesce(sum(e.total_tokens), 0) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring}))"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "id": 6,
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 12,
-        "y": 1
-      }
     },
     {
       "type": "stat",
@@ -388,7 +94,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT count(*) FILTER (WHERE e.status = 'failed')::float / NULLIF(count(*) FILTER (WHERE e.status IN ('success', 'failed')), 0) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring}))"
+          "rawSql": "SELECT count(*) FILTER (WHERE e.status = 'failed')::float / NULLIF(count(*) FILTER (WHERE e.status IN ('success', 'failed')), 0) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring}))"
         }
       ],
       "fieldConfig": {
@@ -432,11 +138,11 @@
         "justifyMode": "auto",
         "orientation": "auto"
       },
-      "id": 7,
+      "id": 3,
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 16,
+        "w": 8,
+        "x": 0,
         "y": 1
       }
     },
@@ -457,7 +163,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY e.latency_ms) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) AND e.latency_ms IS NOT NULL"
+          "rawSql": "SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY e.latency_ms) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) AND e.latency_ms IS NOT NULL"
         }
       ],
       "fieldConfig": {
@@ -492,18 +198,83 @@
         "justifyMode": "auto",
         "orientation": "auto"
       },
-      "id": 8,
+      "id": 4,
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 20,
+        "w": 8,
+        "x": 8,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "卡住的呼叫",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "app-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "app-postgres"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT count(*) AS value FROM ai_usage_events e WHERE e.status = 'pending' AND e.started_at < now() - interval '10 minutes'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      },
+      "id": 5,
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
         "y": 1
       }
     },
     {
       "type": "row",
       "title": "成本與呼叫",
-      "id": 9,
+      "id": 6,
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -531,7 +302,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), e.credential_source AS metric, sum(e.cost_usd) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), e.credential_source AS metric, sum(e.cost_usd) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -567,7 +338,7 @@
         }
       },
       "interval": "1h",
-      "id": 10,
+      "id": 7,
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -593,7 +364,145 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), e.stage AS metric, count(*) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), e.stage AS metric, count(*) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "1h",
+      "id": 8,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 6
+      }
+    },
+    {
+      "type": "row",
+      "title": "失敗",
+      "id": 9,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "失敗率（依階段）",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "app-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "app-postgres"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), e.stage AS metric, count(*) FILTER (WHERE e.status = 'failed')::float / NULLIF(count(*) FILTER (WHERE e.status IN ('success', 'failed')), 0) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "1h",
+      "id": 10,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "失敗次數（依原因）",
+      "description": "原因代碼的意思見管理員頁事件列表的失敗原因",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "app-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "app-postgres"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), coalesce(e.error_reason, 'unknown') AS metric, count(*) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) AND e.status = 'failed' GROUP BY 1, 2 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -634,202 +543,13 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 6
-      }
-    },
-    {
-      "type": "row",
-      "title": "失敗",
-      "id": 12,
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 14
-      },
-      "panels": []
-    },
-    {
-      "type": "timeseries",
-      "title": "失敗率（依階段）",
-      "description": "",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "app-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "app-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), e.stage AS metric, count(*) FILTER (WHERE e.status = 'failed')::float / NULLIF(count(*) FILTER (WHERE e.status IN ('success', 'failed')), 0) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2 ORDER BY 1"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            },
-            "axisSoftMin": 0
-          },
-          "color": {
-            "mode": "palette-classic"
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "interval": "1h",
-      "id": 13,
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
         "y": 15
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "失敗次數（依原因）",
-      "description": "",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "app-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "app-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), coalesce(e.error_reason, 'unknown') AS metric, count(*) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) AND e.status = 'failed' GROUP BY 1, 2 ORDER BY 1"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "fillOpacity": 80,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            },
-            "axisSoftMin": 0
-          },
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "interval": "1h",
-      "id": 14,
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 15
-      }
-    },
-    {
-      "type": "table",
-      "title": "失敗原因排行",
-      "description": "http_<code>、timeout、output_truncated、schema_validation 等代碼，對照管理員頁的失敗原因",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "app-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "app-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table",
-          "rawSql": "SELECT coalesce(e.error_reason, 'unknown') AS \"原因\", e.stage AS \"階段\", count(*) AS \"次數\", max(e.started_at) AS \"最近一次\" FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) AND e.status = 'failed' GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 50"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "footer": {
-          "show": false,
-          "reducer": [
-            "sum"
-          ],
-          "fields": ""
-        }
-      },
-      "id": 15,
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 23
       }
     },
     {
       "type": "table",
       "title": "卡住的呼叫（進行中超過 10 分鐘）",
-      "description": "不受上方篩選影響。程序中斷、寫回失敗時會留在 pending",
+      "description": "不受時間範圍與篩選影響。程序中斷、結果寫回失敗時會一直停在進行中",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "app-postgres"
@@ -844,7 +564,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT e.started_at AS \"開始時間\", u.account_id AS \"老師\", c.name AS \"課程\", e.stage AS \"階段\", e.task AS \"task\", e.model_id AS \"模型\" FROM ai_usage_events e JOIN users u ON u.id = e.teacher_id LEFT JOIN courses c ON c.id = e.course_id WHERE e.status = 'pending' AND e.started_at < now() - interval '10 minutes' ORDER BY e.started_at DESC LIMIT 50"
+          "rawSql": "SELECT e.started_at AS \"開始時間\", u.account_id AS \"老師帳號\", c.name AS \"課程\", e.stage AS \"階段\", e.task AS \"task\", e.model_id AS \"模型\" FROM ai_usage_events e JOIN users u ON u.id = e.teacher_id LEFT JOIN courses c ON c.id = e.course_id WHERE e.status = 'pending' AND e.started_at < now() - interval '10 minutes' ORDER BY e.started_at DESC LIMIT 50"
         }
       ],
       "fieldConfig": {
@@ -869,24 +589,24 @@
           "fields": ""
         }
       },
-      "id": 16,
+      "id": 12,
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
+        "h": 7,
+        "w": 24,
+        "x": 0,
         "y": 23
       }
     },
     {
       "type": "row",
-      "title": "延遲與 tokens",
-      "id": 17,
+      "title": "延遲、tokens 與模型",
+      "id": 13,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 31
+        "y": 30
       },
       "panels": []
     },
@@ -908,7 +628,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), e.stage || ' p95' AS metric, percentile_cont(0.95) WITHIN GROUP (ORDER BY e.latency_ms) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) AND e.latency_ms IS NOT NULL GROUP BY 1, 2 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), e.stage || ' p95' AS metric, percentile_cont(0.95) WITHIN GROUP (ORDER BY e.latency_ms) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) AND e.latency_ms IS NOT NULL GROUP BY 1, 2 ORDER BY 1"
         },
         {
           "refId": "B",
@@ -919,7 +639,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), e.stage || ' p50' AS metric, percentile_cont(0.5) WITHIN GROUP (ORDER BY e.latency_ms) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) AND e.latency_ms IS NOT NULL GROUP BY 1, 2 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), e.stage || ' p50' AS metric, percentile_cont(0.5) WITHIN GROUP (ORDER BY e.latency_ms) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) AND e.latency_ms IS NOT NULL GROUP BY 1, 2 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -955,12 +675,12 @@
         }
       },
       "interval": "1h",
-      "id": 18,
+      "id": 14,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 32
+        "y": 31
       }
     },
     {
@@ -981,7 +701,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), e.stage AS metric, sum(e.total_tokens) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), e.stage AS metric, sum(e.total_tokens) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -1017,12 +737,12 @@
         }
       },
       "interval": "1h",
-      "id": 19,
+      "id": 15,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 32
+        "y": 31
       }
     },
     {
@@ -1043,7 +763,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT e.model_id AS \"要求的模型\", coalesce(e.actual_model, '—') AS \"實際模型\", coalesce(e.provider_name, '—') AS \"供應商\", count(*) AS \"呼叫\", count(*) FILTER (WHERE e.status = 'failed')::float / NULLIF(count(*) FILTER (WHERE e.status IN ('success', 'failed')), 0) AS \"失敗率\", sum(e.total_tokens) AS \"tokens\", sum(e.cached_tokens)::float / NULLIF(sum(e.input_tokens), 0) AS \"cached 比例\", sum(e.reasoning_tokens) AS \"reasoning tokens\", sum(e.cost_usd) AS \"成本\", percentile_cont(0.95) WITHIN GROUP (ORDER BY e.latency_ms) AS \"p95 延遲\" FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2, 3 ORDER BY 4 DESC"
+          "rawSql": "SELECT e.model_id AS \"要求的模型\", coalesce(e.actual_model, '—') AS \"實際模型\", coalesce(e.provider_name, '—') AS \"供應商\", count(*) AS \"呼叫\", count(*) FILTER (WHERE e.status = 'failed')::float / NULLIF(count(*) FILTER (WHERE e.status IN ('success', 'failed')), 0) AS \"失敗率\", sum(e.total_tokens) AS \"tokens\", sum(e.cached_tokens)::float / NULLIF(sum(e.input_tokens), 0) AS \"cached 比例\", sum(e.reasoning_tokens) AS \"reasoning tokens\", sum(e.cost_usd) AS \"成本\", percentile_cont(0.95) WITHIN GROUP (ORDER BY e.latency_ms) AS \"p95 延遲\" FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2, 3 ORDER BY 4 DESC"
         }
       ],
       "fieldConfig": {
@@ -1129,209 +849,12 @@
           "fields": ""
         }
       },
-      "id": 20,
+      "id": 16,
       "gridPos": {
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 40
-      }
-    },
-    {
-      "type": "row",
-      "title": "排行",
-      "id": 21,
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 48
-      },
-      "panels": []
-    },
-    {
-      "type": "table",
-      "title": "老師",
-      "description": "",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "app-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "app-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table",
-          "rawSql": "SELECT u.account_id AS \"老師帳號\", u.name AS \"姓名\", count(*) AS \"呼叫\", sum(e.cost_usd) FILTER (WHERE e.credential_source = 'server') AS \"系統 key 成本\", sum(e.cost_usd) FILTER (WHERE e.credential_source = 'teacher') AS \"自有 key 成本\", sum(e.total_tokens) AS \"tokens\", count(*) FILTER (WHERE e.status = 'failed')::float / NULLIF(count(*) FILTER (WHERE e.status IN ('success', 'failed')), 0) AS \"失敗率\", max(e.started_at) AS \"最後使用\" FROM ai_usage_events e JOIN users u ON u.id = e.teacher_id WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2 ORDER BY 4 DESC NULLS LAST LIMIT 50"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            }
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "系統 key 成本"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "currencyUSD"
-              },
-              {
-                "id": "decimals",
-                "value": 4
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "自有 key 成本"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "currencyUSD"
-              },
-              {
-                "id": "decimals",
-                "value": 4
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "失敗率"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "percentunit"
-              },
-              {
-                "id": "decimals",
-                "value": 1
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "footer": {
-          "show": false,
-          "reducer": [
-            "sum"
-          ],
-          "fields": ""
-        }
-      },
-      "id": 22,
-      "gridPos": {
-        "h": 9,
-        "w": 12,
-        "x": 0,
-        "y": 49
-      }
-    },
-    {
-      "type": "table",
-      "title": "課程",
-      "description": "",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "app-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "app-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table",
-          "rawSql": "SELECT coalesce(c.name, '（已刪除或未指定）') AS \"課程\", u.account_id AS \"老師帳號\", count(*) AS \"呼叫\", sum(e.cost_usd) AS \"成本\", sum(e.total_tokens) AS \"tokens\", count(*) FILTER (WHERE e.status = 'failed')::float / NULLIF(count(*) FILTER (WHERE e.status IN ('success', 'failed')), 0) AS \"失敗率\" FROM ai_usage_events e JOIN users u ON u.id = e.teacher_id LEFT JOIN courses c ON c.id = e.course_id WHERE $__timeFilter(e.started_at) AND ('__all' IN (${teacher:sqlstring}) OR e.teacher_id::text IN (${teacher:sqlstring})) AND ('__all' IN (${course:sqlstring}) OR e.course_id::text IN (${course:sqlstring})) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2 ORDER BY 4 DESC NULLS LAST LIMIT 50"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            }
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "成本"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "currencyUSD"
-              },
-              {
-                "id": "decimals",
-                "value": 4
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "失敗率"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "percentunit"
-              },
-              {
-                "id": "decimals",
-                "value": 1
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "footer": {
-          "show": false,
-          "reducer": [
-            "sum"
-          ],
-          "fields": ""
-        }
-      },
-      "id": 23,
-      "gridPos": {
-        "h": 9,
-        "w": 12,
-        "x": 12,
-        "y": 49
+        "y": 39
       }
     }
   ]
