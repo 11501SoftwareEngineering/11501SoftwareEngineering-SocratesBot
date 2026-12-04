@@ -1,8 +1,8 @@
 import { apiClient } from './client'
 
 /**
- * 管理員主控台：帳號（學生／老師／管理員分頁、改名、重設密碼）、所有課程（唯讀）、全系統 AI 用量。
- * 老師的建立、刪除仍用 api/admin.ts（/admin/teachers）。
+ * 管理員主控台：帳號（學生／老師／管理員分頁；新增、改名、重設密碼、刪除）、
+ * 所有課程（刪除、將成員退出）、全系統 AI 用量。
  * 欄位名稱照 docs/API功能規格.md「管理員」。
  */
 
@@ -67,7 +67,8 @@ export interface AdminCourse {
 export interface AdminCourseDetail extends AdminCourse {
   description: string | null
   invitation_code: string
-  members: { user: AdminPerson; role: string; joined_at: string; left_at: string | null }[]
+  /** 目前在課程中的學生和助教（已退出的不列出） */
+  members: { user: AdminPerson; role: string; joined_at: string }[]
   topics: { id: string; title: string; stage: string; session_count: number; created_at: string }[]
 }
 
@@ -122,6 +123,23 @@ export const adminConsoleKeys = {
   course: (id: string) => ['adminConsole', 'course', id] as const,
 }
 
+export interface AdminUserCreatePayload {
+  account_id: string
+  name: string
+  role: AdminAccountRole
+}
+
+/** 建立帳號後回傳的一次性初始密碼，只會出現這一次 */
+export interface AdminUserCreated {
+  account_id: string
+  name: string
+  role: AdminAccountRole
+  password: string
+  message: string
+}
+
+const enc = encodeURIComponent
+
 export const adminConsoleApi = {
   /** 本月全系統 AI 用量（總覽＋依老師） */
   async getAiUsage() {
@@ -152,6 +170,15 @@ export const adminConsoleApi = {
     )
     return res.data
   },
+  /** 建立學生或老師，回傳一次性初始密碼 */
+  async createUser(payload: AdminUserCreatePayload) {
+    const res = await apiClient.post<AdminUserCreated>('/admin/users', payload)
+    return res.data
+  },
+  /** 刪除學生（連同對話、報告）或老師（連同他建立的課程） */
+  async deleteUser(userId: string) {
+    await apiClient.delete(`/admin/users/${enc(userId)}`)
+  },
   async getCourses(params: AdminListParams) {
     const res = await apiClient.get<AdminPage<AdminCourse>>('/admin/courses', {
       params: compact(params),
@@ -163,5 +190,13 @@ export const adminConsoleApi = {
       `/admin/courses/${encodeURIComponent(courseId)}`,
     )
     return res.data
+  },
+  /** 刪除課程（連同活動、對話、成員） */
+  async deleteCourse(courseId: string) {
+    await apiClient.delete(`/admin/courses/${enc(courseId)}`)
+  },
+  /** 將學生或助教退出課程 */
+  async removeCourseMember(courseId: string, userId: string) {
+    await apiClient.delete(`/admin/courses/${enc(courseId)}/members/${enc(userId)}`)
   },
 }

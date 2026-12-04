@@ -1,11 +1,10 @@
 <script setup lang="ts">
 /**
  * 管理員：帳號管理。分成「學生｜老師｜管理員」三個分頁，分頁上的數字是各自符合搜尋的人數。
- *   學生、老師：表格每列一個帳號，點帳號看詳情；可以改名、重設密碼；老師分頁可以新增老師，老師可以刪除
+ *   學生、老師：表格每列一個帳號，點帳號看詳情；可以新增、改名、重設密碼、刪除
  *   管理員（設定檔的超級管理員）：只列出來，不能點、沒有操作
  * 分頁、搜尋、頁碼放在網址（?role=&q=&page=），按上一頁會保留。
- * API：GET /admin/users、PATCH /admin/users/{id}、POST /admin/users/{id}/reset-password、
- *      POST /admin/teachers、DELETE /admin/teachers/{id}
+ * API：GET／POST /admin/users、PATCH／DELETE /admin/users/{id}、POST /admin/users/{id}/reset-password
  */
 import { computed, ref, watch } from 'vue'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
@@ -21,8 +20,8 @@ import {
 } from '@/api/adminConsole'
 import AdminPageTitle from '@/components/admin/AdminPageTitle.vue'
 import AdminPagination from '@/components/admin/AdminPagination.vue'
-import CreateTeacherDialog from '@/components/admin/CreateTeacherDialog.vue'
-import DeleteTeacherDialog from '@/components/admin/DeleteTeacherDialog.vue'
+import CreateUserDialog from '@/components/admin/CreateUserDialog.vue'
+import DeleteUserDialog from '@/components/admin/DeleteUserDialog.vue'
 import RenameUserDialog from '@/components/admin/RenameUserDialog.vue'
 import ResetPasswordDialogs from '@/components/admin/ResetPasswordDialogs.vue'
 import QueryState from '@/components/common/QueryState.vue'
@@ -106,8 +105,9 @@ const rowButtonClass = 'px-3 py-1 text-body'
     <section :class="[cardClass, 'flex flex-col gap-4 p-[30px]']">
       <div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
         <SearchInput v-model="keyword" :label="t('adminConsole.users.search')" class="sm:flex-1" />
-        <Button v-if="role === 'TEACHER'" class="self-end sm:self-auto" @click="createOpen = true">
-          <AddRingIcon /> {{ t('admin.addTeacher') }}
+        <Button v-if="!isAdminTab" class="self-end sm:self-auto" @click="createOpen = true">
+          <AddRingIcon />
+          {{ role === 'TEACHER' ? t('admin.addTeacher') : t('adminConsole.users.addStudent') }}
         </Button>
       </div>
 
@@ -164,9 +164,7 @@ const rowButtonClass = 'px-3 py-1 text-body'
                   {{ formatDate(user.created_at) }}
                 </td>
                 <!-- 剛建立或剛重設密碼、還沒登入改密碼的帳號是「待修改密碼」（換字色），其他都是「正常」 -->
-                <td
-                  :class="[tableClass.td, user.must_change_password && 'text-destructive-dark']"
-                >
+                <td :class="[tableClass.td, user.must_change_password && 'text-destructive-dark']">
                   {{
                     user.must_change_password
                       ? t('adminConsole.users.mustChange')
@@ -193,7 +191,6 @@ const rowButtonClass = 'px-3 py-1 text-body'
                       {{ t('admin.password.reset') }}
                     </Button>
                     <Button
-                      v-if="user.role === 'TEACHER'"
                       variant="destructive"
                       :class="rowButtonClass"
                       :aria-label="t('admin.deleteAria', { name: user.name })"
@@ -217,9 +214,13 @@ const rowButtonClass = 'px-3 py-1 text-body'
       />
     </section>
 
-    <CreateTeacherDialog v-model:open="createOpen" />
+    <CreateUserDialog
+      v-if="!isAdminTab"
+      v-model:open="createOpen"
+      :role="role === 'TEACHER' ? 'TEACHER' : 'USER'"
+    />
     <RenameUserDialog v-model:target="renameTarget" />
     <ResetPasswordDialogs v-model:target="resetTarget" />
-    <DeleteTeacherDialog v-model:target="deleteTarget" />
+    <DeleteUserDialog v-model:target="deleteTarget" />
   </div>
 </template>

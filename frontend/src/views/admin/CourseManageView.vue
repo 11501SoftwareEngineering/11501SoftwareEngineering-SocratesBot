@@ -1,19 +1,26 @@
 <script setup lang="ts">
 /**
- * 管理員：課程管理（所有課程，唯讀）。表格每列一門課，可以搜尋課程名稱、分頁，點課程名稱看成員和活動。
+ * 管理員：課程管理（所有課程）。表格每列一門課，可以搜尋課程名稱、分頁、刪除課程，點課程名稱看成員和活動。
  * 搜尋和頁碼放在網址（?q=&page=）。
- * API：GET /admin/courses
+ * API：GET /admin/courses、DELETE /admin/courses/{id}
  */
 import { computed, ref, watch } from 'vue'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { refDebounced } from '@vueuse/core'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ADMIN_PAGE_SIZE, adminConsoleApi, adminConsoleKeys } from '@/api/adminConsole'
+import {
+  ADMIN_PAGE_SIZE,
+  adminConsoleApi,
+  adminConsoleKeys,
+  type AdminCourse,
+} from '@/api/adminConsole'
 import AdminPageTitle from '@/components/admin/AdminPageTitle.vue'
 import AdminPagination from '@/components/admin/AdminPagination.vue'
+import DeleteCourseDialog from '@/components/admin/DeleteCourseDialog.vue'
 import CountBadge from '@/components/common/CountBadge.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import SearchInput from '@/components/common/SearchInput.vue'
+import { Button } from '@/components/ui/button'
 import { cardClass, tableClass, tableLinkClass } from '@/lib/ui'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from 'vue-i18n'
@@ -47,6 +54,8 @@ const { data, isPending, error, refetch } = useQuery({
   placeholderData: keepPreviousData,
 })
 const items = computed(() => data.value?.items ?? [])
+
+const deleteTarget = ref<AdminCourse | null>(null)
 </script>
 
 <template>
@@ -80,6 +89,7 @@ const items = computed(() => data.value?.items ?? [])
                 <th scope="col" :class="tableClass.th">
                   {{ t('adminConsole.columns.createdAt') }}
                 </th>
+                <th scope="col" :class="tableClass.th">{{ t('adminConsole.columns.actions') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -105,6 +115,16 @@ const items = computed(() => data.value?.items ?? [])
                 <td :class="[tableClass.td, 'whitespace-nowrap']">
                   {{ formatDate(course.created_at) }}
                 </td>
+                <td :class="tableClass.td">
+                  <Button
+                    variant="destructive"
+                    class="px-3 py-1 text-body"
+                    :aria-label="t('adminConsole.course.deleteAria', { name: course.name })"
+                    @click="deleteTarget = course"
+                  >
+                    {{ t('common.delete') }}
+                  </Button>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -118,5 +138,7 @@ const items = computed(() => data.value?.items ?? [])
         :page-size="data.page_size"
       />
     </section>
+
+    <DeleteCourseDialog v-model:target="deleteTarget" />
   </div>
 </template>
