@@ -325,8 +325,10 @@ export default {
       studentName: 'Name der lernenden Person',
       studentNameHint: 'Wird in den Teilnehmerlisten der Lehrkräfte angezeigt',
       studentNameRequired: 'Bitte den Namen der lernenden Person eingeben',
-      deleteStudentDescription: '„{name}“ kann sich nicht mehr anmelden; Gespräche und Berichte werden ebenfalls gelöscht. Dies kann nicht rückgängig gemacht werden.',
-      deleteTeacherDescription: '„{name}“ kann sich nicht mehr anmelden; die erstellten Kurse werden ebenfalls gelöscht. Dies kann nicht rückgängig gemacht werden.',
+      deleteStudentDescription:
+        '„{name}“ kann sich nicht mehr anmelden; Gespräche und Berichte werden ebenfalls gelöscht. Dies kann nicht rückgängig gemacht werden.',
+      deleteTeacherDescription:
+        '„{name}“ kann sich nicht mehr anmelden; die erstellten Kurse werden ebenfalls gelöscht. Dies kann nicht rückgängig gemacht werden.',
     },
     user: {
       loadError: 'Konto konnte nicht geladen werden',
@@ -353,12 +355,15 @@ export default {
       delete: 'Kurs löschen',
       deleteAria: 'Kurs {name} löschen',
       deleteConfirmTitle: 'Kurs löschen?',
-      deleteConfirmDescription: 'Alle Aktivitäten, Gespräche und Berichte in „{name}“ werden gelöscht. Dies kann nicht rückgängig gemacht werden.',
+      deleteConfirmDescription:
+        'Alle Aktivitäten, Gespräche und Berichte in „{name}“ werden gelöscht. Dies kann nicht rückgängig gemacht werden.',
       removeMember: 'Entfernen',
       removeMemberAria: '{name} aus dem Kurs entfernen',
       removeConfirmTitle: 'Mitglied entfernen?',
-      removeStudentDescription: '„{name}“ wird aus diesem Kurs entfernt. Bisherige Gespräche bleiben erhalten; ein erneuter Beitritt per Einladungscode ist nicht möglich.',
-      removeTaDescription: '„{name}“ verliert die Tutor-Rechte und die Gespräche in diesem Kurs; ein erneuter Beitritt per Einladungscode ist nicht möglich.',
+      removeStudentDescription:
+        '„{name}“ wird aus diesem Kurs entfernt. Bisherige Gespräche bleiben erhalten; ein erneuter Beitritt per Einladungscode ist nicht möglich.',
+      removeTaDescription:
+        '„{name}“ verliert die Tutor-Rechte und die Gespräche in diesem Kurs; ein erneuter Beitritt per Einladungscode ist nicht möglich.',
     },
     ai: {
       title: 'KI-Nutzung & Ereignisse',

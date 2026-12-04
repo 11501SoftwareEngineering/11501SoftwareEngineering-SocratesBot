@@ -317,8 +317,10 @@ export default {
       studentName: '学生の氏名',
       studentNameHint: '教師の学生一覧に表示されます',
       studentNameRequired: '学生の氏名を入力してください',
-      deleteStudentDescription: '削除すると「{name}」はログインできなくなり、対話とレポートも削除されます。元に戻せません。',
-      deleteTeacherDescription: '削除すると「{name}」はログインできなくなり、作成したコースも削除されます。元に戻せません。',
+      deleteStudentDescription:
+        '削除すると「{name}」はログインできなくなり、対話とレポートも削除されます。元に戻せません。',
+      deleteTeacherDescription:
+        '削除すると「{name}」はログインできなくなり、作成したコースも削除されます。元に戻せません。',
     },
     user: {
       loadError: 'アカウント情報を取得できません',
@@ -345,12 +347,15 @@ export default {
       delete: 'コースを削除',
       deleteAria: 'コース {name} を削除',
       deleteConfirmTitle: 'コースを削除しますか?',
-      deleteConfirmDescription: '「{name}」の探究活動、学生の対話とレポートがすべて削除されます。元に戻せません。',
+      deleteConfirmDescription:
+        '「{name}」の探究活動、学生の対話とレポートがすべて削除されます。元に戻せません。',
       removeMember: '退出',
       removeMemberAria: '{name} をコースから退出させる',
       removeConfirmTitle: 'メンバーを退出させますか?',
-      removeStudentDescription: '「{name}」をこのコースから退出させます。これまでの対話は残り、招待コードで再参加はできません。',
-      removeTaDescription: '「{name}」のTA権限とこのコースでの対話が削除され、招待コードで再参加はできません。',
+      removeStudentDescription:
+        '「{name}」をこのコースから退出させます。これまでの対話は残り、招待コードで再参加はできません。',
+      removeTaDescription:
+        '「{name}」のTA権限とこのコースでの対話が削除され、招待コードで再参加はできません。',
     },
     ai: {
       title: 'AI 使用量とイベント',

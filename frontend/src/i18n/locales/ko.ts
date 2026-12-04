@@ -317,8 +317,10 @@ export default {
       studentName: '학생 이름',
       studentNameHint: '교사의 학생 목록에 표시됩니다',
       studentNameRequired: '학생 이름을 입력하세요',
-      deleteStudentDescription: '삭제하면 「{name}」은(는) 로그인할 수 없으며 대화와 보고서도 함께 삭제됩니다. 되돌릴 수 없습니다.',
-      deleteTeacherDescription: '삭제하면 「{name}」은(는) 로그인할 수 없으며 만든 강좌도 함께 삭제됩니다. 되돌릴 수 없습니다.',
+      deleteStudentDescription:
+        '삭제하면 「{name}」은(는) 로그인할 수 없으며 대화와 보고서도 함께 삭제됩니다. 되돌릴 수 없습니다.',
+      deleteTeacherDescription:
+        '삭제하면 「{name}」은(는) 로그인할 수 없으며 만든 강좌도 함께 삭제됩니다. 되돌릴 수 없습니다.',
     },
     user: {
       loadError: '계정 정보를 불러올 수 없습니다',
@@ -345,12 +347,15 @@ export default {
       delete: '강좌 삭제',
       deleteAria: '강좌 {name} 삭제',
       deleteConfirmTitle: '강좌를 삭제할까요?',
-      deleteConfirmDescription: '「{name}」의 탐구 활동, 학생 대화와 보고서가 모두 삭제됩니다. 되돌릴 수 없습니다.',
+      deleteConfirmDescription:
+        '「{name}」의 탐구 활동, 학생 대화와 보고서가 모두 삭제됩니다. 되돌릴 수 없습니다.',
       removeMember: '내보내기',
       removeMemberAria: '{name}을(를) 강좌에서 내보내기',
       removeConfirmTitle: '멤버를 내보낼까요?',
-      removeStudentDescription: '「{name}」을(를) 이 강좌에서 내보냅니다. 이전 대화는 남고, 초대 코드로 다시 참여할 수 없습니다.',
-      removeTaDescription: '「{name}」의 조교 권한과 이 강좌의 대화가 삭제되며, 초대 코드로 다시 참여할 수 없습니다.',
+      removeStudentDescription:
+        '「{name}」을(를) 이 강좌에서 내보냅니다. 이전 대화는 남고, 초대 코드로 다시 참여할 수 없습니다.',
+      removeTaDescription:
+        '「{name}」의 조교 권한과 이 강좌의 대화가 삭제되며, 초대 코드로 다시 참여할 수 없습니다.',
     },
     ai: {
       title: 'AI 사용량 및 이벤트',
