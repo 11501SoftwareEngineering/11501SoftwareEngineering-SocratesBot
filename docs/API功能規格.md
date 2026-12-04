@@ -221,6 +221,19 @@ version: 0.2
     - 非該課程老師 (403)
     - 查無此助教 (404)
 
+### 查詢黑名單
+- 功能說明: 老師查詢自己所授課程中的黑名單學生，依封鎖時間由新到舊排列；帶 `course_id` 時只列出該課程
+- 呼叫方式: GET /courses/blacklist?course_id={courseId}
+- 授權: 全域角色為 TEACHER；帶 `course_id` 時須為該課程老師
+- 輸入資料: `course_id`（query 參數，選填）
+    - 帶入: 只回傳該課程的黑名單
+    - 未帶: 回傳老師所有課程的黑名單
+- 成功回應: 黑名單清單[`course_id`, `course_name`, `user_id`, `account_id`, `name`, `blocked_at`, `blocked_by`(執行封鎖的老師 id；該帳號刪除後為 null)]
+- 錯誤:
+    - `course_id` 格式無效 (422)
+    - 非老師帳號 (403)
+    - 查無此課程，或非 `course_id` 課程的老師 (404)
+
 ### 加入黑名單
 - 功能說明: 老師將學生加入本課程黑名單。學生仍在課程中時同時移出課程；已離開或被移除者只記錄黑名單。黑名單中的學生無法以邀請碼加入，也不能被指派為助教。已在黑名單中時冪等，保留原封鎖時間與操作老師
 - 呼叫方式: POST /courses/{courseId}/blacklist
