@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.cookies import clear_auth_cookies
 from app.core.database import engine
 from app.core.exceptions import AuthRequired
+from app.core.metrics import setup_metrics
 from app.core.migration import run_migrations
 from app.core.redis import close_redis
 from app.core.validation_errors import sanitize_validation_errors
@@ -91,6 +92,7 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix=API_V1_PREFIX)
+setup_metrics(app)
 
 
 @app.get("/")
