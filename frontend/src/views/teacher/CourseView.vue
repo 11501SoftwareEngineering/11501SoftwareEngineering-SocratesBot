@@ -87,8 +87,7 @@ const publishedTopicIds = computed(
   () => new Set(summaryTopicIds.value.filter((_, i) => !!publishedQueries.value[i]?.data)),
 )
 
-const canViewSetup = (topic: TopicListItem) =>
-  topic.topic_status !== 'setup' && can('edit_topics')
+const canViewSetup = (topic: TopicListItem) => topic.topic_status !== 'setup' && can('edit_topics')
 
 function cardFor(topic: TopicListItem) {
   const params = { courseId: courseId.value, topicId: topic.topic_id }
