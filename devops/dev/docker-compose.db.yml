@@ -35,7 +35,7 @@ services:
     image: redis:8-alpine
     container_name: squicrates-redis-dev
     restart: always
-    user: "0:0"
+    user: "999:999"
     volumes:
       - redis_data_dev:/data
     healthcheck:
