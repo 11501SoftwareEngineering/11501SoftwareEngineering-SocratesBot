@@ -41,7 +41,7 @@ import ChatInput from '@/components/common/ChatInput.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import QueryState from '@/components/common/QueryState.vue'
-import { messageEnter } from '@/composables/useTactile'
+import { messageEnter, scrollChatToEnd } from '@/composables/useTactile'
 import SpeakButton from '@/components/common/SpeakButton.vue'
 import { Button } from '@/components/ui/button'
 import { useChatStream } from '@/composables/useChatStream'
@@ -160,7 +160,7 @@ let pendingRequest: { text: string; id: string } | null = null
 const listEnd = useTemplateRef<HTMLElement>('listEnd')
 
 function scrollToBottom() {
-  void nextTick(() => listEnd.value?.scrollIntoView({ block: 'end', behavior: 'smooth' }))
+  void nextTick(() => scrollChatToEnd(listEnd.value))
 }
 watch(() => messages.value.length, scrollToBottom)
 
