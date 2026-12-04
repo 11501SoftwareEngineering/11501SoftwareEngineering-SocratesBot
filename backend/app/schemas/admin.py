@@ -1,6 +1,3 @@
-from datetime import datetime
-from uuid import UUID
-
 from pydantic import BaseModel, Field
 
 from app.core.enums import UserRole
@@ -21,19 +18,3 @@ class TeacherCreateResponse(BaseModel):
         default="Teacher created",
         examples=["Teacher created"],
     )
-
-
-class TeacherPasswordResetResponse(BaseModel):
-    # One-time plaintext initial password; only returned on reset.
-    password: str = Field(examples=["generated-initial-password"])
-    message: str = Field(
-        default="Password reset",
-        examples=["Password reset"],
-    )
-
-
-class TeacherListItem(BaseModel):
-    id: UUID
-    account_id: str = Field(examples=["teacher1"])
-    name: str = Field(examples=["Teacher One"])
-    created_at: datetime

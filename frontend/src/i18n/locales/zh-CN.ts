@@ -319,7 +319,7 @@ export default {
     },
     ai: {
       title: 'AI 用量与事件',
-      usageNote: 'AI 用量只计算老师自己 API key 的调用',
+      usageNote: '包含系统 key 与老师自己 API key 的调用，计入课程建立老师',
       failed: '失败次数',
       activeTeachers: '使用中的老师',
       byTeacher: '按老师',

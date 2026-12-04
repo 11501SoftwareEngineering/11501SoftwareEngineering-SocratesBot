@@ -326,7 +326,8 @@ export default {
     },
     ai: {
       title: 'Uso y eventos de IA',
-      usageNote: 'El uso de IA solo cuenta las llamadas con la API key propia de los docentes',
+      usageNote:
+        'Incluye llamadas con la clave del sistema y con la API key propia de los docentes, asignadas al creador del curso',
       failed: 'Fallidas',
       activeTeachers: 'Docentes activos',
       byTeacher: 'Por docente',

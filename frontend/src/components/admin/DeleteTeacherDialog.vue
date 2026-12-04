@@ -10,7 +10,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
-import { adminApi, adminKeys } from '@/api/admin'
+import { adminApi } from '@/api/admin'
 import { adminConsoleKeys } from '@/api/adminConsole'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { getApiErrorMessage } from '@/lib/utils'
@@ -41,7 +41,6 @@ const mutation = useMutation({
   onSuccess: () => {
     target.value = null
     void queryClient.invalidateQueries({ queryKey: adminConsoleKeys.all })
-    void queryClient.invalidateQueries({ queryKey: adminKeys.teachers })
     emit('deleted')
   },
   onError: (err) => (error.value = getApiErrorMessage(err, t('errors.deleteFailed'))),

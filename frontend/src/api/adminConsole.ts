@@ -80,7 +80,7 @@ export interface AdminAiTeacherUsage {
   failed_count: number
 }
 
-/** 本月全系統 AI 用量：總覽數字＋依老師（花費高的在前）。目前只記錄老師自己 API key 的呼叫 */
+/** 本月全系統 AI 用量：總覽數字＋依老師（花費高的在前）。包含系統 key 與老師自己 key 的呼叫，計入課程建立老師 */
 export interface AdminAiUsage {
   /** 例如 "2026-12" */
   month: string

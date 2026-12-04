@@ -328,7 +328,7 @@ export default {
     ai: {
       title: 'Usage et événements IA',
       usageNote:
-        'L’usage de l’IA ne compte que les appels faits avec la clé API propre des enseignants',
+        'Inclut les appels avec la clé système et avec la clé API propre des enseignants, comptés pour le créateur du cours',
       failed: 'Échecs',
       activeTeachers: 'Enseignants actifs',
       byTeacher: 'Par enseignant',

@@ -7,7 +7,7 @@
  */
 import { reactive, ref, watch } from 'vue'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
-import { adminApi, adminKeys, type TeacherPasswordResponse } from '@/api/admin'
+import { adminApi, type TeacherPasswordResponse } from '@/api/admin'
 import { adminConsoleKeys } from '@/api/adminConsole'
 import FormDialog from '@/components/common/FormDialog.vue'
 import FormField from '@/components/common/FormField.vue'
@@ -40,7 +40,6 @@ const mutation = useMutation({
     notice.value = result
     noticeOpen.value = true
     void queryClient.invalidateQueries({ queryKey: adminConsoleKeys.all })
-    void queryClient.invalidateQueries({ queryKey: adminKeys.teachers })
   },
   onError: (err) => (errors.form = getApiErrorMessage(err, t('admin.createFailed'))),
 })

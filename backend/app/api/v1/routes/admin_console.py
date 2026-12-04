@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import SuperAdminUser, get_db
+from app.api.openapi_responses import ADMIN_PASSWORD_RESET_RESPONSES
 from app.schemas.admin_console import (
     AdminAccountFilter,
     AdminAiUsage,
@@ -34,7 +35,7 @@ async def read_ai_usage(
 ) -> AdminAiUsage:
     """This UTC month's AI usage: totals, failures and one row per teacher.
 
-    Only calls attributed to a teacher's own API key are recorded today.
+    Counts server-key and teacher-key calls, attributed to the course owner.
     """
     return await admin_console_service.read_ai_usage(db)
 
@@ -89,10 +90,7 @@ async def rename_user(
 @router.post(
     "/users/{userId}/reset-password",
     response_model=AdminPasswordResetResponse,
-    responses={
-        **_NOT_FOUND,
-        403: {"description": "Target is a config-elevated admin"},
-    },
+    responses=ADMIN_PASSWORD_RESET_RESPONSES,
 )
 async def reset_user_password(
     userId: UUID,
