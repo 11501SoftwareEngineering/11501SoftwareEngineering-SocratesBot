@@ -63,17 +63,22 @@ async def list_ai_events(
     start: Day = None,
     end: Day = None,
     teacher_id: UUID | None = None,
+    course_id: UUID | None = None,
     status: AiEventStatusFilter | None = None,
     stage: AiUsageStage | None = None,
     page: Page = 1,
     page_size: PageSize = 20,
 ) -> AdminAiEventPage:
-    """AI calls, newest first; ``stats`` totals every call matching the filters."""
+    """AI calls, newest first; ``stats`` totals every call matching the filters.
+
+    ``course_id`` narrows to one course (calls are attributed to its owner).
+    """
     return await admin_console_service.list_ai_events(
         db,
         start=start,
         end=end,
         teacher_id=teacher_id,
+        course_id=course_id,
         status_filter=status,
         stage=stage,
         page=page,

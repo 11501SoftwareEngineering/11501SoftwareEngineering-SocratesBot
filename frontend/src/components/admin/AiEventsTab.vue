@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /**
  * 管理員 AI 頁的分頁二「事件列表」：每次 AI 呼叫一列（重試、換 key 的每一次都算），新的在前。
- *   篩選列：日期範圍、老師、狀態（成功／失敗）、階段；全部放在網址，換條件時回第 1 頁
+ *   老師一律顯示帳號（跟老師使用狀況一樣），滑過顯示名字
+ *   篩選列：日期範圍、老師、課程、狀態（成功／失敗）、階段；全部放在網址，換條件時回第 1 頁
+ *   課程要先選老師才能選（選項是這位老師開的課），換老師時課程清回「全部」
  *   統計：符合篩選條件的全部事件（不只這一頁）；狀態篩選不是「全部」時，失敗率沒有意義，顯示「—」
- * API：GET /admin/ai/events、GET /admin/ai/teachers（老師選單）
+ * API：GET /admin/ai/events、GET /admin/ai/teachers（老師選單）、GET /admin/users/{id}（課程選單）
  */
 import { computed } from 'vue'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
-import { RouterLink } from 'vue-router'
 import { formatUsd, USAGE_STAGES, type UsageStage } from '@/api/ai'
 import {
   ADMIN_PAGE_SIZE,
@@ -21,7 +22,7 @@ import DateRangeFilter from '@/components/admin/DateRangeFilter.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import AppSelect from '@/components/form/AppSelect.vue'
 import { useRouteQuery } from '@/composables/useRouteQuery'
-import { cardClass, tableClass, tableLinkClass } from '@/lib/ui'
+import { cardClass, tableClass } from '@/lib/ui'
 import { formatDateTime } from '@/lib/utils'
 import { useI18n } from 'vue-i18n'
 import { errorReasonLabel, formatCount, formatLatency, formatRate } from './aiFormat'
@@ -37,9 +38,18 @@ const STAGES = [ALL, ...USAGE_STAGES.map((s) => s.value)] as const
 const from = query.text('from', { resetPage: true })
 const to = query.text('to', { resetPage: true })
 const teacherQuery = query.text('teacher', { resetPage: true })
+const courseQuery = query.text('course', { resetPage: true })
 const teacher = computed<string>({
   get: () => teacherQuery.value || ALL,
-  set: (value) => (teacherQuery.value = value === ALL ? '' : value),
+  set: (value) => {
+    teacherQuery.value = value === ALL ? '' : value
+    courseQuery.value = ''
+  },
+})
+/** 沒選老師時課程一定是「全部」（網址上殘留的 course 也不算） */
+const course = computed<string>({
+  get: () => (teacher.value !== ALL && courseQuery.value) || ALL,
+  set: (value) => (courseQuery.value = value === ALL ? '' : value),
 })
 const status = query.oneOf('status', STATUSES, ALL, { resetPage: true })
 const stage = query.oneOf<(typeof STAGES)[number]>('stage', STAGES, ALL, { resetPage: true })
@@ -51,10 +61,21 @@ const teacherList = useQuery({
 })
 const teacherOptions = computed(() => [
   { value: ALL, label: t('adminConsole.ai.filters.allTeachers') },
-  ...(teacherList.data.value ?? []).map((row) => ({
-    value: row.teacher.id,
-    label: row.teacher.name,
-  })),
+  ...(teacherList.data.value ?? [])
+    .map((row) => ({ value: row.teacher.id, label: row.teacher.account_id }))
+    .sort((a, b) => a.label.localeCompare(b.label)),
+])
+const teacherDetail = useQuery({
+  queryKey: computed(() => adminConsoleKeys.user(teacherQuery.value)),
+  queryFn: () => adminConsoleApi.getUser(teacherQuery.value),
+  enabled: computed(() => !!teacherQuery.value),
+})
+/** AI 呼叫算在開課老師身上，所以只列這位老師授課的課 */
+const courseOptions = computed(() => [
+  { value: ALL, label: t('adminConsole.ai.filters.allCourses') },
+  ...(teacher.value === ALL ? [] : (teacherDetail.data.value?.courses ?? []))
+    .filter((c) => c.course_role === 'TEACHER')
+    .map((c) => ({ value: c.course_id, label: c.course_name })),
 ])
 const statusOptions = computed(() => [
   { value: ALL, label: t('adminConsole.ai.filters.allStatuses') },
@@ -70,6 +91,7 @@ const params = computed<AdminAiEventParams>(() => ({
   start: from.value || undefined,
   end: to.value || undefined,
   teacher_id: teacher.value === ALL ? undefined : teacher.value,
+  course_id: course.value === ALL ? undefined : course.value,
   status: status.value === ALL ? undefined : status.value,
   stage: stage.value === ALL ? undefined : (stage.value as UsageStage),
   page: page.value,
@@ -137,6 +159,14 @@ const statusClass = (value: AdminAiStatus) =>
         class="w-44"
         :label="t('adminConsole.ai.filters.teacher')"
         :options="teacherOptions"
+      />
+      <AppSelect
+        v-model="course"
+        size="sm"
+        class="w-44"
+        :label="t('adminConsole.ai.filters.course')"
+        :options="courseOptions"
+        :disabled="teacher === ALL"
       />
       <AppSelect
         v-model="status"
@@ -210,22 +240,11 @@ const statusClass = (value: AdminAiStatus) =>
           <tbody>
             <tr v-for="event in items" :key="event.id" :class="[tableClass.row, 'align-top']">
               <td :class="[tableClass.td, 'whitespace-nowrap']">{{ formatDateTime(event.started_at) }}</td>
-              <td :class="tableClass.td">
-                <RouterLink
-                  :to="{ name: 'AdminUser', params: { userId: event.teacher.id } }"
-                  :class="tableLinkClass"
-                >
-                  {{ event.teacher.name }}
-                </RouterLink>
+              <td :class="tableClass.td" :title="event.teacher.name">
+                {{ event.teacher.account_id }}
               </td>
               <td :class="tableClass.td">
-                <RouterLink
-                  v-if="event.course"
-                  :to="{ name: 'AdminCourse', params: { courseId: event.course.id } }"
-                  :class="tableLinkClass"
-                >
-                  {{ event.course.name }}
-                </RouterLink>
+                <template v-if="event.course">{{ event.course.name }}</template>
                 <span v-else class="text-muted-foreground">—</span>
               </td>
               <td :class="tableClass.td">

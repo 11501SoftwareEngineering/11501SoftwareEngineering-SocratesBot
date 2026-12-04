@@ -596,12 +596,15 @@ async def list_ai_events(
     status: str | None,
     stage: str | None,
     offset: int,
+    course_id: uuid.UUID | None = None,
     limit: int,
 ) -> tuple[list[AiEventRow], AiEventStats]:
     """Newest AI calls first, plus totals over every call matching the filters."""
     where = _event_range(start, end)
     if teacher_id is not None:
         where.append(AiUsageEvent.teacher_id == teacher_id)
+    if course_id is not None:
+        where.append(AiUsageEvent.course_id == course_id)
     if status is not None:
         where.append(AiUsageEvent.status == status)
     if stage is not None:

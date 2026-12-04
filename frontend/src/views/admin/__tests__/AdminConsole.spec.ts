@@ -509,20 +509,24 @@ describe('管理員主控台', () => {
     vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([chen, wang, lin])
     const w = await mountAt('/admin/ai', AiUsageView)
     expect(adminConsoleApi.getAiTeachers).toHaveBeenCalledWith({})
-    expect(names(w)).toEqual(['林老師', '王老師', '陳老師'])
+    expect(names(w)).toEqual(['lin', 'wang', 'chen'])
     const [linRow, , chenRow] = w.findAll('tbody tr')
     expect(linRow!.text()).toContain('US$1.20')
     expect(linRow!.text()).toContain('US$0.30')
     expect(linRow!.text()).toContain('10%')
     expect(linRow!.text()).toContain('2026-12-03 10:05')
     expect(chenRow!.text()).toContain('尚未設定 API')
-    expect(w.find('a[href="/admin/users/t1"]').exists()).toBe(true)
+    expect(w.find('a[href="/admin/users/t1"]').exists()).toBe(false)
     expect(
       w
         .find('[data-testid="sort-server_cost_usd"]')
         .element.closest('th')!
         .getAttribute('aria-sort'),
     ).toBe('descending')
+    // 點老師帳號：切到事件列表並篩選這位老師
+    await w.find('a[aria-label="查看 lin 的 AI 事件"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ tab: 'events', teacher: 't1' })
   })
 
   it('AI 頁分頁一：點表頭排序，再點一次反過來；沒有資料的永遠排最後', async () => {
@@ -531,18 +535,18 @@ describe('管理員主控台', () => {
     await w.find('[data-testid="sort-request_count"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query).toMatchObject({ sort: 'request_count' })
-    expect(names(w)).toEqual(['王老師', '林老師', '陳老師'])
+    expect(names(w)).toEqual(['wang', 'lin', 'chen'])
     await w.find('[data-testid="sort-request_count"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query).toMatchObject({ sort: 'request_count', dir: 'asc' })
-    expect(names(w)).toEqual(['陳老師', '林老師', '王老師'])
-    // 王老師的總 tokens 不明：升冪、降冪都排最後
+    expect(names(w)).toEqual(['chen', 'lin', 'wang'])
+    // wang 的總 tokens 不明：升冪、降冪都排最後
     await w.find('[data-testid="sort-total_tokens"]').trigger('click')
     await flushPromises()
-    expect(names(w).slice(-1)[0]).toBe('王老師')
+    expect(names(w).slice(-1)[0]).toBe('wang')
     await w.find('[data-testid="sort-total_tokens"]').trigger('click')
     await flushPromises()
-    expect(names(w).slice(-1)[0]).toBe('王老師')
+    expect(names(w).slice(-1)[0]).toBe('wang')
   })
 
   it('AI 頁分頁一：日期篩選寫進網址並帶給 API', async () => {
@@ -556,6 +560,10 @@ describe('管理員主控台', () => {
       start: '2026-12-01',
       end: '2026-12-04',
     })
+    // 點老師帶到事件列表時沿用日期範圍
+    expect(w.find('a[aria-label="查看 lin 的 AI 事件"]').attributes('href')).toBe(
+      '/admin/ai?tab=events&teacher=t1&from=2026-12-01&to=2026-12-04',
+    )
     // 清除日期會同時清掉兩個（同一個 tick 改兩個值也不會互相蓋掉）
     await w.find('button[aria-label="清除日期"]').trigger('click')
     await flushPromises()
@@ -573,18 +581,29 @@ describe('管理員主控台', () => {
     expect(w.find('[data-testid="reason-e1"]').text()).toBe('HTTP 429')
     expect(w.find('tbody tr').text()).toContain('2026-12-03 10:05')
     expect(w.find('tbody tr').text()).toContain('1.8 s')
-    expect(w.find('a[href="/admin/courses/c1"]').exists()).toBe(true)
+    // 老師顯示帳號；老師和課程只顯示文字，不連到帳號或課程管理
+    expect(w.find('tbody tr').findAll('td')[1]!.text()).toBe(eventPage.items[0]!.teacher.account_id)
+    expect(w.find('tbody a').exists()).toBe(false)
   })
 
   it('AI 頁分頁二：篩選帶給 API；只看失敗時失敗率顯示「—」；換條件回第 1 頁', async () => {
     vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
+    vi.mocked(adminConsoleApi.getUser).mockResolvedValue({
+      ...teacher,
+      courses: [
+        { course_id: 'c1', course_name: '物理', course_role: 'TEACHER', joined_at: null, left_at: null },
+      ],
+    })
     vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
     const w = await mountAt(
-      '/admin/ai?tab=events&status=failed&stage=report&teacher=t1&page=2',
+      '/admin/ai?tab=events&status=failed&stage=report&teacher=t1&course=c1&page=2',
       AiUsageView,
     )
+    // 課程選單是這位老師授課的課
+    expect(adminConsoleApi.getUser).toHaveBeenCalledWith('t1')
     expect(adminConsoleApi.getAiEvents).toHaveBeenCalledWith({
       teacher_id: 't1',
+      course_id: 'c1',
       status: 'failed',
       stage: 'report',
       page: 2,
@@ -597,6 +616,16 @@ describe('管理員主控台', () => {
     expect(adminConsoleApi.getAiEvents).toHaveBeenLastCalledWith(
       expect.objectContaining({ start: '2026-12-01', page: 1 }),
     )
+  })
+
+  it('AI 頁分頁二：沒選老師時課程選單停用，網址上的 course 不帶給 API', async () => {
+    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
+    vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
+    const w = await mountAt('/admin/ai?tab=events&course=c1', AiUsageView)
+    expect(adminConsoleApi.getUser).not.toHaveBeenCalled()
+    expect(adminConsoleApi.getAiEvents).toHaveBeenCalledWith({ page: 1, page_size: 20 })
+    const courseSelect = w.findAll('button[role="combobox"]')[1]!
+    expect(courseSelect.attributes('data-disabled')).toBeDefined()
   })
 
   it('所有管理頁面的標題字級都一樣', async () => {

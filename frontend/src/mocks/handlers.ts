@@ -741,11 +741,13 @@ export const handlers = [
     if (admin instanceof Response) return admin
     const url = new URL(request.url)
     const teacherId = url.searchParams.get('teacher_id')
+    const courseId = url.searchParams.get('course_id')
     const status = url.searchParams.get('status')
     const stage = url.searchParams.get('stage')
     if (status && !['success', 'failed'].includes(status)) return fail(422, 'Invalid status')
     const matching = (empty ? [] : aiEventsInRange(url))
       .filter((e) => !teacherId || e.teacher_id === teacherId)
+      .filter((e) => !courseId || e.course_id === courseId)
       .filter((e) => !status || e.status === status)
       .filter((e) => !stage || e.stage === stage)
       .sort((x, y) => y.started_at.localeCompare(x.started_at))
