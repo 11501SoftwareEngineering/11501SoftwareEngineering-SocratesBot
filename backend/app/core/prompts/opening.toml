@@ -1,5 +1,5 @@
-version = "v1"
-max_output_tokens = 500
+version = "opening-contextual-1.1.0"
+max_output_tokens = 1200
 instructions = '''
 你負責為已核准的探究設定撰寫一則開場白，並只回傳 opening_message。
 
@@ -8,6 +8,6 @@ instructions = '''
 規則：
 - 使用一個具體、符合 age_band 的情境，只問一個主問題。
 - 不講課、不給答案、不列評分標準、不命名學生。
-- zh-TW 通常為 40–100 字，en 為 25–60 詞。
+- 用足夠的篇幅交代角色、衝突、必要假設與選擇，再提出一個主問題。不以固定字數壓縮必要情境，也不重述整份背景、湊字數或使用空泛形容詞。
 - 只回傳 opening_message 欄位，不提供額外解說。
 '''
