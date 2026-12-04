@@ -16,7 +16,7 @@ import DateRangeFilter from '@/components/admin/DateRangeFilter.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import { ChevronDownIcon } from '@/components/icons'
 import { useRouteQuery } from '@/composables/useRouteQuery'
-import { cardClass } from '@/lib/ui'
+import { cardClass, tableClass, tableLinkClass } from '@/lib/ui'
 import { cn, formatDateTime } from '@/lib/utils'
 import { useI18n } from 'vue-i18n'
 import { formatCount, formatRate } from './aiFormat'
@@ -111,16 +111,16 @@ const noOwnKey = (row: AdminAiTeacherRow) => !row.api_key_configured && !row.tea
       :error-text="t('adminConsole.ai.teachersError')"
       @retry="teachers.refetch()"
     >
-      <div class="overflow-x-auto">
-        <table class="w-full min-w-[760px] text-left text-body text-foreground">
-          <thead class="text-muted-foreground">
+      <div class="-mx-3 overflow-x-auto">
+        <table :class="[tableClass.table, 'min-w-[760px]']">
+          <thead :class="tableClass.head">
             <tr>
               <th
                 v-for="column in columns"
                 :key="column.key"
                 scope="col"
                 :aria-sort="ariaSort(column.key)"
-                class="py-1 pr-3 font-normal"
+                :class="tableClass.th"
               >
                 <button
                   type="button"
@@ -149,26 +149,26 @@ const noOwnKey = (row: AdminAiTeacherRow) => !row.api_key_configured && !row.tea
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in rows" :key="row.teacher.id" class="border-t border-border">
-              <th scope="row" class="py-2 pr-3 font-normal">
+            <tr v-for="row in rows" :key="row.teacher.id" :class="tableClass.row">
+              <th scope="row" :class="[tableClass.td, 'font-normal']">
                 <RouterLink
                   :to="{ name: 'AdminUser', params: { userId: row.teacher.id } }"
-                  class="rounded underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  :class="tableLinkClass"
                 >
                   {{ row.teacher.name }}
                 </RouterLink>
               </th>
-              <td class="py-2 pr-3">{{ formatCount(row.request_count) }}</td>
-              <td class="py-2 pr-3">{{ formatCount(row.total_tokens) }}</td>
-              <td class="py-2 pr-3">{{ formatUsd(row.server_cost_usd) }}</td>
-              <td class="py-2 pr-3">
+              <td :class="tableClass.td">{{ formatCount(row.request_count) }}</td>
+              <td :class="tableClass.td">{{ formatCount(row.total_tokens) }}</td>
+              <td :class="tableClass.td">{{ formatUsd(row.server_cost_usd) }}</td>
+              <td :class="tableClass.td">
                 <span v-if="noOwnKey(row)" class="text-muted-foreground">
                   {{ t('adminConsole.ai.noApiKey') }}
                 </span>
                 <template v-else>{{ formatUsd(row.teacher_cost_usd) }}</template>
               </td>
-              <td class="py-2 pr-3">{{ formatRate(row.failure_rate) }}</td>
-              <td class="py-2 pr-3">{{ formatDateTime(row.last_used_at) || '—' }}</td>
+              <td :class="tableClass.td">{{ formatRate(row.failure_rate) }}</td>
+              <td :class="tableClass.td">{{ formatDateTime(row.last_used_at) || '—' }}</td>
             </tr>
           </tbody>
         </table>
