@@ -276,6 +276,7 @@ export default {
     joinSubmit: '참여',
     inviteCode: '강좌 코드',
     inviteCodeLabel: '강좌 코드: {code}',
+    teacherLine: '담당 선생님: {name}',
     inviteRequired: '강좌 코드를 입력해 주세요',
     inviteLength: '강좌 코드는 {n}자입니다. 다시 확인해 주세요.',
     joinFailed: '참여하지 못했습니다. 잠시 후 다시 시도해 주세요.',

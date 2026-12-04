@@ -279,6 +279,7 @@ export default {
     joinSubmit: 'Rejoindre',
     inviteCode: 'Code du cours',
     inviteCodeLabel: 'Code du cours : {code}',
+    teacherLine: 'Enseignant·e : {name}',
     inviteRequired: 'Saisissez le code du cours',
     inviteLength: 'Le code du cours comporte {n} caractères. Vérifiez-le.',
     joinFailed: 'Impossible de rejoindre. Réessayez plus tard.',
