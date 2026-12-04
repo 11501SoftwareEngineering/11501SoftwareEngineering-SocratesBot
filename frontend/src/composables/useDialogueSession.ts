@@ -12,6 +12,8 @@ import {
   type SessionMessage,
 } from '@/api/sessions'
 import { useChatStream } from '@/composables/useChatStream'
+import { playEndingTransition } from '@/composables/useEndingTransition'
+import { prefersReducedMotion } from '@/composables/useTactile'
 import { useCourseTopics } from '@/composables/useCourse'
 import { getApiErrorMessage } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
@@ -21,8 +23,10 @@ export interface DisplayMessage extends SessionMessage {
   pending?: boolean
 }
 
-/** 結束分隔線停留多久再跳到報告頁 */
+/** 減少動態效果時：結束分隔線停留多久再跳到報告頁 */
 export const ENDING_DELAY_MS = 3000
+/** 結束分隔線出現多久後開始播結束轉場 */
+export const TRANSITION_AT_MS = 1800
 
 /**
  * 學生和導魷的一段對話：讀對話、送出、串流、重試、回合、達成目標視窗、提早結束、結束跳報告。
@@ -45,8 +49,10 @@ export const ENDING_DELAY_MS = 3000
  *     已經達成目標 → 打開同一個「導魷覺得心滿意足」視窗（結束＝complete，結束原因記成達成目標）；
  *     還沒達成 → 先確認（finishOpen）再送 finish
  *   - 不提供「放棄」：沒回答滿 3 次的學生直接離開就好，對話留著之後可以回來（後端的 abandon 不用）
- *   - 對話一結束（三種方式都一樣）：ending 變成 true，畫面顯示 endingText，停 3 秒讓學生看完最後一句，
- *     再跳到個人報告頁（報告頁本身會顯示「正在整理」並自動更新）；已經結束的對話打開時直接跳過去
+ *   - 對話一結束（三種方式都一樣）：ending 變成 true，畫面顯示 endingText，停一下讓學生看完最後一句，
+ *     接著播結束轉場（EndingTransition：導魷帶著泡泡從左下游到右上，斜向色塊蓋住畫面時換到報告頁，再退開）；
+ *     減少動態效果時不播轉場，停 3 秒直接跳。報告頁本身會顯示「正在整理」並自動更新；
+ *     已經結束的對話打開時直接跳過去，不播轉場
  *   - completed、ended 後端都會自動開始產生報告；這裡還是會呼叫一次 startReport（可重複呼叫），相容還沒更新的後端
  *
  * 用法：
@@ -208,7 +214,10 @@ export function useDialogueSession(options: {
       return
     }
     ending.value = true
-    endingTimer = setTimeout(() => void router.replace(reportLink.value), ENDING_DELAY_MS)
+    const goToReport = () => void router.replace(reportLink.value)
+    endingTimer = prefersReducedMotion()
+      ? setTimeout(goToReport, ENDING_DELAY_MS)
+      : setTimeout(() => playEndingTransition(goToReport), TRANSITION_AT_MS)
   }
   const endingText = computed(() =>
     endingReason.value === 'teacher_ended_stage2'

@@ -2,7 +2,8 @@
 /**
  * 學生：和導魷對話（聊天畫面）。對應 Figma「P07_Student_Question」（node 171:280）。
  * 對話的資料和流程（讀對話、送出、串流、重試、回合、達成目標視窗、提早結束、結束跳報告）
- * 都在 useDialogueSession，這裡只管畫面：捲動、語音輸入、朗讀。
+ * 都在 useDialogueSession（結束轉場也在那裡），這裡只管畫面：捲動、語音輸入、朗讀，
+ * 以及「導魷覺得心滿意足」視窗的慶祝：上方放會動的導魷，第一次打開時噴一次彩帶（design-lab 方案 05，不含蓋章和音效）。
  * 語音輸入用瀏覽器內建的語音辨識（useSpeechInput）；AI 訊息下面的喇叭用瀏覽器語音朗讀。
  */
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
@@ -13,12 +14,14 @@ import ChatInput from '@/components/common/ChatInput.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import QueryState from '@/components/common/QueryState.vue'
-import { messageEnter, scrollChatToEnd } from '@/composables/useTactile'
 import SpeakButton from '@/components/common/SpeakButton.vue'
+import SquidMascot from '@/components/common/SquidMascot.vue'
 import { RefreshIcon, SpinnerIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { useDialogueSession } from '@/composables/useDialogueSession'
+import { burstParticles } from '@/composables/useParticleBurst'
 import { useSpeechInput } from '@/composables/useSpeechInput'
+import { messageEnter, scrollChatToEnd } from '@/composables/useTactile'
 import { cardClass } from '@/lib/ui'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
@@ -77,6 +80,26 @@ watch(() => messages.value[messages.value.length - 1]?.content, scrollToBottom)
 watch(ending, (isEnding) => {
   if (isEnding) scrollToBottom()
 })
+
+// 「導魷覺得心滿意足」視窗第一次打開時噴一次彩帶；之後再打開不噴，慶祝太多次就不特別了
+let celebrated = false
+watch(
+  consentOpen,
+  (isOpen) => {
+    if (!isOpen || celebrated) return
+    celebrated = true
+    // 等視窗彈出來再噴（減少動態效果時 burstParticles 什麼都不做）
+    setTimeout(
+      () =>
+        burstParticles(window.innerWidth / 2, window.innerHeight * 0.4, {
+          kind: 'confetti',
+          count: 70,
+        }),
+      150,
+    )
+  },
+  { immediate: true },
+)
 
 // 語音輸入：開始說話前輸入框已經有的文字保留在前面，後面接辨識出來的內容
 let draftBeforeSpeech = ''
@@ -229,7 +252,11 @@ const studentName = computed(() => authStore.user?.name ?? t('common.student'))
       :loading="endNow.isPending.value"
       :error="consentError"
       @confirm="endNow.mutate()"
-    />
+    >
+      <template #media>
+        <SquidMascot :size="110" celebrate />
+      </template>
+    </ConfirmDialog>
 
     <ConfirmDialog
       v-model:open="finishOpen"

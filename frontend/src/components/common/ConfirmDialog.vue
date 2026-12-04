@@ -20,6 +20,7 @@
  * - 按 Esc、點背景或「取消」都會關閉
  * - 所有對話框打開時都會溫和彈出（DialogContent 處理）。bouncy：改成彈性比較大的版本
  *   （縮放 0.85→1、由下往上 20px），給值得慶祝的時刻用（例如達成學習目標）。使用者設定減少動態效果時不動
+ * - #media：放在標題上方的圖（例如心滿意足視窗的導魷），置中顯示
  * - 開啟時焦點會移到對話框裡，關閉後回到原本的按鈕（reka-ui 自動處理）
  */
 import { Button } from '@/components/ui/button'
@@ -82,6 +83,9 @@ defineEmits<{ confirm: [] }>()
       class="w-[calc(100%-2rem)] rounded-2xl border-0 bg-card p-8 shadow-elevated sm:max-w-[404px]"
       :class="centered ? 'gap-6' : 'gap-4'"
     >
+      <div v-if="$slots.media" class="flex justify-center">
+        <slot name="media" />
+      </div>
       <DialogHeader
         :class="centered ? 'gap-3 text-center sm:text-center' : 'gap-4 text-left sm:text-left'"
       >
