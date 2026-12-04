@@ -267,7 +267,7 @@ export function tween(seconds: number, onUpdate: (progress: number) => void): ()
   return () => cancelAnimationFrame(frame)
 }
 
-type CountEl = HTMLElement & { __countStop?: () => void }
+type CountEl = HTMLElement & { __countStop?: () => void; __counted?: boolean }
 
 /** 找出元素裡第一個含有整數的文字節點 */
 function firstNumberText(el: Element) {
@@ -279,30 +279,35 @@ function firstNumberText(el: Element) {
   return null
 }
 
+/** 開始數；文字裡還沒有大於 0 的整數（例如載入中的「—」）就先不數 */
+function startCount(el: CountEl) {
+  if (el.__counted || prefersReducedMotion()) return
+  const found = firstNumberText(el)
+  const target = Number(found?.match[0] ?? 0)
+  if (!found || !target) return
+  el.__counted = true
+  const { node, match } = found
+  const original = node.nodeValue ?? ''
+  const before = original.slice(0, match.index)
+  const after = original.slice(match.index + match[0].length)
+  const stop = tween(0.8, (p) => {
+    node.nodeValue = p >= 1 ? original : `${before}${Math.round(target * p)}${after}`
+  })
+  el.__countStop = () => {
+    stop()
+    node.nodeValue = original
+    el.__countStop = undefined
+  }
+}
+
 /**
- * 數字往上數：掛上時把文字裡第一個整數從 0 數到原本的值（約 0.8 秒），其他文字不動（例如「3/12」只數 3）。
- * 只改畫面上的文字節點；元素要更新（數字變了）或移除前先停下來、把原文字還回去，Vue 才比對得到。
+ * 數字往上數：文字裡第一個整數從 0 數到原本的值（約 0.8 秒），其他文字不動（例如「3/12」只數 3）。
+ * - 掛上時就有數字：馬上數；一開始是載入中的「—」：第一次出現數字時才數。每個元素只數一次
+ * - 只改畫面上的文字節點；元素要更新（數字變了）或移除前先停下來、把原文字還回去，Vue 才比對得到
  */
 export const vCountUp: Directive<CountEl> = {
-  mounted(el) {
-    if (prefersReducedMotion()) return
-    const found = firstNumberText(el)
-    if (!found) return
-    const { node, match } = found
-    const original = node.nodeValue ?? ''
-    const target = Number(match[0])
-    if (!target) return
-    const before = original.slice(0, match.index)
-    const after = original.slice(match.index + match[0].length)
-    const stop = tween(0.8, (p) => {
-      node.nodeValue = p >= 1 ? original : `${before}${Math.round(target * p)}${after}`
-    })
-    el.__countStop = () => {
-      stop()
-      node.nodeValue = original
-      el.__countStop = undefined
-    }
-  },
+  mounted: startCount,
+  updated: startCount,
   beforeUpdate(el) {
     el.__countStop?.()
   },

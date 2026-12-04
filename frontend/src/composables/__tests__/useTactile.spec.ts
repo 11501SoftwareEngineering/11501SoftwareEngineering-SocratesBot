@@ -108,6 +108,29 @@ describe('v-count-up', () => {
     expect(frames).toHaveLength(0)
   })
 
+  it('一開始是載入中的「—」：數字第一次出現時才數，之後資料更新不再重數', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn<(query: string) => { matches: boolean }>(() => ({ matches: false })),
+    )
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frames.push(callback)
+      return frames.length
+    })
+    vi.stubGlobal('cancelAnimationFrame', () => frames.splice(0))
+    const wrapper = mount(countUp('—'))
+    expect(frames).toHaveLength(0)
+    await wrapper.setProps({ value: '8/10' })
+    expect(wrapper.text()).toBe('0/10')
+    frames.shift()?.(0)
+    frames.shift()?.(800)
+    expect(wrapper.text()).toBe('8/10')
+    await wrapper.setProps({ value: '9/10' })
+    expect(wrapper.text()).toBe('9/10')
+    expect(frames).toHaveLength(0)
+  })
+
   it('數到一半資料變了：停下來，顯示新的值', async () => {
     vi.stubGlobal(
       'matchMedia',
