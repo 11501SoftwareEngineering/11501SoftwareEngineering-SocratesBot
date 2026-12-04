@@ -555,6 +555,14 @@ describe('假後端：管理員主控台', () => {
     ).toBe(true)
     expect(lin.stats.teacher_cost_usd).toBe(0)
 
+    const { data: all } = await call('/admin/ai/events?page_size=100', { token })
+    const courseId = all.items.find((e: { course: { id: string } | null }) => e.course)!.course.id
+    const { data: inCourse } = await call(`/admin/ai/events?course_id=${courseId}`, { token })
+    expect(inCourse.total).toBeGreaterThan(0)
+    expect(
+      inCourse.items.every((e: { course: { id: string } | null }) => e.course?.id === courseId),
+    ).toBe(true)
+
     const { res: bad } = await call('/admin/ai/events?status=pending', { token })
     expect(bad.status).toBe(422)
   })

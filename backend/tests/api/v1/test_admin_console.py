@@ -465,10 +465,12 @@ def test_ai_events_filters_page_and_stats(
 ) -> None:
     headers = _admin_headers(elevated_client, store)
     teacher_id = uuid.uuid4()
+    course_id = uuid.uuid4()
     response = elevated_client.get(
         "/api/v1/admin/ai/events",
         params={
             "teacher_id": str(teacher_id),
+            "course_id": str(course_id),
             "status": "failed",
             "stage": "dialogue",
             "page": 2,
@@ -479,6 +481,7 @@ def test_ai_events_filters_page_and_stats(
     assert response.status_code == 200
     calls = elevated_client.ai_calls["events"]
     assert calls["teacher_id"] == teacher_id
+    assert calls["course_id"] == course_id
     assert (calls["status"], calls["stage"]) == ("failed", "dialogue")
     assert (calls["offset"], calls["limit"]) == (10, 10)
     body = response.json()

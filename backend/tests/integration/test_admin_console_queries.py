@@ -286,6 +286,30 @@ def test_admin_console_queries() -> None:
             assert len(report) == 1
             assert report_stats.teacher_cost_usd == Decimal("0.05")
             assert report_stats.server_cost_usd == 0
+            other_course, _ = await admin_crud.list_ai_events(
+                db,
+                start=None,
+                end=None,
+                teacher_id=teacher_id,
+                course_id=uuid.uuid4(),
+                status=None,
+                stage=None,
+                offset=0,
+                limit=10,
+            )
+            assert other_course == []
+            in_course, in_course_stats = await admin_crud.list_ai_events(
+                db,
+                start=None,
+                end=None,
+                teacher_id=None,
+                course_id=course_id,
+                status=None,
+                stage=None,
+                offset=0,
+                limit=10,
+            )
+            assert len(in_course) == in_course_stats.request_count == 4
             people = await admin_crud.get_people(db, [teacher_id, uuid.uuid4()])
             assert list(people) == [teacher_id]
             assert people[teacher_id].account_id == f"adm-q-t-{suffix}"

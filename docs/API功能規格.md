@@ -682,8 +682,8 @@ version: 0.2
 
 ### 取得 AI 事件列表
 - 功能說明: 分頁列出 AI 呼叫，新的在前；`stats` 為符合篩選條件的全部呼叫的統計，不限於目前這一頁。重試或換 key 的每一次嘗試各算一筆
-- 呼叫方式: GET /admin/ai/events?start=&end=&teacher_id=&status=&stage=&page=&page_size=
-- 輸入資料: `start`、`end`（同老師使用狀況）, `teacher_id`（選填）, `status`（選填，`success`／`failed`；進行中的呼叫只在不篩選狀態時出現）, `stage`（選填，`setup`／`dialogue`／`report`／`summary`）, `page`（預設 1）, `page_size`（預設 20，最大 100）
+- 呼叫方式: GET /admin/ai/events?start=&end=&teacher_id=&course_id=&status=&stage=&page=&page_size=
+- 輸入資料: `start`、`end`（同老師使用狀況）, `teacher_id`（選填）, `course_id`（選填，只看這門課的呼叫）, `status`（選填，`success`／`failed`；進行中的呼叫只在不篩選狀態時出現）, `stage`（選填，`setup`／`dialogue`／`report`／`summary`）, `page`（預設 1）, `page_size`（預設 20，最大 100）
 - 成功回應: `items`[`id`, `started_at`, `teacher`[`id`, `account_id`, `name`], `course`[`id`, `name`]（課程已刪除時為 null）, `stage`, `task`, `model_id`, `credential_source`（`server`／`teacher`）, `status`（`pending`／`success`／`failed`）, `error_reason`（例如 `http_429`、`timeout`、`transport_error`、`output_truncated`、`model_refusal`、`schema_validation`）, `http_status`, `latency_ms`, `total_tokens`, `cost_usd`], `total`, `page`, `page_size`, `stats`[`request_count`, `total_tokens`, `server_cost_usd`, `teacher_cost_usd`, `failed_count`, `failure_rate`]
 - 錯誤:
     - 非管理員 (403)

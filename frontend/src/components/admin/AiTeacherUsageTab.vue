@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
  * 管理員 AI 頁的分頁一「老師使用狀況」：每位老師一列（含沒設定 API、沒用過的老師）。
+ *   老師欄顯示帳號；點下去切到事件列表並篩選這位老師
  *   欄位：呼叫次數、總 tokens、系統 key 成本、自有 key 成本、失敗率、最後使用時間
  *   沒設定自己的 API key 而且沒有自有 key 成本的老師，自有 key 成本那格顯示「尚未設定 API」
  *   點表頭排序，再點一次反過來；沒有資料（—）的永遠排最後
@@ -48,7 +49,7 @@ const teachers = useQuery({
 })
 
 function sortValue(row: AdminAiTeacherRow, key: SortKey): string | number | null {
-  if (key === 'teacher') return row.teacher.name
+  if (key === 'teacher') return row.teacher.account_id
   if (key === 'last_used_at') return row.last_used_at ? Date.parse(row.last_used_at) : null
   return row[key]
 }
@@ -82,7 +83,7 @@ function toggleSort(key: SortKey) {
     return
   }
   sort.value = key
-  // 名字預設 A→Z，數字預設由大到小
+  // 帳號預設 A→Z，數字預設由大到小
   dir.value = key === 'teacher' ? 'asc' : 'desc'
 }
 
@@ -92,6 +93,17 @@ function ariaSort(key: SortKey) {
 }
 
 /** 沒設定 API 而且沒有自有 key 的花費：顯示「尚未設定 API」而不是 US$0.00 */
+/** 點老師：切到事件列表並篩選這位老師，沿用目前的日期範圍 */
+const eventsLink = (row: AdminAiTeacherRow) => ({
+  name: 'AdminAi',
+  query: {
+    tab: 'events',
+    teacher: row.teacher.id,
+    ...(from.value && { from: from.value }),
+    ...(to.value && { to: to.value }),
+  },
+})
+
 const noOwnKey = (row: AdminAiTeacherRow) => !row.api_key_configured && !row.teacher_cost_usd
 </script>
 
@@ -152,10 +164,12 @@ const noOwnKey = (row: AdminAiTeacherRow) => !row.api_key_configured && !row.tea
             <tr v-for="row in rows" :key="row.teacher.id" :class="tableClass.row">
               <th scope="row" :class="[tableClass.td, 'font-normal']">
                 <RouterLink
-                  :to="{ name: 'AdminUser', params: { userId: row.teacher.id } }"
+                  :to="eventsLink(row)"
                   :class="tableLinkClass"
+                  :title="row.teacher.name"
+                  :aria-label="t('adminConsole.ai.viewTeacherEvents', { account: row.teacher.account_id })"
                 >
-                  {{ row.teacher.name }}
+                  {{ row.teacher.account_id }}
                 </RouterLink>
               </th>
               <td :class="tableClass.td">{{ formatCount(row.request_count) }}</td>

@@ -135,6 +135,7 @@ export interface AdminAiDateParams {
 
 export interface AdminAiEventParams extends AdminAiDateParams {
   teacher_id?: string
+  course_id?: string
   status?: Exclude<AdminAiStatus, 'pending'>
   stage?: UsageStage
   page?: number
