@@ -1,0 +1,125 @@
+# Monitoring: Grafana + Prometheus + exporters (make -C devops monitoring-prod).
+# Passwords come from prod/monitoring.env (copy monitoring.env.example):
+#   docker compose --env-file prod/monitoring.env -f prod/docker-compose.monitoring.yml ...
+# No ports are published; Grafana is reached through nginx at /grafana/ and only
+# after nginx's auth_request confirms a logged-in super admin.
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  networks:
+    - db-network-prod
+
+services:
+  grafana:
+    <<: *hardening
+    image: grafana/grafana-oss:13.0.2
+    container_name: socrates-grafana
+    tmpfs:
+      - /tmp
+    environment:
+      GF_SERVER_ROOT_URL: https://squicrates.ntnu.cc/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      # Login is the app's: nginx sets X-WEBAUTH-USER after auth_request.
+      # Only nginx (fixed IP in docker-compose.nginx.yml) may send it.
+      GF_AUTH_PROXY_ENABLED: "true"
+      GF_AUTH_PROXY_HEADER_NAME: X-WEBAUTH-USER
+      GF_AUTH_PROXY_HEADER_PROPERTY: username
+      GF_AUTH_PROXY_AUTO_SIGN_UP: "true"
+      GF_AUTH_PROXY_WHITELIST: 10.200.200.250
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_SIGNOUT_REDIRECT_URL: /admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Editor
+      GF_USERS_DEFAULT_LANGUAGE: zh-Hant
+      GF_DATE_FORMATS_DEFAULT_TIMEZONE: Asia/Taipei
+      # Break-glass account only; normal access goes through the app login.
+      GF_SECURITY_ADMIN_USER: grafana-admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in prod/monitoring.env}
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SECURITY_ALLOW_EMBEDDING: "false"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Read-only image: no background plugin installs (none are needed)
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      # Grafana 的預設首頁幾乎是空的：直接開 AI 用量儀表
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana-dashboards/ai-usage.json
+      # Used by provisioning/datasources/datasources.yml
+      MONITORING_PG_HOST: db:5432
+      MONITORING_PG_DB: production
+      MONITORING_PROMETHEUS_URL: http://socrates-prometheus:9090
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?set in prod/monitoring.env}
+    volumes:
+      - grafana_data_prod:/var/lib/grafana
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana-dashboards:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      start_period: 30s
+
+  prometheus:
+    <<: *hardening
+    image: prom/prometheus:v3.16.0
+    container_name: socrates-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ../monitoring/prometheus/prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data_prod:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      start_period: 20s
+
+  blackbox:
+    <<: *hardening
+    image: prom/blackbox-exporter:v0.29.1
+    container_name: socrates-blackbox
+
+  postgres-exporter:
+    <<: *hardening
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    container_name: socrates-postgres-exporter
+    environment:
+      DATA_SOURCE_URI: db:5432/production?sslmode=disable
+      DATA_SOURCE_USER: postgres_exporter
+      DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD:?set in prod/monitoring.env}
+
+  # nginx 的 access log（syslog）→ Prometheus。IP 固定：nginx.conf 直接寫 IP，
+  # 這個容器沒啟動時 nginx 也能正常開機
+  nginxlog-exporter:
+    <<: *hardening
+    image: quay.io/martinhelmich/prometheus-nginxlog-exporter:v1.11.0
+    container_name: socrates-nginxlog-exporter
+    command: ["-config-file", "/etc/nginxlog-exporter.yml"]
+    volumes:
+      - ../monitoring/nginxlog/exporter.yml:/etc/nginxlog-exporter.yml:ro
+    networks:
+      db-network-prod:
+        ipv4_address: 10.200.200.251
+
+  redis-exporter:
+    <<: *hardening
+    image: oliver006/redis_exporter:v1.99.0
+    container_name: socrates-redis-exporter
+    environment:
+      REDIS_ADDR: redis://squicrates-redis-prod:6379
+
+volumes:
+  grafana_data_prod:
+  prometheus_data_prod:
+
+networks:
+  db-network-prod:
+    external: true
