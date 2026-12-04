@@ -143,6 +143,22 @@ export function getApiErrorMessage(error: unknown, fallback?: string): string {
     return translate('errors.streamTimeout')
   return fallback ?? translate('errors.generic')
 }
+/** 日期時間顯示成 YYYY-MM-DD HH:mm（台北時區） */
+export function formatDateTime(value: string | null | undefined) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString('sv-SE', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+}
+
 /** 日期顯示成 YYYY-MM-DD（台北時區） */
 /** 網址上的 ?page=：只接受 1 以上的整數，其他（2.5、Infinity、abc、沒有）都是第 1 頁 */
 export function parsePage(value: unknown): number {

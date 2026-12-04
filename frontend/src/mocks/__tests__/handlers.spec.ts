@@ -507,16 +507,56 @@ describe('假後端：管理員主控台', () => {
     expect(self.res.status).toBe(403)
   })
 
-  it('全系統 AI 用量有總覽數字和依老師的列表（花費高的在前）', async () => {
+  it('AI 老師使用狀況：每位老師一列，包含沒設定 API、沒有用量的老師', async () => {
     const { token } = await login('admin')
-    const { res, data } = await call('/admin/ai/usage', { token })
+    const { res, data } = await call('/admin/ai/teachers', { token })
     expect(res.status).toBe(200)
-    expect(data.teacher_count).toBe(data.teachers.length)
-    const costs = data.teachers.map((t: { cost_usd: number }) => t.cost_usd)
-    expect(costs).toEqual([...costs].sort((a, b) => b - a))
-    expect(data.request_count).toBe(
-      data.teachers.reduce((n: number, t: { request_count: number }) => n + t.request_count, 0),
-    )
+    type Row = { teacher: { account_id: string }; api_key_configured: boolean }
+    const byAccount = Object.fromEntries(data.map((r: Row) => [r.teacher.account_id, r]))
+    expect(Object.keys(byAccount).sort()).toEqual(['chen', 'lin', 'wang'])
+    expect(byAccount.wang.api_key_configured).toBe(true)
+    expect(byAccount.chen).toMatchObject({
+      api_key_configured: false,
+      request_count: 0,
+      failure_rate: null,
+      last_used_at: null,
+    })
+    // 林老師只用系統 key
+    expect(byAccount.lin.teacher_cost_usd).toBe(0)
+    expect(byAccount.lin.server_cost_usd).toBeGreaterThan(0)
+    // 日期範圍外沒有用量，但老師還是列出來
+    const { data: future } = await call('/admin/ai/teachers?start=2030-01-01', { token })
+    expect(future).toHaveLength(3)
+    expect(future.every((r: { request_count: number }) => r.request_count === 0)).toBe(true)
+  })
+
+  it('AI 事件列表：新的在前、可篩選，統計跟著篩選', async () => {
+    const { token } = await login('admin')
+    const { res, data } = await call('/admin/ai/events?page_size=5', { token })
+    expect(res.status).toBe(200)
+    expect(data.items).toHaveLength(5)
+    expect(data.total).toBe(data.stats.request_count)
+    const times = data.items.map((e: { started_at: string }) => e.started_at)
+    expect(times).toEqual([...times].sort().reverse())
+    expect(data.items[0].status).toBe('pending')
+    expect(data.items[0].teacher.account_id).toBeTruthy()
+
+    const { data: failed } = await call('/admin/ai/events?status=failed', { token })
+    expect(failed.items.length).toBeGreaterThan(0)
+    expect(failed.items.every((e: { status: string }) => e.status === 'failed')).toBe(true)
+    expect(failed.stats.failure_rate).toBe(1)
+
+    const { data: lin } = await call('/admin/ai/events?teacher_id=u-lin&stage=report', { token })
+    expect(
+      lin.items.every(
+        (e: { teacher: { id: string }; stage: string }) =>
+          e.teacher.id === 'u-lin' && e.stage === 'report',
+      ),
+    ).toBe(true)
+    expect(lin.stats.teacher_cost_usd).toBe(0)
+
+    const { res: bad } = await call('/admin/ai/events?status=pending', { token })
+    expect(bad.status).toBe(422)
   })
 
   it('課程詳情包含成員與活動', async () => {
