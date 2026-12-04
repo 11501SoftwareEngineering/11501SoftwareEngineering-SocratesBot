@@ -19,10 +19,9 @@ import {
 import AdminPagination from '@/components/admin/AdminPagination.vue'
 import DateRangeFilter from '@/components/admin/DateRangeFilter.vue'
 import QueryState from '@/components/common/QueryState.vue'
-import StatusTag from '@/components/common/StatusTag.vue'
 import AppSelect from '@/components/form/AppSelect.vue'
 import { useRouteQuery } from '@/composables/useRouteQuery'
-import { cardClass } from '@/lib/ui'
+import { cardClass, tableClass, tableLinkClass } from '@/lib/ui'
 import { formatDateTime } from '@/lib/utils'
 import { useI18n } from 'vue-i18n'
 import { errorReasonLabel, formatCount, formatLatency, formatRate } from './aiFormat'
@@ -117,8 +116,9 @@ const tiles = computed(() => {
 
 const stageLabel = (value: UsageStage) =>
   USAGE_STAGES.find((s) => s.value === value)?.label ?? value
-const statusTone = (value: AdminAiStatus) =>
-  value === 'failed' ? 'accent' : value === 'success' ? 'primary' : 'secondary'
+/** 狀態用字色區分（跟帳號的「待修改密碼」一樣，不加底色）：失敗紅褐色、進行中淺色 */
+const statusClass = (value: AdminAiStatus) =>
+  value === 'failed' ? 'text-destructive-dark' : value === 'pending' ? 'text-muted-foreground' : ''
 </script>
 
 <template>
@@ -171,77 +171,76 @@ const statusTone = (value: AdminAiStatus) =>
       :error-text="t('adminConsole.ai.eventsError')"
       @retry="events.refetch()"
     >
-      <div class="overflow-x-auto">
-        <table class="w-full min-w-[960px] text-left text-body text-foreground">
-          <thead class="text-muted-foreground">
+      <div class="-mx-3 overflow-x-auto">
+        <table :class="[tableClass.table, 'min-w-[960px]']">
+          <thead :class="tableClass.head">
             <tr>
-              <th scope="col" class="py-1 pr-3 font-normal">
+              <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.time') }}
               </th>
-              <th scope="col" class="py-1 pr-3 font-normal">
+              <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.teacher') }}
               </th>
-              <th scope="col" class="py-1 pr-3 font-normal">
+              <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.course') }}
               </th>
-              <th scope="col" class="py-1 pr-3 font-normal">
+              <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.stage') }}
               </th>
-              <th scope="col" class="py-1 pr-3 font-normal">
+              <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.model') }}
               </th>
-              <th scope="col" class="py-1 pr-3 font-normal">
+              <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.keySource') }}
               </th>
-              <th scope="col" class="py-1 pr-3 font-normal">
+              <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.status') }}
               </th>
-              <th scope="col" class="py-1 pr-3 font-normal">
+              <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.tokens') }}
               </th>
-              <th scope="col" class="py-1 pr-3 font-normal">
+              <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.cost') }}
               </th>
-              <th scope="col" class="py-1 font-normal">
+              <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.latency') }}
               </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="event in items" :key="event.id" class="border-t border-border align-top">
-              <td class="py-2 pr-3 whitespace-nowrap">{{ formatDateTime(event.started_at) }}</td>
-              <td class="py-2 pr-3">
+            <tr v-for="event in items" :key="event.id" :class="[tableClass.row, 'align-top']">
+              <td :class="[tableClass.td, 'whitespace-nowrap']">{{ formatDateTime(event.started_at) }}</td>
+              <td :class="tableClass.td">
                 <RouterLink
                   :to="{ name: 'AdminUser', params: { userId: event.teacher.id } }"
-                  class="rounded underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  :class="tableLinkClass"
                 >
                   {{ event.teacher.name }}
                 </RouterLink>
               </td>
-              <td class="py-2 pr-3">
+              <td :class="tableClass.td">
                 <RouterLink
                   v-if="event.course"
                   :to="{ name: 'AdminCourse', params: { courseId: event.course.id } }"
-                  class="rounded underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  :class="tableLinkClass"
                 >
                   {{ event.course.name }}
                 </RouterLink>
                 <span v-else class="text-muted-foreground">—</span>
               </td>
-              <td class="py-2 pr-3">
+              <td :class="tableClass.td">
                 {{ stageLabel(event.stage) }}
-                <span class="block text-caption text-muted-foreground">{{ event.task }}</span>
               </td>
-              <td class="max-w-48 truncate py-2 pr-3" :title="event.model_id">
+              <td :class="[tableClass.td, 'max-w-48 truncate']" :title="event.model_id">
                 {{ event.model_id }}
               </td>
-              <td class="py-2 pr-3">
+              <td :class="tableClass.td">
                 {{ t(`adminConsole.ai.keySource.${event.credential_source}`) }}
               </td>
-              <td class="py-2 pr-3">
-                <StatusTag :tone="statusTone(event.status)" size="sm">
+              <td :class="tableClass.td">
+                <span :class="statusClass(event.status)">
                   {{ t(`adminConsole.ai.status.${event.status}`) }}
-                </StatusTag>
+                </span>
                 <span
                   v-if="event.error_reason"
                   class="mt-1 block text-caption text-muted-foreground"
@@ -250,9 +249,9 @@ const statusTone = (value: AdminAiStatus) =>
                   {{ errorReasonLabel(event.error_reason) }}
                 </span>
               </td>
-              <td class="py-2 pr-3">{{ formatCount(event.total_tokens) }}</td>
-              <td class="py-2 pr-3">{{ formatUsd(event.cost_usd, 4) }}</td>
-              <td class="py-2">{{ formatLatency(event.latency_ms) }}</td>
+              <td :class="tableClass.td">{{ formatCount(event.total_tokens) }}</td>
+              <td :class="tableClass.td">{{ formatUsd(event.cost_usd, 4) }}</td>
+              <td :class="tableClass.td">{{ formatLatency(event.latency_ms) }}</td>
             </tr>
           </tbody>
         </table>
