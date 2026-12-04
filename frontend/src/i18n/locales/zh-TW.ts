@@ -91,6 +91,9 @@ export default {
   errors: {
     generic: '發生錯誤，請稍後再試',
     network: '無法連線到伺服器，請確認網路後再試',
+    timeout: '伺服器回應太久，請稍後再試。',
+    unavailable: '伺服器暫時無法使用，請稍後再試。',
+    streamTimeout: '導魷想太久了，請再送一次。',
     validation: '輸入的資料格式不正確，請檢查後再送出',
     saveFailed: '儲存失敗，請稍後再試',
     actionFailed: '操作失敗，請稍後再試',
@@ -162,6 +165,7 @@ export default {
       finishTooEarly: '至少回答 3 次才能提早結束',
       dialogueChanged: '對話剛好有變動，請重新整理',
       server: '伺服器發生錯誤，請稍後再試',
+      generationTimeout: 'AI 產生內容逾時，請再試一次。',
     },
   },
   status: {
