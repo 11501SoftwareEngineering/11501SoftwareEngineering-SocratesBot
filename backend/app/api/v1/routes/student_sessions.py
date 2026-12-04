@@ -15,6 +15,7 @@ from app.api.openapi_responses import (
     DIALOGUE_READ_RESPONSES,
     DIALOGUE_STREAM_RESPONSES,
 )
+from app.crud import user as user_crud
 from app.schemas.dialogue import (
     DialogueHistoryResponse,
     EndDialogueRequest,
@@ -86,6 +87,7 @@ async def stream_dialogue_reply(
         session_id=sessionId,
         content=payload.content,
         request_id=payload.request_id,
+        language=user_crud.preferred_language_code(current_user),
     )
     return StreamingResponse(_sse(done), media_type="text/event-stream")
 

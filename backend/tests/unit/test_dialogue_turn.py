@@ -683,3 +683,143 @@ async def test_every_phase_checks_its_actual_schema(
     with pytest.raises(ContextWindowExceeded):
         await _run(client)
     assert client.calls == expected_calls
+
+
+class RecordingClient(ScriptedClient):
+    """ScriptedClient that also keeps each call's parsed material."""
+
+    def __init__(self, *responses: dict) -> None:
+        super().__init__(*responses)
+        self.materials: dict[str, Any] = {}
+
+    async def complete_object(self, *, name: str, **kwargs: Any) -> dict:
+        import json
+
+        self.materials[name] = json.loads(kwargs["material"])
+        return await super().complete_object(name=name, **kwargs)
+
+
+async def test_student_language_overrides_topic_language_in_every_stage():
+    client = RecordingClient(VALIDITY_YES, _status(), PLANNING)
+
+    await run_turn(
+        client,
+        prompts=_prompts(),
+        topic=_topic(),  # content_language="en"
+        question="Why?",
+        latest="Porque es justo.",
+        transcript_material="transcript",
+        previous_progress=None,
+        exchange=3,
+        model_id="openai/gpt-6-luna",
+        validity_model="openai/gpt-6-luna",
+        language="es",
+    )
+
+    assert {
+        name: material["interfaceLanguage"]
+        for name, material in client.materials.items()
+    } == {
+        "dialogue_validity": "es",
+        "dialogue_status": "es",
+        "dialogue_planning": "es",
+    }
+
+
+async def test_off_topic_reply_uses_student_language():
+    turn = await run_turn(
+        ScriptedClient(VALIDITY_NO),
+        prompts=_prompts(),
+        topic=_topic(),
+        question="Why?",
+        latest="Hola",
+        transcript_material="transcript",
+        previous_progress=None,
+        exchange=1,
+        model_id="openai/gpt-6-luna",
+        validity_model="openai/gpt-6-luna",
+        language="es",
+    )
+
+    assert turn.reply == unrelated_reply("es", "off topic")
+
+
+async def test_catch_up_progress_uses_student_language():
+    client = RecordingClient(
+        {"progress": empty_progress(), "status": "continue", "safetyLevel": "normal"}
+    )
+    messages = [
+        DialogueMessage(sender=MessageSender.STUDENT, content="Yes."),
+        DialogueMessage(sender=MessageSender.AI, content="Why?"),
+    ]
+
+    await catch_up_progress(
+        client,
+        prompt=prompt_for(PromptStage.STATUS),
+        topic=_topic(),
+        messages=messages,
+        model_id="openai/gpt-6-luna",
+        language="zh-TW",
+    )
+
+    assert client.materials["dialogue_status"]["interfaceLanguage"] == "zh-TW"
+
+
+def test_dialogue_language_falls_back_to_topic_then_default():
+    from app.core.config import settings
+    from app.services.dialogue_turn import dialogue_language
+
+    topic = _topic()
+    assert dialogue_language(topic, "es") == "es"
+    assert dialogue_language(topic) == "en"
+    topic.content_language = None
+    assert dialogue_language(topic) == settings.DEFAULT_LANGUAGE_CODE
+
+
+def test_reply_material_names_student_language():
+    from app.services.dialogue_context import reply_material
+
+    material = reply_material(_topic(), [], language="es")
+
+    assert "content_language: es" in material.splitlines()
+
+
+async def test_ask_and_store_passes_student_language(monkeypatch):
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from app.crud import message as message_crud
+    from app.services import dialogue
+    from app.services.dialogue_context import BoundedDialogueContext
+
+    topic = _topic()
+    topic.model_id = "openai/gpt-6-luna"
+    session = SimpleNamespace(
+        id=uuid4(),
+        outcome="open",
+        goal_reached=False,
+        awaiting_end_consent=False,
+        generation_meta={"progress": empty_progress()},
+    )
+    bounded = BoundedDialogueContext("transcript", None, 0, None, None)
+    build = AsyncMock(return_value=bounded)
+    monkeypatch.setattr(dialogue, "build_bounded_context", build)
+    monkeypatch.setattr(message_crud, "lock_session", AsyncMock(return_value=session))
+    monkeypatch.setattr(message_crud, "count_messages", AsyncMock(return_value=0))
+    monkeypatch.setattr(message_crud, "count_student_turns", AsyncMock(return_value=0))
+    monkeypatch.setattr(message_crud, "merge_session_meta", AsyncMock())
+    monkeypatch.setattr(message_crud, "save_exchange", AsyncMock(return_value=uuid4()))
+
+    done = await dialogue._ask_and_store(
+        AsyncMock(),
+        ScriptedClient(VALIDITY_NO),
+        session=session,
+        topic=topic,
+        messages=[],
+        content="Hola",
+        request_id=uuid4(),
+        language="es",
+    )
+
+    assert build.call_args.kwargs["language"] == "es"
+    assert done.text == unrelated_reply("es", "off topic")
