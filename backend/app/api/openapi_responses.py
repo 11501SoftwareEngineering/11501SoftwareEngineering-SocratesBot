@@ -598,7 +598,6 @@ SUMMARY_PUBLISH_RESPONSES: dict[int | str, dict[str, Any]] = {
                 "summary_status": "draft",
                 "message": "Summary is not reviewed",
             },
-            "identifier": "Summary contains a name or identifier",
         },
     ),
     401: json_detail_example(
