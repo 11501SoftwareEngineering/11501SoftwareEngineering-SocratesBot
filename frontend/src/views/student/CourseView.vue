@@ -93,9 +93,10 @@ function cardFor(topic: TopicListItem) {
       :breadcrumbs="[{ label: t('common.myCourses'), to: { name: 'StudentCourses' } }]"
       :description="course?.description"
     >
-      <!-- #310：學生看得到授課老師（跟老師課程頁的課程代碼放在同一個位置） -->
+      <!-- #310：學生看得到授課老師（跟老師課程頁的課程代碼放在同一個位置）。
+           照 Figma 和標題底部對齊（self-end），只影響這一頁。 -->
       <template v-if="course?.teacher_name" #after-title>
-        <span class="text-header text-foreground">{{
+        <span class="self-end text-header text-foreground">{{
           t('courses.teacherLine', { name: course.teacher_name })
         }}</span>
       </template>
