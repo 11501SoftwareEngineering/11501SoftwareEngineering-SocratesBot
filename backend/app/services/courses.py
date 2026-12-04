@@ -406,7 +406,6 @@ async def leave_course(db: AsyncSession, user: User, course_id: UUID) -> None:
 
 
 _MEMBER_ORDER = (CourseRole.TEACHER, CourseRole.TA, CourseRole.STUDENT)
-_SEES_TA_PERMISSIONS = frozenset({CourseRole.TEACHER, CourseRole.TA})
 _DB_VALUE_BY_ROLE = {role: db_value for db_value, role in _ROLE_BY_DB_VALUE.items()}
 
 
@@ -415,7 +414,7 @@ async def list_course_members(
 ) -> list[CourseMemberListItem]:
     """List the teacher, TAs and students in that order, each group by account.
 
-    Open to any member; TA permissions are hidden from students. The sort is
+    Open to any member; TA permissions are shown only to the teacher. The sort is
     stable, so each group keeps the account order from SQL.
 
     Raises:
@@ -450,7 +449,7 @@ async def list_course_members(
         await course_crud.list_ta_permissions(
             db, course_id=course_id, user_ids=ta_user_ids
         )
-        if caller_role in _SEES_TA_PERMISSIONS and ta_user_ids
+        if caller_role is CourseRole.TEACHER and ta_user_ids
         else {}
     )
     teacher_members = [

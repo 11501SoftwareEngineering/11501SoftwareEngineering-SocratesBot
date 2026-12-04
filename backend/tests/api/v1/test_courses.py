@@ -979,7 +979,7 @@ def test_list_members_ta_permissions_by_caller(
     )
 
     assert response.status_code == 200
-    granted = [] if caller_role == "STUDENT" else ["edit_topics", "view_members"]
+    granted = ["edit_topics", "view_members"] if caller_role == "TEACHER" else []
     assert [(row["account_id"], row["permissions"]) for row in response.json()] == [
         ("zed", []),
         ("bob", granted),
