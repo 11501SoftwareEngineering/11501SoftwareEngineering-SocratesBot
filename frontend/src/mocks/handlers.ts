@@ -708,6 +708,34 @@ export const handlers = [
     )
   }),
 
+  // 黑名單（後端 PR #320）：老師查自己課程的黑名單，新到舊；帶 course_id 只列那門課。
+  // 固定路徑要放在 /courses/:courseId 前面，不然 blacklist 會被當成課程 id。
+  route('members', 'get', '/courses/blacklist', ({ request, empty }) => {
+    const user = authorize(request, ['TEACHER'])
+    if (user instanceof Response) return user
+    const courseId = new URL(request.url).searchParams.get('course_id')
+    const mine = db.courses.filter((c) => c.teacher_id === user.id)
+    if (courseId && !mine.some((c) => c.id === courseId)) return fail(404, 'Course not found')
+    const list = empty
+      ? []
+      : db.blacklist
+          .filter((b) => (courseId ? b.course_id === courseId : mine.some((c) => c.id === b.course_id)))
+          .sort((a, b) => b.blocked_at.localeCompare(a.blocked_at))
+          .map((b) => {
+            const u = userById(b.user_id)
+            return {
+              course_id: b.course_id,
+              course_name: db.courses.find((c) => c.id === b.course_id)?.name ?? '',
+              user_id: b.user_id,
+              account_id: u?.account_id ?? '',
+              name: u?.name ?? '',
+              blocked_at: b.blocked_at,
+              blocked_by: b.blocked_by,
+            }
+          })
+    return HttpResponse.json(list)
+  }),
+
   route('courses', 'get', '/courses/:courseId', ({ request, params }) => {
     const user = authorize(request)
     if (user instanceof Response) return user
@@ -868,30 +896,7 @@ export const handlers = [
     return noContent()
   }),
 
-  // ===== 黑名單（後端 #320）、老師用帳號新增學生（後端還沒有，提案見 PR 說明） =====
-  route('members', 'get', '/courses/:courseId/blacklist', ({ request, params, empty }) => {
-    const user = authorize(request)
-    if (user instanceof Response) return user
-    const found = courseFor(user, params.courseId)
-    if (found instanceof Response) return found
-    if (found[1].role !== 'teacher') return fail(403, 'Course teacher required')
-    const list = empty
-      ? []
-      : db.blacklist
-          .filter((b) => b.course_id === params.courseId)
-          .sort((a, b) => b.blocked_at.localeCompare(a.blocked_at))
-          .map((b) => {
-            const u = userById(b.user_id)
-            return {
-              user_id: b.user_id,
-              account_id: u?.account_id ?? '',
-              name: u?.name ?? '',
-              blocked_at: b.blocked_at,
-            }
-          })
-    return HttpResponse.json(list)
-  }),
-
+  // ===== 黑名單（後端 PR #320） =====
   route('members', 'post', '/courses/:courseId/blacklist', async ({ request, params }) => {
     const user = authorize(request)
     if (user instanceof Response) return user
@@ -907,7 +912,12 @@ export const handlers = [
     // 還在課程裡就同時移出；已經在黑名單就不動（冪等）
     db.members = db.members.filter((x) => x !== m)
     if (!isBlocked(course.id, target.id))
-      db.blacklist.push({ course_id: course.id, user_id: target.id, blocked_at: now() })
+      db.blacklist.push({
+        course_id: course.id,
+        user_id: target.id,
+        blocked_at: now(),
+        blocked_by: user.id,
+      })
     return noContent()
   }),
 
@@ -921,44 +931,6 @@ export const handlers = [
       (b) => !(b.course_id === params.courseId && b.user_id === params.userId),
     )
     return noContent()
-  }),
-
-  route('members', 'post', '/courses/:courseId/students', async ({ request, params }) => {
-    const user = authorize(request)
-    if (user instanceof Response) return user
-    const found = courseFor(user, params.courseId)
-    if (found instanceof Response) return found
-    const [course, access] = found
-    if (access.role !== 'teacher') return fail(403, 'Course teacher required')
-    const data = await body<{ account_id: string; check?: boolean }>(request)
-    const account = (data.account_id ?? '').trim()
-    if (!account) return validationError('account_id', 'Field required')
-    const target = db.users.find((u) => u.account_id === account)
-    if (!target) return fail(404, 'Account not found')
-    if (target.role !== 'USER') return fail(400, 'Only student accounts can join courses')
-    const existing = membership(target, course)
-    if (existing?.role === 'student') return fail(400, 'Already a member of this course')
-    if (existing) return fail(400, 'Already a teacher or TA of this course')
-    const result = {
-      user_id: target.id,
-      account_id: target.account_id,
-      name: target.name,
-      was_blacklisted: isBlocked(course.id, target.id),
-    }
-    // check: true 只檢查、不寫入，回傳姓名和是否在黑名單給確認視窗
-    if (data.check) return HttpResponse.json({ ...result, message: 'Student can be added' })
-    // 在黑名單的人：新增 = 解除黑名單＋加回課程
-    db.blacklist = db.blacklist.filter(
-      (b) => !(b.course_id === course.id && b.user_id === target.id),
-    )
-    db.members.push({
-      course_id: course.id,
-      user_id: target.id,
-      role: 'student',
-      permissions: [],
-      joined_at: now(),
-    })
-    return HttpResponse.json({ ...result, message: 'Student added' }, { status: 201 })
   }),
 
   route('members', 'post', '/courses/:courseId/tas', async ({ request, params }) => {

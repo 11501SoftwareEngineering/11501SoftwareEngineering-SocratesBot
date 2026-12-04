@@ -1,21 +1,23 @@
 <script setup lang="ts">
 /**
- * 老師／助教：課程頁。對應 Figma「P10-1_Teacher_Course」（課程成員，node 171:188）、
- * 「P10-2_Teacher_Course」（助教管理，node 692:3594）、「P10_AddTA_Confirm」。
+ * 老師／助教：課程頁。對應 Figma「P10-1_Teacher_Course」（學生名單，node 171:188）、
+ * 「P10-2_Teacher_Course」（助教管理 node 692:3594、黑名單 node 1332:3513）、
+ * 「P10_AddTA_Confirm」（新增助教 node 1015:5058、解除黑名單 node 1333:3913）。
  *   上方：麵包屑、課程名稱、課程代碼（可複製）、課程描述
  *   左邊：探究活動（草稿 →「繼續編輯↗」到活動設定；已發布 →「檢視觀點↗」到全班觀點）
- *   右邊：課程成員｜助教管理（助教管理只有老師看得到）
+ *   右邊：成員管理＝學生名單｜助教管理｜黑名單（助教管理、黑名單只有老師看得到）
  * API：GET /courses/{courseId}、GET /courses/{courseId}/topics、DELETE /topics/{topicId}、
  *      GET /courses/{courseId}/members?role=student|ta、DELETE /courses/{courseId}/students/{userId}、
  *      POST /courses/{courseId}/tas（四個權限全開，Figma 沒有權限設定畫面）、DELETE /courses/{courseId}/tas/{userId}、
- *      黑名單（#306）：GET／POST /courses/{courseId}/blacklist、POST /courses/{courseId}/students（用帳號新增學生）
- * 課程成員（老師）：上方用帳號新增學生；移除學生時可以勾「同時加入黑名單」；
- *   名單下方可以展開黑名單，「加回課程」= 用帳號新增學生（同時解除黑名單）
- * 助教依權限：有 edit_topics 才能新增活動；有 view_members 才看得到課程成員；不能刪除或管理助教。
+ *      黑名單（#306）：GET /courses/blacklist?course_id=、POST /courses/{courseId}/blacklist、
+ *      DELETE /courses/{courseId}/blacklist/{userId}
+ * 黑名單：移除學生時勾「同時加入黑名單」（Figma 沒畫，#306 討論後決定）；
+ *   解除黑名單後學生不會自動回到課程，要自己再用課程代碼加入（照 Figma 解除視窗的說明）。
+ * 助教依權限：有 edit_topics 才能新增活動；有 view_members 才看得到學生名單；不能刪除或管理助教。
  */
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { useQueries, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   courseKeys,
   coursesApi,
@@ -34,17 +36,17 @@ import QueryState from '@/components/common/QueryState.vue'
 import SearchInput from '@/components/common/SearchInput.vue'
 import SectionHeading from '@/components/common/SectionHeading.vue'
 import TabNav from '@/components/common/TabNav.vue'
-import AccountAddForm from '@/components/course/AccountAddForm.vue'
 import ActivityCard from '@/components/course/ActivityCard.vue'
 import MemberCard from '@/components/course/MemberCard.vue'
-import { AddRingIcon, ChevronDownIcon, TrashIcon, UserDeleteIcon } from '@/components/icons'
+import { AddRingIcon, TrashIcon, UserDeleteIcon } from '@/components/icons'
 import CopyButton from '@/components/common/CopyButton.vue'
 import { Button } from '@/components/ui/button'
-import { useAccountAdd } from '@/composables/useAccountAdd'
+import { Input } from '@/components/ui/input'
 import { useConfirmAction } from '@/composables/useConfirmAction'
 import { useCourse, useCourseTopics } from '@/composables/useCourse'
 import { useSearch } from '@/composables/useSearch'
-import { formatDate } from '@/lib/utils'
+import { getApiErrorMessage } from '@/lib/utils'
+import { UserPlus } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -123,8 +125,8 @@ const removeTopic = useConfirmAction((topic: TopicListItem) => topicsApi.remove(
   errorText: t('errors.deleteFailed'),
 })
 
-// ---------- 課程成員／助教管理 ----------
-type PanelTab = 'students' | 'tas'
+// ---------- 成員管理：學生名單／助教管理／黑名單 ----------
+type PanelTab = 'students' | 'tas' | 'blacklist'
 const panel = ref<PanelTab>('students')
 
 const students = useQuery({
@@ -137,18 +139,29 @@ const tas = useQuery({
   queryFn: () => coursesApi.members(courseId.value, 'ta'),
   enabled: () => isTeacher.value,
 })
+// 黑名單只有老師能查（後端 GET /courses/blacklist 限老師）
+const blacklist = useQuery({
+  queryKey: computed(() => courseKeys.blacklist(courseId.value)),
+  queryFn: () => coursesApi.blacklist(courseId.value),
+  enabled: () => isTeacher.value,
+})
 
 const panelTabs = computed(() => [
   ...(can('view_members')
     ? [
         {
           key: 'students' as const,
-          label: t('course.members'),
+          label: t('course.studentList'),
           count: students.data.value?.length ?? 0,
         },
       ]
     : []),
-  ...(isTeacher.value ? [{ key: 'tas' as const, label: t('course.tas') }] : []),
+  ...(isTeacher.value
+    ? [
+        { key: 'tas' as const, label: t('course.tas') },
+        { key: 'blacklist' as const, label: t('course.blacklist') },
+      ]
+    : []),
 ])
 
 function refreshMembers() {
@@ -169,6 +182,11 @@ function askRemoveStudent(m: CourseMember) {
   blockOnRemove.value = false
   removeStudent.ask(m)
 }
+// 解除黑名單：學生不會自動回到課程，之後可以再用課程代碼加入
+const unblock = useConfirmAction(
+  (b: BlockedStudent) => coursesApi.unblock(courseId.value, b.user_id),
+  { onSuccess: refreshMembers, errorText: t('course.unblockFailed') },
+)
 const removeTa = useConfirmAction(
   (m: CourseMember) => coursesApi.removeTa(courseId.value, m.user_id),
   {
@@ -178,37 +196,38 @@ const removeTa = useConfirmAction(
 )
 
 // 新增助教：輸入帳號 →「＋助教」→ 先請後端檢查（check: true，順便拿到姓名）→ 確認視窗 → 送出
+// （預設給全部四項權限，之後可以從卡片修改）
+const taAccount = ref('')
+/** 檢查通過時後端回傳的姓名，確認視窗顯示（Figma「P10_AddTA_Confirm」） */
+const taName = ref('')
+const taError = ref('')
+const confirmTaOpen = ref(false)
 // 照 Figma 沒有權限設定畫面：新增助教時四個權限全開
 const DEFAULT_TA_PERMISSIONS = TA_PERMISSIONS.map((p) => p.value)
-const addTa = useAccountAdd({
-  check: (account) =>
+const checkTa = useMutation({
+  mutationFn: (account: string) =>
     coursesApi.addTa(courseId.value, account, DEFAULT_TA_PERMISSIONS, { check: true }),
-  submit: (account) => coursesApi.addTa(courseId.value, account, DEFAULT_TA_PERMISSIONS),
-  onAdded: refreshMembers,
-  errorText: t('course.addTaFailed'),
+  onSuccess: (result) => {
+    taName.value = result.name
+    confirmTaOpen.value = true
+  },
+  onError: (err) => (taError.value = getApiErrorMessage(err, t('course.addTaFailed'))),
 })
-
-// ---------- 新增學生、黑名單（只有老師） ----------
-// 新增學生：跟新增助教一樣先檢查；帳號在黑名單中時，確認視窗會提醒「會同時解除黑名單」
-const addStudent = useAccountAdd({
-  check: (account) => coursesApi.addStudent(courseId.value, account, { check: true }),
-  submit: (account) => coursesApi.addStudent(courseId.value, account),
-  onAdded: refreshMembers,
-  errorText: t('course.addStudentFailed'),
+function askAddTa() {
+  const account = taAccount.value.trim()
+  taError.value = account ? '' : t('course.accountRequired')
+  if (!taError.value) checkTa.mutate(account)
+}
+const addTa = useMutation({
+  mutationFn: () =>
+    coursesApi.addTa(courseId.value, taAccount.value.trim(), DEFAULT_TA_PERMISSIONS),
+  onSuccess: () => {
+    confirmTaOpen.value = false
+    taAccount.value = ''
+    refreshMembers()
+  },
+  onError: (err) => (taError.value = getApiErrorMessage(err, t('course.addTaFailed'))),
 })
-
-const blacklist = useQuery({
-  queryKey: computed(() => courseKeys.blacklist(courseId.value)),
-  queryFn: () => coursesApi.blacklist(courseId.value),
-  enabled: () => isTeacher.value,
-})
-/** 黑名單平常收起來，只顯示人數 */
-const blacklistOpen = ref(false)
-// 「加回課程」= 用帳號新增學生，後端會同時解除黑名單
-const restore = useConfirmAction(
-  (b: BlockedStudent) => coursesApi.addStudent(courseId.value, b.account_id),
-  { onSuccess: refreshMembers, errorText: t('course.restoreFailed') },
-)
 
 const breadcrumbs = computed(() => [
   {
@@ -298,115 +317,63 @@ const breadcrumbs = computed(() => [
         </QueryState>
       </section>
 
-      <!-- 課程成員｜助教管理 -->
+      <!-- 成員管理：學生名單｜助教管理｜黑名單 -->
       <section
         v-if="panelTabs.length"
         class="flex min-w-0 flex-col gap-[22px] px-4 py-2"
-        :aria-label="t('course.membersAndTas')"
+        :aria-label="t('course.memberManagement')"
       >
-        <TabNav v-model="panel" :items="panelTabs" :label="t('course.membersAndTas')" size="lg" />
+        <SectionHeading :title="t('course.memberManagement')" />
+        <TabNav v-model="panel" :items="panelTabs" :label="t('course.memberManagement')" size="lg" />
 
-        <template v-if="panel === 'students' && can('view_members')">
-          <AccountAddForm
-            v-if="isTeacher"
-            v-model="addStudent.account"
-            :label="t('course.studentAccount')"
-            :button-text="t('course.addStudent')"
-            :error="addStudent.confirmOpen ? '' : addStudent.error"
-            :pending="addStudent.checking"
-            @submit="addStudent.ask()"
-          />
-          <QueryState
-            :loading="students.isPending.value"
-            :error="students.error.value"
-            :empty="(students.data.value?.length ?? 0) === 0"
-            :empty-text="t('course.noStudents')"
-            :error-text="t('course.membersError')"
-            @retry="students.refetch()"
-          >
-            <div class="flex flex-col gap-2">
-              <MemberCard
-                v-for="m in students.data.value"
-                :key="m.user_id"
-                :name="m.name"
-                :account="m.account_id"
-              >
-                <template v-if="isTeacher" #actions>
-                  <Button
-                    variant="ghost-danger"
-                    size="icon-sm"
-                    :aria-label="t('course.removeStudentAria', { name: m.name })"
-                    @click="askRemoveStudent(m)"
-                  >
-                    <UserDeleteIcon />
-                  </Button>
-                </template>
-              </MemberCard>
-            </div>
-          </QueryState>
-
-          <!-- 黑名單：被封鎖的學生不能用課程代碼加入；平常收起來 -->
-          <div v-if="isTeacher" class="flex flex-col gap-2">
-            <Button
-              variant="ghost-muted"
-              class="self-start"
-              :aria-expanded="blacklistOpen"
-              aria-controls="course-blacklist"
-              @click="blacklistOpen = !blacklistOpen"
+        <QueryState
+          v-if="panel === 'students' && can('view_members')"
+          :loading="students.isPending.value"
+          :error="students.error.value"
+          :empty="(students.data.value?.length ?? 0) === 0"
+          :empty-text="t('course.noStudents')"
+          :error-text="t('course.membersError')"
+          @retry="students.refetch()"
+        >
+          <div class="flex flex-col gap-2">
+            <MemberCard
+              v-for="m in students.data.value"
+              :key="m.user_id"
+              :name="m.name"
+              :account="m.account_id"
             >
-              <ChevronDownIcon
-                class="transition-transform"
-                :class="blacklistOpen ? '' : '-rotate-90'"
-                aria-hidden="true"
-              />
-              {{ t('course.blacklistToggle', { n: blacklist.data.value?.length ?? 0 }) }}
-            </Button>
-            <div v-show="blacklistOpen" id="course-blacklist" class="flex flex-col gap-2">
-              <p class="text-body text-muted-foreground">{{ t('course.blacklistHint') }}</p>
-              <QueryState
-                :loading="blacklist.isPending.value"
-                :error="blacklist.error.value"
-                :empty="(blacklist.data.value?.length ?? 0) === 0"
-                :empty-text="t('course.blacklistEmpty')"
-                :error-text="t('course.blacklistError')"
-                @retry="blacklist.refetch()"
-              >
-                <div class="flex flex-col gap-2">
-                  <MemberCard
-                    v-for="b in blacklist.data.value"
-                    :key="b.user_id"
-                    :name="b.name"
-                    :account="b.account_id"
-                  >
-                    <template #actions>
-                      <Button
-                        variant="secondary"
-                        :aria-label="t('course.restoreAria', { name: b.name })"
-                        @click="restore.ask(b)"
-                        >{{ t('course.restore') }}</Button
-                      >
-                    </template>
-                    <template #details>
-                      <p class="text-body text-muted-foreground">
-                        {{ t('course.blockedAt', { date: formatDate(b.blocked_at) }) }}
-                      </p>
-                    </template>
-                  </MemberCard>
-                </div>
-              </QueryState>
-            </div>
+              <template v-if="isTeacher" #actions>
+                <Button
+                  variant="ghost-danger"
+                  size="icon-sm"
+                  :aria-label="t('course.removeStudentAria', { name: m.name })"
+                  @click="askRemoveStudent(m)"
+                >
+                  <UserDeleteIcon />
+                </Button>
+              </template>
+            </MemberCard>
           </div>
-        </template>
+        </QueryState>
 
         <template v-if="panel === 'tas' && isTeacher">
-          <AccountAddForm
-            v-model="addTa.account"
-            :label="t('course.taAccount')"
-            :button-text="t('course.addTa')"
-            :error="addTa.confirmOpen ? '' : addTa.error"
-            :pending="addTa.checking"
-            @submit="addTa.ask()"
-          />
+          <form class="flex flex-col gap-1" @submit.prevent="askAddTa">
+            <div class="flex items-center gap-3">
+              <label for="ta-account" class="sr-only">{{ t('course.taAccount') }}</label>
+              <Input
+                id="ta-account"
+                v-model="taAccount"
+                :placeholder="t('course.accountPlaceholder')"
+                autocomplete="off"
+                class="h-9 flex-1 rounded-2xl bg-card"
+                :aria-invalid="!!taError"
+              />
+              <Button type="submit" :disabled="checkTa.isPending.value"
+                ><UserPlus class="size-6" aria-hidden="true" /> {{ t('course.addTa') }}</Button
+              >
+            </div>
+            <p v-if="taError" role="alert" class="text-body text-destructive">{{ taError }}</p>
+          </form>
           <QueryState
             :loading="tas.isPending.value"
             :error="tas.error.value"
@@ -436,6 +403,37 @@ const breadcrumbs = computed(() => [
             </div>
           </QueryState>
         </template>
+
+        <!-- 黑名單：被封鎖的學生不能用課程代碼加入、不能設為助教；解除後可以再用代碼加入 -->
+        <QueryState
+          v-if="panel === 'blacklist' && isTeacher"
+          :loading="blacklist.isPending.value"
+          :error="blacklist.error.value"
+          :empty="(blacklist.data.value?.length ?? 0) === 0"
+          :empty-text="t('course.blacklistEmpty')"
+          :error-text="t('course.blacklistError')"
+          @retry="blacklist.refetch()"
+        >
+          <div class="flex flex-col gap-2">
+            <MemberCard
+              v-for="b in blacklist.data.value"
+              :key="b.user_id"
+              :name="b.name"
+              :account="b.account_id"
+            >
+              <template #actions>
+                <Button
+                  variant="ghost-danger"
+                  size="icon-sm"
+                  :aria-label="t('course.unblockAria', { name: b.name })"
+                  @click="unblock.ask(b)"
+                >
+                  <UserDeleteIcon />
+                </Button>
+              </template>
+            </MemberCard>
+          </div>
+        </QueryState>
       </section>
     </div>
 
@@ -469,6 +467,20 @@ const breadcrumbs = computed(() => [
         :disabled="removeStudent.isPending"
       />
     </ConfirmDialog>
+    <!-- 照 Figma「P10_AddTA_Confirm」解除黑名單（node 1333:3913）：說明＋帳號、姓名，紅色「解除」 -->
+    <ConfirmDialog
+      v-model:open="unblock.open"
+      :title="t('course.unblockTitle')"
+      :confirm-text="t('course.unblock')"
+      destructive
+      :loading="unblock.isPending"
+      :error="unblock.error"
+      @confirm="unblock.confirm()"
+    >
+      <p>{{ t('course.unblockDescription') }}</p>
+      <p>{{ t('course.accountLine', { account: unblock.target?.account_id ?? '' }) }}</p>
+      <p>{{ t('course.nameLine', { name: unblock.target?.name ?? '' }) }}</p>
+    </ConfirmDialog>
     <ConfirmDialog
       v-model:open="removeTa.open"
       :title="t('course.removeTaTitle')"
@@ -480,38 +492,15 @@ const breadcrumbs = computed(() => [
       @confirm="removeTa.confirm()"
     />
     <ConfirmDialog
-      v-model:open="addTa.confirmOpen"
+      v-model:open="confirmTaOpen"
       :title="t('course.addTaTitle')"
       :confirm-text="t('common.add')"
-      :loading="addTa.submitting"
-      :error="addTa.error"
-      @confirm="addTa.submit()"
+      :loading="addTa.isPending.value"
+      :error="taError"
+      @confirm="addTa.mutate()"
     >
-      <p>{{ t('course.accountLine', { account: addTa.account.trim() }) }}</p>
-      <p>{{ t('course.nameLine', { name: addTa.checked?.name ?? '' }) }}</p>
+      <p>{{ t('course.accountLine', { account: taAccount.trim() }) }}</p>
+      <p>{{ t('course.nameLine', { name: taName }) }}</p>
     </ConfirmDialog>
-    <ConfirmDialog
-      v-model:open="addStudent.confirmOpen"
-      :title="t('course.addStudentTitle')"
-      :confirm-text="t('common.add')"
-      :loading="addStudent.submitting"
-      :error="addStudent.error"
-      @confirm="addStudent.submit()"
-    >
-      <p>{{ t('course.accountLine', { account: addStudent.account.trim() }) }}</p>
-      <p>{{ t('course.nameLine', { name: addStudent.checked?.name ?? '' }) }}</p>
-      <p v-if="addStudent.checked?.was_blacklisted" class="mt-3 text-foreground">
-        {{ t('course.addStudentUnblockNote') }}
-      </p>
-    </ConfirmDialog>
-    <ConfirmDialog
-      v-model:open="restore.open"
-      :title="t('course.restoreTitle')"
-      :description="t('course.restoreDescription', { name: restore.target?.name ?? '' })"
-      :confirm-text="t('course.restore')"
-      :loading="restore.isPending"
-      :error="restore.error"
-      @confirm="restore.confirm()"
-    />
   </div>
 </template>

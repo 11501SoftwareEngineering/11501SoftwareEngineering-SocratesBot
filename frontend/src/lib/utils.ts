@@ -73,7 +73,6 @@ const API_ERROR_KEYS = new Map<string, string>([
   ['User is blacklisted; unblock before assigning as TA', 'blacklistedTa'],
   ['Only students can be blacklisted', 'onlyStudentsBlacklist'],
   ['Student not found', 'studentNotFound'],
-  ['Only student accounts can join courses', 'studentAccountOnly'],
   ['Already a teacher or TA of this course', 'alreadyStaff'],
   ['TA not found', 'taNotFound'],
   ['Teacher API key cannot be read', 'apiKeyUnreadable'],

@@ -47,6 +47,8 @@ export interface DbBlock {
   course_id: string
   user_id: string
   blocked_at: string
+  /** 執行封鎖的老師 */
+  blocked_by: string | null
 }
 
 export interface DbTopic {
@@ -369,7 +371,7 @@ export function createSeed(): Db {
   ]
 
   // 哲學概論：s001–s010 是學生，s011 是助教；s012 還沒加入（可以用 PHSP3456 加入）；
-  // s013 被列入黑名單（不能用代碼加入，老師可以從黑名單加回課程）
+  // s013 被列入黑名單（不能用代碼加入；老師解除後才能再用代碼加入）
   const members: DbMember[] = []
   const student = (course_id: string, i: number, n: number): DbMember => ({
     course_id,
@@ -388,7 +390,7 @@ export function createSeed(): Db {
   })
   for (let i = 1; i <= 8; i += 1) members.push(student('c-civic', i, 9))
   for (let i = 6; i <= 12; i += 1) members.push(student('c-ethic', i, 9))
-  const blacklist: DbBlock[] = [{ course_id: 'c-phil', user_id: 'u-s13', blocked_at: day(12) }]
+  const blacklist: DbBlock[] = [{ course_id: 'c-phil', user_id: 'u-s13', blocked_at: day(12), blocked_by: 'u-wang' },]
 
   const topics: DbTopic[] = SEED_TOPICS.map((t) => ({
     id: t.id,
