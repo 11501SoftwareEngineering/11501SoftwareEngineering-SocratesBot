@@ -558,7 +558,8 @@ version: 0.2
 - 授權: 老師、助教、學生
 - 輸入資料: 無
 - 成功回應: `summary`（沒有發布版本時為 null）包含 `overview`, `viewpoint_summary`, `groups`[`name`, `conditions`, `count`, `percentage`], `ungrouped_count`, `ungrouped_percentage`, `denominator`
-    - 不包含同學姓名、匿名代碼、原始引言、`session_id`、`message_id`、`report_id` 或分組的 `report_ids`
+    - 不包含 `session_id`、`message_id`、`report_id`、分組的 `report_ids`、`ungrouped_report_ids`、原始引言或匿名代碼
+    - 發布前不檢查文字是否含同學姓名或識別碼。`overview` 與 `viewpoint_summary` 是老師審閱後的文字，原樣發布；分組的 `name` 與 `conditions` 來自生成結果，同樣不再檢查，因此可能含有姓名
 - 錯誤:
     - 非課程成員或查無此題目 (404)
 
