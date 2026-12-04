@@ -15,12 +15,14 @@ const props = defineProps<{
   account: string
   name: string
   password: string
+  /** 姓名欄的標籤；預設「教師姓名」，重設學生密碼時傳入一般的「姓名」 */
+  nameLabel?: string
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
 const rows = computed(() => [
   { label: t('auth.account'), value: props.account },
-  { label: t('password.teacherName'), value: props.name },
+  { label: props.nameLabel ?? t('password.teacherName'), value: props.name },
   { label: t('password.initial'), value: props.password },
 ])
 const copied = ref(false)

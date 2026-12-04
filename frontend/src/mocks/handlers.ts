@@ -40,6 +40,56 @@ interface Info {
 
 // ---------- 共用小工具 ----------
 
+/** 管理員主控台：分頁（page、page_size 跟真後端一樣從 1 開始、預設 20） */
+function paginate<T>(all: T[], url: URL) {
+  const page = Math.max(1, Number(url.searchParams.get('page') ?? 1))
+  const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('page_size') ?? 20)))
+  return {
+    items: all.slice((page - 1) * pageSize, page * pageSize),
+    total: all.length,
+    page,
+    page_size: pageSize,
+  }
+}
+
+/** 帳號管理的分頁：超級管理員只放在「管理員」 */
+function adminTab(u: DbUser): 'USER' | 'TEACHER' | 'ADMIN' {
+  return u.role === 'SUPERADMIN' ? 'ADMIN' : u.role
+}
+
+/** 真後端的超級管理員是設定檔帳號，資料庫身分仍是 USER */
+function adminUserRow(u: DbUser) {
+  return {
+    id: u.id,
+    account_id: u.account_id,
+    name: u.name,
+    role: u.role === 'SUPERADMIN' ? 'USER' : u.role,
+    is_super_admin: u.role === 'SUPERADMIN',
+    must_change_password: u.must_change_password,
+    course_count:
+      db.courses.filter((c) => c.teacher_id === u.id).length +
+      db.members.filter((m) => m.user_id === u.id).length,
+    created_at: u.created_at,
+  }
+}
+
+function adminPerson(userId: string) {
+  const u = db.users.find((x) => x.id === userId)
+  return { id: userId, account_id: u?.account_id ?? '', name: u?.name ?? '' }
+}
+
+function adminCourseRow(c: DbCourse) {
+  return {
+    id: c.id,
+    name: c.name,
+    creator: adminPerson(c.teacher_id),
+    instructors: [adminPerson(c.teacher_id)],
+    student_count: db.members.filter((m) => m.course_id === c.id && m.role === 'student').length,
+    topic_count: db.topics.filter((t) => t.course_id === c.id).length,
+    created_at: c.created_at,
+  }
+}
+
 function fail(status: number, detail: unknown) {
   return HttpResponse.json({ detail }, { status })
 }
@@ -668,6 +718,151 @@ export const handlers = [
     teacher.password = generatePassword()
     teacher.must_change_password = true
     return HttpResponse.json({ password: teacher.password, message: 'Password reset' })
+  }),
+
+  // ===== 管理員主控台（總覽、帳號、課程；唯讀＋重設密碼） =====
+  route('adminConsole', 'get', '/admin/ai/usage', ({ request, empty }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const model = db.models[0]!
+    const teachers = (empty ? [] : db.aiSettings)
+      .map((a) => {
+        const stages = USAGE_STAGES.map(({ value }) => a.usage[value])
+        const requests = stages.reduce((n, u) => n + u.request_count, 0)
+        const input = stages.reduce((n, u) => n + u.input_tokens, 0)
+        const output = stages.reduce((n, u) => n + u.output_tokens, 0)
+        return {
+          teacher: adminPerson(a.user_id),
+          request_count: requests,
+          total_tokens: input + output,
+          cost_usd: (input * model.input_price_usd + output * model.output_price_usd) / 1_000_000,
+          // 假資料：大約每 20 次有 1 次失敗
+          failed_count: Math.floor(requests / 20),
+        }
+      })
+      .filter((t) => t.request_count > 0)
+      .sort((x, y) => y.cost_usd - x.cost_usd)
+    const sum = (pick: (t: (typeof teachers)[number]) => number) =>
+      teachers.reduce((n, t) => n + pick(t), 0)
+    return HttpResponse.json({
+      month: now().slice(0, 7),
+      updated_at: teachers.length ? now() : null,
+      request_count: sum((t) => t.request_count),
+      total_tokens: sum((t) => t.total_tokens),
+      cost_usd: teachers.length ? sum((t) => t.cost_usd) : null,
+      failed_count: sum((t) => t.failed_count),
+      teacher_count: teachers.length,
+      teachers,
+    })
+  }),
+
+  route('adminConsole', 'get', '/admin/users', ({ request, empty }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const url = new URL(request.url)
+    const role = url.searchParams.get('role') ?? 'USER'
+    if (!['USER', 'TEACHER', 'ADMIN'].includes(role)) return validationError('role', 'Invalid')
+    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+    const matching = empty
+      ? []
+      : db.users
+          .filter((u) => !q || `${u.account_id} ${u.name}`.toLowerCase().includes(q))
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    const counts = { USER: 0, TEACHER: 0, ADMIN: 0 }
+    for (const u of matching) counts[adminTab(u)] += 1
+    const selected = matching.filter((u) => adminTab(u) === role)
+    return HttpResponse.json({ ...paginate(selected.map(adminUserRow), url), counts })
+  }),
+
+  route('adminConsole', 'patch', '/admin/users/:userId', async ({ request, params }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const user = db.users.find((u) => u.id === params.userId)
+    if (!user) return fail(404, 'User not found')
+    if (user.role === 'SUPERADMIN') return fail(403, 'Cannot rename elevated admin account')
+    const name = ((await body<{ name: string }>(request)).name ?? '').trim()
+    if (!name || name.length > 128) return validationError('name', 'Invalid name')
+    user.name = name
+    return HttpResponse.json(adminUserRow(user))
+  }),
+
+  route('adminConsole', 'get', '/admin/users/:userId', ({ request, params }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const user = db.users.find((u) => u.id === params.userId)
+    if (!user) return fail(404, 'User not found')
+    const taught = db.courses
+      .filter((c) => c.teacher_id === user.id)
+      .map((c) => ({
+        course_id: c.id,
+        course_name: c.name,
+        course_role: 'TEACHER',
+        joined_at: null,
+        left_at: null,
+      }))
+    const joined = db.members
+      .filter((m) => m.user_id === user.id)
+      .map((m) => ({
+        course_id: m.course_id,
+        course_name: db.courses.find((c) => c.id === m.course_id)?.name ?? '',
+        course_role: m.role.toUpperCase(),
+        joined_at: m.joined_at,
+        left_at: null,
+      }))
+    return HttpResponse.json({ ...adminUserRow(user), courses: [...taught, ...joined] })
+  }),
+
+  route('adminConsole', 'post', '/admin/users/:userId/reset-password', ({ request, params }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const user = db.users.find((u) => u.id === params.userId)
+    if (!user) return fail(404, 'User not found')
+    if (user.role === 'SUPERADMIN') return fail(403, 'Cannot reset elevated admin account password')
+    user.password = generatePassword()
+    user.must_change_password = true
+    return HttpResponse.json({ password: user.password, message: 'Password reset' })
+  }),
+
+  route('adminConsole', 'get', '/admin/courses', ({ request, empty }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const url = new URL(request.url)
+    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+    const all = empty
+      ? []
+      : db.courses
+          .filter((c) => !q || c.name.toLowerCase().includes(q))
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    return HttpResponse.json(paginate(all.map(adminCourseRow), url))
+  }),
+
+  route('adminConsole', 'get', '/admin/courses/:courseId', ({ request, params }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const course = db.courses.find((c) => c.id === params.courseId)
+    if (!course) return fail(404, 'Course not found')
+    return HttpResponse.json({
+      ...adminCourseRow(course),
+      description: course.description,
+      invitation_code: course.invite_code,
+      members: db.members
+        .filter((m) => m.course_id === course.id)
+        .map((m) => ({
+          user: adminPerson(m.user_id),
+          role: m.role.toUpperCase(),
+          joined_at: m.joined_at,
+          left_at: null,
+        })),
+      topics: db.topics
+        .filter((t) => t.course_id === course.id)
+        .map((t) => ({
+          id: t.id,
+          title: t.setup.topic,
+          stage: t.status,
+          session_count: db.sessions.filter((s) => s.topic_id === t.id).length,
+          created_at: t.created_at,
+        })),
+    })
   }),
 
   // ===== 課程 =====

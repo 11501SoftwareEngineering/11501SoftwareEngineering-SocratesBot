@@ -36,19 +36,24 @@ function page(
   return { path, name, component, meta: { ...meta, title } }
 }
 
-/** 某個身分的一組頁面：需要登入、只有 roles 能進；打開前綴網址時導到第一個頁面 */
+/**
+ * 某個身分的一組頁面：需要登入、只有 roles 能進；打開前綴網址時導到第一個頁面。
+ * layout：這組頁面共用的外框元件（裡面放 <RouterView />），例如管理員的左側選單
+ */
 function section(
   path: string,
   roles: UserRole[],
   children: RouteRecordRaw[],
   meta: RouteMeta = {},
+  layout?: PageComponent,
 ): RouteRecordRaw {
   const home = children[0]?.name
-  return {
+  const record = {
     path,
     meta: { requiresAuth: true, roles, ...meta },
     children: [{ path: '', redirect: { name: home } }, ...children],
   }
+  return layout ? { ...record, component: layout } : record
 }
 
 const routes: RouteRecordRaw[] = [
@@ -62,17 +67,37 @@ const routes: RouteRecordRaw[] = [
     guestOnly: true,
   }),
 
+  // 管理員：左側選單的共用版型（AdminLayout），進 /admin 預設是第一個頁面「帳號管理」
   section(
     '/admin',
     ['SUPER_ADMIN'],
     [
+      page('users', 'AdminUsers', 'adminUsers', () => import('@/views/admin/UserManageView.vue')),
       page(
-        'teachers',
-        'AdminTeachers',
-        'adminTeachers',
-        () => import('@/views/admin/TeacherManageView.vue'),
+        'users/:userId',
+        'AdminUser',
+        'adminUser',
+        () => import('@/views/admin/UserDetailView.vue'),
       ),
+      page(
+        'courses',
+        'AdminCourses',
+        'adminCourses',
+        () => import('@/views/admin/CourseManageView.vue'),
+      ),
+      page(
+        'courses/:courseId',
+        'AdminCourse',
+        'adminCourse',
+        () => import('@/views/admin/CourseDetailView.vue'),
+      ),
+      page('ai', 'AdminAi', 'adminAi', () => import('@/views/admin/AiUsageView.vue')),
+      // 舊網址：老師管理已併入帳號管理的「老師」分頁；總覽頁改成左側選單
+      { path: 'teachers', redirect: { name: 'AdminUsers', query: { role: 'TEACHER' } } },
+      { path: 'overview', redirect: { name: 'AdminUsers' } },
     ],
+    {},
+    () => import('@/components/admin/AdminLayout.vue'),
   ),
 
   // 教學端（路徑照 Prototype）：老師與助教共用，助教依課程權限顯示功能
