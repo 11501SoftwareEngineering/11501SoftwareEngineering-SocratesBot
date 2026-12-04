@@ -1,0 +1,178 @@
+<script setup lang="ts">
+/**
+ * 管理員 AI 頁的分頁一「老師使用狀況」：每位老師一列（含沒設定 API、沒用過的老師）。
+ *   欄位：呼叫次數、總 tokens、系統 key 成本、自有 key 成本、失敗率、最後使用時間
+ *   沒設定自己的 API key 而且沒有自有 key 成本的老師，自有 key 成本那格顯示「尚未設定 API」
+ *   點表頭排序，再點一次反過來；沒有資料（—）的永遠排最後
+ * 日期範圍（預設全部時間）和排序都放在網址（?from=&to=&sort=&dir=）。
+ * API：GET /admin/ai/teachers
+ */
+import { computed } from 'vue'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
+import { RouterLink } from 'vue-router'
+import { formatUsd } from '@/api/ai'
+import { adminConsoleApi, adminConsoleKeys, type AdminAiTeacherRow } from '@/api/adminConsole'
+import DateRangeFilter from '@/components/admin/DateRangeFilter.vue'
+import QueryState from '@/components/common/QueryState.vue'
+import { ChevronDownIcon } from '@/components/icons'
+import { useRouteQuery } from '@/composables/useRouteQuery'
+import { cardClass } from '@/lib/ui'
+import { cn, formatDateTime } from '@/lib/utils'
+import { useI18n } from 'vue-i18n'
+import { formatCount, formatRate } from './aiFormat'
+
+const { t } = useI18n()
+const query = useRouteQuery()
+
+const from = query.text('from')
+const to = query.text('to')
+
+const SORT_KEYS = [
+  'teacher',
+  'request_count',
+  'total_tokens',
+  'server_cost_usd',
+  'teacher_cost_usd',
+  'failure_rate',
+  'last_used_at',
+] as const
+type SortKey = (typeof SORT_KEYS)[number]
+const sort = query.oneOf<SortKey>('sort', SORT_KEYS, 'server_cost_usd')
+const dir = query.oneOf<'asc' | 'desc'>('dir', ['asc', 'desc'], 'desc')
+
+const params = computed(() => ({ start: from.value || undefined, end: to.value || undefined }))
+const teachers = useQuery({
+  queryKey: computed(() => adminConsoleKeys.aiTeachers(params.value)),
+  queryFn: () => adminConsoleApi.getAiTeachers(params.value),
+  placeholderData: keepPreviousData,
+})
+
+function sortValue(row: AdminAiTeacherRow, key: SortKey): string | number | null {
+  if (key === 'teacher') return row.teacher.name
+  if (key === 'last_used_at') return row.last_used_at ? Date.parse(row.last_used_at) : null
+  return row[key]
+}
+
+const rows = computed(() => {
+  const list = [...(teachers.data.value ?? [])]
+  const sign = dir.value === 'asc' ? 1 : -1
+  return list.sort((a, b) => {
+    const x = sortValue(a, sort.value)
+    const y = sortValue(b, sort.value)
+    // 沒有資料的永遠排最後，不管升冪降冪
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1
+    if (typeof x === 'string' && typeof y === 'string') return sign * x.localeCompare(y)
+    return sign * (Number(x) - Number(y))
+  })
+})
+
+const columns = computed(() => [
+  { key: 'teacher' as const, label: t('adminConsole.ai.columns.teacher') },
+  { key: 'request_count' as const, label: t('adminConsole.ai.columns.requests') },
+  { key: 'total_tokens' as const, label: t('adminConsole.ai.columns.tokens') },
+  { key: 'server_cost_usd' as const, label: t('adminConsole.ai.columns.serverCost') },
+  { key: 'teacher_cost_usd' as const, label: t('adminConsole.ai.columns.teacherCost') },
+  { key: 'failure_rate' as const, label: t('adminConsole.ai.columns.failureRate') },
+  { key: 'last_used_at' as const, label: t('adminConsole.ai.columns.lastUsed') },
+])
+
+function toggleSort(key: SortKey) {
+  if (sort.value === key) {
+    dir.value = dir.value === 'asc' ? 'desc' : 'asc'
+    return
+  }
+  sort.value = key
+  // 名字預設 A→Z，數字預設由大到小
+  dir.value = key === 'teacher' ? 'asc' : 'desc'
+}
+
+function ariaSort(key: SortKey) {
+  if (sort.value !== key) return 'none'
+  return dir.value === 'asc' ? 'ascending' : 'descending'
+}
+
+/** 沒設定 API 而且沒有自有 key 的花費：顯示「尚未設定 API」而不是 US$0.00 */
+const noOwnKey = (row: AdminAiTeacherRow) => !row.api_key_configured && !row.teacher_cost_usd
+</script>
+
+<template>
+  <section :class="[cardClass, 'flex flex-col gap-4 p-[30px]']" aria-labelledby="ai-teachers-title">
+    <h2 id="ai-teachers-title" class="sr-only">{{ t('adminConsole.ai.tabs.teachers') }}</h2>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-body text-muted-foreground">{{ t('adminConsole.ai.attributionNote') }}</p>
+      <DateRangeFilter v-model:from="from" v-model:to="to" />
+    </div>
+
+    <QueryState
+      :loading="teachers.isPending.value"
+      :error="teachers.error.value"
+      :empty="rows.length === 0"
+      :empty-text="t('adminConsole.ai.noTeachers')"
+      :error-text="t('adminConsole.ai.teachersError')"
+      @retry="teachers.refetch()"
+    >
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[760px] text-left text-body text-foreground">
+          <thead class="text-muted-foreground">
+            <tr>
+              <th
+                v-for="column in columns"
+                :key="column.key"
+                scope="col"
+                :aria-sort="ariaSort(column.key)"
+                class="py-1 pr-3 font-normal"
+              >
+                <button
+                  type="button"
+                  :class="
+                    cn(
+                      'inline-flex items-center gap-1 rounded outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                      sort === column.key && 'font-bold text-foreground',
+                    )
+                  "
+                  :data-testid="`sort-${column.key}`"
+                  @click="toggleSort(column.key)"
+                >
+                  {{ column.label }}
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    :class="
+                      cn(
+                        'size-4 transition-transform',
+                        sort === column.key ? 'opacity-100' : 'opacity-0',
+                        sort === column.key && dir === 'asc' && 'rotate-180',
+                      )
+                    "
+                  />
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.teacher.id" class="border-t border-border">
+              <th scope="row" class="py-2 pr-3 font-normal">
+                <RouterLink
+                  :to="{ name: 'AdminUser', params: { userId: row.teacher.id } }"
+                  class="rounded underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  {{ row.teacher.name }}
+                </RouterLink>
+              </th>
+              <td class="py-2 pr-3">{{ formatCount(row.request_count) }}</td>
+              <td class="py-2 pr-3">{{ formatCount(row.total_tokens) }}</td>
+              <td class="py-2 pr-3">{{ formatUsd(row.server_cost_usd) }}</td>
+              <td class="py-2 pr-3">
+                <span v-if="noOwnKey(row)" class="text-muted-foreground">
+                  {{ t('adminConsole.ai.noApiKey') }}
+                </span>
+                <template v-else>{{ formatUsd(row.teacher_cost_usd) }}</template>
+              </td>
+              <td class="py-2 pr-3">{{ formatRate(row.failure_rate) }}</td>
+              <td class="py-2 pr-3">{{ formatDateTime(row.last_used_at) || '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </QueryState>
+  </section>
+</template>

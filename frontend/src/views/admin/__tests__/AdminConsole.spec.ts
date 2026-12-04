@@ -12,6 +12,8 @@ import UserDetailView from '../UserDetailView.vue'
 import UserManageView from '../UserManageView.vue'
 import {
   adminConsoleApi,
+  type AdminAiEventPage,
+  type AdminAiTeacherRow,
   type AdminCourseDetail,
   type AdminUser,
   type AdminUserPage,
@@ -25,7 +27,8 @@ vi.mock('@/api/adminConsole', async (importOriginal) => {
   return {
     ...actual,
     adminConsoleApi: {
-      getAiUsage: vi.fn<Api['getAiUsage']>(),
+      getAiTeachers: vi.fn<Api['getAiTeachers']>(),
+      getAiEvents: vi.fn<Api['getAiEvents']>(),
       getUsers: vi.fn<Api['getUsers']>(),
       getUser: vi.fn<Api['getUser']>(),
       renameUser: vi.fn<Api['renameUser']>(),
@@ -436,63 +439,168 @@ describe('管理員主控台', () => {
     expect(w.find('a[href="/admin/courses/c1"]').exists()).toBe(true)
   })
 
-  it('AI 用量頁：本月總覽數字、依老師列表（連到老師帳號），並預留 AI 事件', async () => {
-    vi.mocked(adminConsoleApi.getAiUsage).mockResolvedValue({
-      month: '2026-12',
-      updated_at: '2026-12-01T08:00:00Z',
-      request_count: 1234,
-      total_tokens: null,
-      cost_usd: 1.5,
-      failed_count: 3,
-      teacher_count: 2,
-      teachers: [
-        {
-          teacher: { id: 't1', account_id: 'teach1', name: '林老師' },
-          request_count: 1000,
-          total_tokens: 50000,
-          cost_usd: 1.2,
-          failed_count: 2,
-        },
-        {
-          teacher: { id: 't2', account_id: 'teach2', name: '陳老師' },
-          request_count: 234,
-          total_tokens: null,
-          cost_usd: 0.3,
-          failed_count: 1,
-        },
-      ],
-    })
+  const lin: AdminAiTeacherRow = {
+    teacher: { id: 't1', account_id: 'lin', name: '林老師' },
+    api_key_configured: true,
+    request_count: 1000,
+    total_tokens: 50000,
+    server_cost_usd: 1.2,
+    teacher_cost_usd: 0.3,
+    failed_count: 100,
+    failure_rate: 0.1,
+    last_used_at: '2026-12-03T02:05:00Z',
+  }
+  const wang: AdminAiTeacherRow = {
+    teacher: { id: 't2', account_id: 'wang', name: '王老師' },
+    api_key_configured: true,
+    request_count: 3000,
+    total_tokens: null,
+    server_cost_usd: 0.5,
+    teacher_cost_usd: 2,
+    failed_count: 0,
+    failure_rate: 0,
+    last_used_at: '2026-12-02T00:00:00Z',
+  }
+  const chen: AdminAiTeacherRow = {
+    teacher: { id: 't3', account_id: 'chen', name: '陳老師' },
+    api_key_configured: false,
+    request_count: 0,
+    total_tokens: 0,
+    server_cost_usd: 0,
+    teacher_cost_usd: 0,
+    failed_count: 0,
+    failure_rate: null,
+    last_used_at: null,
+  }
+  const eventPage: AdminAiEventPage = {
+    items: [
+      {
+        id: 'e1',
+        started_at: '2026-12-03T02:05:00Z',
+        teacher: lin.teacher,
+        course: { id: 'c1', name: '哲學概論' },
+        stage: 'dialogue',
+        task: 'dialogue_status',
+        model_id: 'openai/gpt-6-luna',
+        credential_source: 'server',
+        status: 'failed',
+        error_reason: 'http_429',
+        http_status: 429,
+        latency_ms: 1840,
+        total_tokens: null,
+        cost_usd: null,
+      },
+    ],
+    total: 41,
+    page: 1,
+    page_size: 20,
+    stats: {
+      request_count: 41,
+      total_tokens: 12000,
+      server_cost_usd: 0.25,
+      teacher_cost_usd: 0,
+      failed_count: 20,
+      failure_rate: 0.5,
+    },
+  }
+  const names = (w: VueWrapper) => w.findAll('tbody tr').map((r) => r.find('th').text())
+
+  it('AI 頁分頁一：每位老師一列，沒設定 API 的有提示，預設依系統 key 成本排序', async () => {
+    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([chen, wang, lin])
     const w = await mountAt('/admin/ai', AiUsageView)
-    expect(w.text()).toContain('2026 年 12 月')
-    expect(w.find('[data-testid="tile-requests"]').text()).toBe('1,234')
-    // 用量不明顯示「—」，不是 0
-    expect(w.find('[data-testid="tile-tokens"]').text()).toBe('—')
-    expect(w.find('[data-testid="tile-failed"]').text()).toBe('3')
-    expect(w.find('[data-testid="tile-teachers"]').text()).toBe('2')
-    const rows = w.findAll('tbody tr')
-    expect(rows.map((r) => r.find('th').text())).toEqual(['林老師', '陳老師'])
-    expect(rows[0]!.text()).toContain('50,000')
-    expect(rows[1]!.text()).toContain('—')
+    expect(adminConsoleApi.getAiTeachers).toHaveBeenCalledWith({})
+    expect(names(w)).toEqual(['林老師', '王老師', '陳老師'])
+    const [linRow, , chenRow] = w.findAll('tbody tr')
+    expect(linRow!.text()).toContain('US$1.20')
+    expect(linRow!.text()).toContain('US$0.30')
+    expect(linRow!.text()).toContain('10%')
+    expect(linRow!.text()).toContain('2026-12-03 10:05')
+    expect(chenRow!.text()).toContain('尚未設定 API')
     expect(w.find('a[href="/admin/users/t1"]').exists()).toBe(true)
-    // 三個區塊都是同樣的卡片標題
-    expect(w.findAll('section h2').map((h) => h.text())).toEqual([
-      expect.stringContaining('本月用量'),
-      '依老師',
-      'AI 事件',
-    ])
+    expect(
+      w
+        .find('[data-testid="sort-server_cost_usd"]')
+        .element.closest('th')!
+        .getAttribute('aria-sort'),
+    ).toBe('descending')
+  })
+
+  it('AI 頁分頁一：點表頭排序，再點一次反過來；沒有資料的永遠排最後', async () => {
+    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([chen, wang, lin])
+    const w = await mountAt('/admin/ai', AiUsageView)
+    await w.find('[data-testid="sort-request_count"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toMatchObject({ sort: 'request_count' })
+    expect(names(w)).toEqual(['王老師', '林老師', '陳老師'])
+    await w.find('[data-testid="sort-request_count"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toMatchObject({ sort: 'request_count', dir: 'asc' })
+    expect(names(w)).toEqual(['陳老師', '林老師', '王老師'])
+    // 王老師的總 tokens 不明：升冪、降冪都排最後
+    await w.find('[data-testid="sort-total_tokens"]').trigger('click')
+    await flushPromises()
+    expect(names(w).slice(-1)[0]).toBe('王老師')
+    await w.find('[data-testid="sort-total_tokens"]').trigger('click')
+    await flushPromises()
+    expect(names(w).slice(-1)[0]).toBe('王老師')
+  })
+
+  it('AI 頁分頁一：日期篩選寫進網址並帶給 API', async () => {
+    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
+    const w = await mountAt('/admin/ai', AiUsageView)
+    await w.find('[data-testid="date-from"]').setValue('2026-12-01')
+    await w.find('[data-testid="date-to"]').setValue('2026-12-04')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toMatchObject({ from: '2026-12-01', to: '2026-12-04' })
+    expect(adminConsoleApi.getAiTeachers).toHaveBeenLastCalledWith({
+      start: '2026-12-01',
+      end: '2026-12-04',
+    })
+    // 清除日期會同時清掉兩個（同一個 tick 改兩個值也不會互相蓋掉）
+    await w.find('button[aria-label="清除日期"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({})
+  })
+
+  it('AI 頁分頁二：事件列表顯示失敗原因、課程連結和跟著篩選的統計', async () => {
+    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin, wang])
+    vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
+    const w = await mountAt('/admin/ai?tab=events', AiUsageView)
+    expect(adminConsoleApi.getAiEvents).toHaveBeenCalledWith({ page: 1, page_size: 20 })
+    expect(w.find('[data-testid="stat-requests"]').text()).toBe('41')
+    expect(w.find('[data-testid="stat-serverCost"]').text()).toBe('US$0.25')
+    expect(w.find('[data-testid="stat-failureRate"]').text()).toBe('50%')
+    expect(w.find('[data-testid="reason-e1"]').text()).toBe('HTTP 429')
+    expect(w.find('tbody tr').text()).toContain('2026-12-03 10:05')
+    expect(w.find('tbody tr').text()).toContain('1.8 s')
+    expect(w.find('a[href="/admin/courses/c1"]').exists()).toBe(true)
+  })
+
+  it('AI 頁分頁二：篩選帶給 API；只看失敗時失敗率顯示「—」；換條件回第 1 頁', async () => {
+    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
+    vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
+    const w = await mountAt(
+      '/admin/ai?tab=events&status=failed&stage=report&teacher=t1&page=2',
+      AiUsageView,
+    )
+    expect(adminConsoleApi.getAiEvents).toHaveBeenCalledWith({
+      teacher_id: 't1',
+      status: 'failed',
+      stage: 'report',
+      page: 2,
+      page_size: 20,
+    })
+    expect(w.find('[data-testid="stat-failureRate"]').text()).toBe('—')
+    await w.find('[data-testid="date-from"]').setValue('2026-12-01')
+    await flushPromises()
+    expect(router.currentRoute.value.query.page).toBeUndefined()
+    expect(adminConsoleApi.getAiEvents).toHaveBeenLastCalledWith(
+      expect.objectContaining({ start: '2026-12-01', page: 1 }),
+    )
   })
 
   it('所有管理頁面的標題字級都一樣', async () => {
-    vi.mocked(adminConsoleApi.getAiUsage).mockResolvedValue({
-      month: '2026-12',
-      updated_at: null,
-      request_count: 0,
-      total_tokens: 0,
-      cost_usd: null,
-      failed_count: 0,
-      teacher_count: 0,
-      teachers: [],
-    })
+    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([])
     vi.mocked(adminConsoleApi.getUsers).mockResolvedValue(page([student]))
     vi.mocked(adminConsoleApi.getUser).mockResolvedValue({ ...student, courses: [] })
     const classes: string[] = []
