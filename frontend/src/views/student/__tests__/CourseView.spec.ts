@@ -119,8 +119,8 @@ describe('student CourseView（P06）', () => {
     expect(wrapper!.findAll('article')).toHaveLength(4)
   })
 
-  it('標題旁顯示授課老師（#310）', () => {
-    expect(wrapper!.find('header').text()).toContain('授課老師：王老師')
+  it('標題旁顯示授課教師（#310）', () => {
+    expect(wrapper!.find('header').text()).toContain('授課教師：王老師')
   })
 
   it('依作答狀態顯示標籤和連結', () => {

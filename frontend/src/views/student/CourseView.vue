@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * 學生：課程頁（探究活動列表）。對應 Figma「P06_Student_Course」（node 171:257）。
- * 標題右邊顯示「授課老師：○○」（#310）
- * API：GET /courses/{courseId}（課程描述、授課老師）、GET /courses/{courseId}/topics
+ * 標題右邊顯示「授課教師：○○」（#310）
+ * API：GET /courses/{courseId}（課程描述、授課教師）、GET /courses/{courseId}/topics
  *
  * 活動卡片的狀態和連結：
  *   還沒開始 → 尚未開始、「開始探究 →」

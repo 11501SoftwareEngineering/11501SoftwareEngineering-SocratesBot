@@ -3,7 +3,7 @@
  * 課程卡片。對應 Figma 學生首頁（P05）、老師首頁（P09）的課程卡：
  *   第一行：課程名稱（20px）＋課程代碼（小字），右邊「進入課程↗」
  *   第二行：課程描述
- *   第三行：「授課老師：○○」（學生看，#310）、👥 學生人數、💬 活動數；右邊放按鈕（編輯、刪除、退出）
+ *   第三行：老師名稱（學生看）、👥 學生人數、💬 活動數；右邊放按鈕（編輯、刪除、退出）
  * 整張卡片都可以點進課程。
  */
 import type { RouteLocationRaw } from 'vue-router'
@@ -41,9 +41,7 @@ defineProps<{
     </p>
     <div class="flex items-center justify-between gap-3">
       <ul class="flex items-center gap-4 text-body-lg text-foreground">
-        <li v-if="showTeacher && course.teacher_name">
-          {{ t('courses.teacherLine', { name: course.teacher_name }) }}
-        </li>
+        <li v-if="showTeacher">{{ course.teacher_name }}</li>
         <li v-if="course.student_count != null" class="flex items-center gap-1">
           <GroupIcon /><span class="sr-only">{{ t('courses.students') }}</span
           >{{ course.student_count }}

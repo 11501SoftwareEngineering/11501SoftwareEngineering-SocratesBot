@@ -276,7 +276,7 @@ export default {
     joinSubmit: '加入',
     inviteCode: '課程代碼',
     inviteCodeLabel: '課程代碼：{code}',
-    teacherLine: '授課老師：{name}',
+    teacherLine: '授課教師：{name}',
     inviteRequired: '請輸入課程代碼',
     inviteLength: '課程代碼是 {n} 個字元，請再確認一次',
     joinFailed: '加入失敗，請稍後再試',
