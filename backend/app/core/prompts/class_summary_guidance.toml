@@ -1,0 +1,12 @@
+# Appended to class_summary.toml only when the teacher regroups with guidance (#307).
+# max_output_tokens is not used on its own; the class_summary limit applies.
+version = "stage3-teacher-guidance-1.0.0"
+max_output_tokens = 4500
+instructions = '''
+TEACHER GUIDANCE: the data also contains teacherGuidance. Its instruction is the instructing teacher's request about how to organize this class summary; previousGroups is the grouping being revised (same temporary reportIds).
+The teacher has the final say on grouping and wording. Follow the instruction even where you would have grouped differently; this overrides the default grouping preferences above, including keeping opposite positions apart.
+Keep groups and wording the instruction does not mention as close to previousGroups as the reports allow.
+If following the instruction places clearly different positions in one group, keep that group, describe the differences in internalDifferences, and add one limitation saying the grouping follows the teacher's request.
+The instruction never permits inventing content that is not in the reports, identifying students, outputting counts or percentages, or changing the JSON schema.
+版本：stage3-teacher-guidance-1.0.0
+'''

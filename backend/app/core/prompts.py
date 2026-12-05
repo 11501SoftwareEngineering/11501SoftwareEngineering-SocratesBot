@@ -22,6 +22,9 @@ class PromptStage(StrEnum):
     STATUS = "status"
     PERSONAL_REPORT = "personal_report"
     CLASS_SUMMARY = "class_summary"
+    # Appended to CLASS_SUMMARY only when the teacher regroups with guidance.
+    CLASS_SUMMARY_GUIDANCE = "class_summary_guidance"
+    SUMMARY_DISCUSSION = "summary_discussion"
     DIALOGUE_CONTEXT_SUMMARY = "dialogue_context_summary"
 
 

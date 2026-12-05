@@ -337,6 +337,7 @@ function summaryJson(s: DbSummary) {
     // 跟後端一樣不回傳群組 id（前端用順序當代號）
     groups: s.groups.map(({ group_id: _id, ...group }) => group),
     ungrouped_report_ids: s.ungrouped_report_ids,
+    teacher_guidance: s.teacher_guidance ?? null,
     created_at: s.created_at,
     updated_at: s.updated_at,
   }
@@ -372,9 +373,25 @@ function preparationStatus(topic: DbTopic): GenerationStatus | null {
   return 'ready'
 }
 
-/** 開始在背景整理全班摘要 */
-function startPreparation(topic: DbTopic) {
-  topic.preparation = { ready_at: Date.now() + 3000, failed: false, done: false }
+/** 開始在背景整理全班摘要；guidance 是老師跟 AI 討論後的分類意見（#307） */
+function startPreparation(topic: DbTopic, guidance?: string) {
+  topic.preparation = { ready_at: Date.now() + 3000, failed: false, done: false, guidance }
+}
+
+/**
+ * 假的「跟 AI 討論分類」（#307）：照目前的群組回一段說明；
+ * 老師的話裡有「合併、拆、分成、改成…」這類要調整的字，才給出可以直接送去重新分類的意見
+ */
+function discussionReply(summary: DbSummary, teacherText: string) {
+  const groups = summary.groups.map((g) => `「${g.name}」（${g.count} 人）`).join('、')
+  const wantsChange = /合併|拆|分成|改成|重新分|merge|split|regroup/i.test(teacherText)
+  return {
+    version: summary.version,
+    reply: wantsChange
+      ? `可以。目前分成 ${summary.groups.length} 組：${groups}。我會依照你的意見重新整理，確認沒問題就按「依此重新分類」。`
+      : `目前分成 ${summary.groups.length} 組：${groups}。分組是依照每位同學最後的立場和理由。你覺得哪裡不合適？例如想合併或拆開哪幾組？`,
+    regroup_instruction: wantsChange ? `依照老師的意見調整分組：${teacherText}` : null,
+  }
 }
 
 /** 依報告的最終觀點分群，產生新的摘要草稿 */
@@ -412,6 +429,7 @@ function draftSummary(topic: DbTopic, previous: DbSummary | undefined): DbSummar
     denominator: total,
     groups,
     ungrouped_report_ids: [],
+    teacher_guidance: topic.preparation?.guidance ?? null,
     created_at: at,
     updated_at: at,
   }
@@ -1364,7 +1382,7 @@ export const handlers = [
     return HttpResponse.json(teacherSummaryJson(topic, summary))
   }),
 
-  route('summary', 'post', '/topics/:topicId/summary', ({ request, params }) => {
+  route('summary', 'post', '/topics/:topicId/summary', async ({ request, params }) => {
     const user = authorize(request)
     if (user instanceof Response) return user
     const found = topicFor(user, params.topicId)
@@ -1374,9 +1392,35 @@ export const handlers = [
     if (topic.status === 'conversation')
       return fail(409, 'End the conversation before generating a summary')
     if (!canDo(access, 'edit_summary')) return fail(403, 'Not allowed')
+    // body 可以不帶；帶 guidance 是依照 AI 討論的結果重新分類（#307）
+    const { guidance } = await body<{ guidance: string }>(request)
+    if (guidance != null && (typeof guidance !== 'string' || !guidance.trim()))
+      return validationError('guidance', 'text is blank')
     // 跟後端 #272 一樣改成背景整理：先回 pending，前端再輪詢 GET /summary
-    startPreparation(topic)
+    startPreparation(topic, guidance?.trim() || undefined)
     return HttpResponse.json({ ...teacherSummaryJson(topic, latestSummary(topic.id)) })
+  }),
+
+  route('summary', 'post', '/topics/:topicId/summary/discuss', async ({ request, params }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const found = topicFor(user, params.topicId)
+    if (found instanceof Response) return found
+    const [topic, , access] = found
+    const { messages } = await body<{ messages: { role: string; content: string }[] }>(request)
+    const last = Array.isArray(messages) ? messages[messages.length - 1] : undefined
+    if (!last || last.role !== 'teacher' || !String(last.content ?? '').trim())
+      return validationError('messages', 'the last message must come from the teacher')
+    if (topic.status !== 'summary') return fail(400, 'Class summary is not ready for discussion')
+    if (!canDo(access, 'edit_summary')) return fail(403, 'Not allowed')
+    const latest = latestSummary(topic.id)
+    if (!latest) return fail(404, 'Summary not found')
+    const course = db.courses.find((c) => c.id === topic.course_id)
+    const teacher = course && userById(course.teacher_id)
+    if (teacher) useAi(teacher, 'summary', 1800, 300)
+    // 模擬 AI 思考的時間（測試把 latency 設成 0 就不等）
+    if (scenarios.latency) await delay(800)
+    return HttpResponse.json(discussionReply(latest, String(last.content).trim()))
   }),
 
   // ===== 結束對話（老師，後端 #272）=====

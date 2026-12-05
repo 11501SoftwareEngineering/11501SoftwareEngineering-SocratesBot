@@ -488,6 +488,7 @@ version: 0.2
     - `summary_id`, `version`, `summary_status`（`draft` / `reviewed` / `published` / `withdrawn`）, `overview`, `viewpoint_summary`, `denominator`
     - `groups`[`group_id`, `name`, `conditions`, `count`, `percentage`, `report_ids`]
     - `ungrouped_report_ids`
+    - `teacher_guidance`：這一版依照老師的哪段分類意見產生（見下方「與 AI 討論摘要分組」）；一般產生的版本為 null
 - 錯誤:
     - 版本無效 (422)
     - 無權限 (403)
@@ -498,7 +499,7 @@ version: 0.2
 - 功能說明: 以 `ready` 報告動態分群產生新摘要草稿，成功時存成新的一版，不自動發布，不影響學生已看到的版本。必須所有現有對話已結束，且每個可產生報告的對話最新報告均為 ready；成功儲存摘要後才把 topic_status 轉為 summary，不再關閉未結束的學生對話
 - 呼叫方式: POST /topics/{topicId}/summary
 - 授權: 全域 teacher 且具課程 instructor 身分；目前未開放一般 TA
-- 輸入資料: 無
+- 輸入資料: body 可省略。可帶 `guidance`（老師的分類意見，1–2000 字，不可空白）：模型會收到這段意見和最新一版的分組（以暫時代號表示），用同一批報告重新分組。老師的意見優先：與報告內容有落差時仍照做，並在 limitations 註明分組依老師要求；這段規則（`class_summary_guidance` prompt）只在帶 `guidance` 時附加，不帶時使用原本的 `class_summary` prompt，行為與先前相同。產生的新版本帶 `teacher_guidance`
 - 成功回應: HTTP 200，`topic_status` 保留目前階段、`published_version`、`summary=null`、`preparation_status=pending`。背景生成；以 GET 同一路徑輪詢 pending/processing/ready/failed。ready 才存入 draft 並切換 summary 階段；失敗不撤回既有發布版本
 - 錯誤:
     - 無權限 (403)
@@ -508,6 +509,21 @@ version: 0.2
     - 超過50份報告、payload 或模型 token 預算 (413)
     - 模型 tokenizer 不支援 (503)
     - 排程後的模型／驗證失敗以 preparation_status=failed 表示，不會回溯改變已回傳的 HTTP 200
+
+### 與 AI 討論摘要分組
+- 功能說明: 老師對最新一版的分組不滿意時，跟模型討論（#307）。模型讀取同一批 ready 報告與目前的分組（皆以暫時代號表示，不含學生身分與內部 ID）回覆老師；老師提出任何修改要求（合併、拆分、改名、改寫描述、換分組依據等），或接受模型先前的建議時，回傳 `regroup_instruction`（模型有疑慮時寫在 `reply`，由老師決定）；只是提問時為 null。老師確認後把它當作「產生摘要草稿」的 `guidance` 送出。**不存檔**，不產生新版本，也不排程背景工作
+- 呼叫方式: POST /topics/{topicId}/summary/discuss
+- 授權: 全域 teacher 且具課程 instructor 身分；目前未開放一般 TA
+- 輸入資料: `messages`[`role`（`teacher` / `assistant`）, `content`（1–2000 字，不可空白）]，1–20 則，最後一則必須是 `teacher`。每次送出整段對話；太長時後端從最舊的開始捨棄
+- 成功回應: `version`（討論的摘要版本）, `reply`, `regroup_instruction`（還沒有具體分類方式時為 null）
+- 錯誤:
+    - 欄位不符規則、最後一則不是老師 (422)
+    - 題目不在 `summary` 階段 (400)
+    - 無權限 (403)
+    - 查無此題目或摘要 (404)
+    - 報告與摘要輸入不相容 (409)
+    - 單則訊息超過模型 token 預算 (413)
+    - 模型輸出無效 (502)、忙碌或無法使用 (503)、逾時 (504)
 
 ### 修訂摘要草稿
 - 功能說明: 以畫面上的文字修訂最新一版。文字有變才存成下一版；文字沒變則版本號不變。狀態回到 `draft`，已發布給學生的快照不變

@@ -23,6 +23,7 @@ from app.services.central_synthesis import (
     finalize,
     model_material,
     no_evidence_output,
+    previous_groups,
     validate_reports,
 )
 from app.services.model_client import ModelCallError, OpenAIChatClient
@@ -35,6 +36,22 @@ _live: set[UUID] = set()
 _tasks: set[asyncio.Task] = set()
 
 _SCHEMA = OUTPUT_SCHEMA
+
+
+def summary_prompt(request: dict) -> tuple[str, str]:
+    """Instructions and version for one synthesis request.
+
+    A plain request uses class_summary unchanged. A teacher-guided regroup
+    (#307) appends class_summary_guidance; its version records both parts.
+    """
+    base = prompt_for(PromptStage.CLASS_SUMMARY)
+    if not request.get("teacher_guidance"):
+        return base.instructions, base.version
+    extra = prompt_for(PromptStage.CLASS_SUMMARY_GUIDANCE)
+    return (
+        f"{base.instructions}\n{extra.instructions}",
+        f"{base.version}+{extra.version}",
+    )
 
 
 def prepare_request(request: dict) -> tuple[list, dict, str]:
@@ -52,15 +69,24 @@ def prepare_request(request: dict) -> tuple[list, dict, str]:
     else:
         reports = validate_reports(request["reports"])
         material = model_material(reports, request["content_language"])
+        guidance = request.get("teacher_guidance")
+        if guidance and material["reports"]:
+            material["teacherGuidance"] = {
+                "instruction": guidance["instruction"],
+                "previousGroups": previous_groups(
+                    guidance.get("previous_groups") or [], reports
+                ),
+            }
     encoded = json.dumps(material, ensure_ascii=False)
     prompt = prompt_for(PromptStage.CLASS_SUMMARY)
+    instructions, _version = summary_prompt(request)
     if len(encoded.encode("utf-8")) > MAX_PAYLOAD_BYTES:
         raise ValueError("Stage3 payload exceeds supported size")
     if (
         material["reports"]
         and estimate_total_request_tokens(
             model_id=request["model_id"],
-            instructions=prompt.instructions,
+            instructions=instructions,
             material=encoded,
             schema=_SCHEMA,
             output_tokens=prompt.max_output_tokens,
@@ -88,6 +114,7 @@ async def run_summary(attempt_id: UUID) -> None:
     _live.add(attempt_id)
     refresher: asyncio.Task[None] | None = None
     prompt = prompt_for(PromptStage.CLASS_SUMMARY)
+    prompt_version = prompt.version
     try:
         request = await _begin(attempt_id)
         if request is None:
@@ -100,11 +127,12 @@ async def run_summary(attempt_id: UUID) -> None:
             if request.get("schema_version") == "closed-stage2-v1":
                 request = await _wait_for_reports(attempt_id, request)
             reports, material, encoded = prepare_request(request)
+            instructions, prompt_version = summary_prompt(request)
             if material["reports"]:
                 parsed = await client.complete_object(
                     name="class_summary",
                     schema=_SCHEMA,
-                    instructions=prompt.instructions,
+                    instructions=instructions,
                     material=encoded,
                     model=model_id,
                     max_tokens=prompt.max_output_tokens,
@@ -120,7 +148,11 @@ async def run_summary(attempt_id: UUID) -> None:
                 "model" if material["reports"] else "deterministic"
             )
             draft["native_synthesis"]["sources"] = request["sources"]
-            draft["native_synthesis"]["prompt_version"] = prompt.version
+            draft["native_synthesis"]["prompt_version"] = prompt_version
+            if request.get("teacher_guidance") and material["reports"]:
+                draft["native_synthesis"]["teacherGuidance"] = request[
+                    "teacher_guidance"
+                ]["instruction"]
 
         except (ModelCallError, ValueError, TypeError, KeyError) as exc:
             if isinstance(exc, ValidationError):
@@ -137,7 +169,7 @@ async def run_summary(attempt_id: UUID) -> None:
             request["topic_id"],
             draft,
             prompt.stage.value,
-            prompt.version,
+            prompt_version,
         )
     except Exception:
         logger.info("summary attempt ended")

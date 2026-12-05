@@ -11,6 +11,7 @@ import AppBanner from '@/components/common/AppBanner.vue'
  *   還開著的對話會被結束（學生照樣有報告），後端先等個人報告好了再自動整理全班摘要。
  * 摘要都是背景整理：preparation_status 是 pending／processing 時每 3 秒查一次；failed 時可以重試。
  * 摘要相關的 API 後端只允許老師，所以整理摘要的按鈕只給老師。
+ * 摘要審閱旁邊的「與 AI 討論分類」（#307）也只給老師：討論完按「依此重新分類」＝ 帶 guidance 重新整理摘要。
  */
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -30,6 +31,7 @@ import { useCourseTopics } from '@/composables/useCourse'
 import { getApiErrorMessage } from '@/lib/utils'
 import { pageClass } from '@/lib/ui'
 import StudentReportsTab from './perspective/StudentReportsTab.vue'
+import SummaryDiscussionPanel from './perspective/SummaryDiscussionPanel.vue'
 import SummaryReviewTab from './perspective/SummaryReviewTab.vue'
 import { useI18n } from 'vue-i18n'
 
@@ -163,9 +165,9 @@ const closeConversation = useMutation({
   onError: (err) => (closeError.value = getApiErrorMessage(err, t('perspective.closeFailed'))),
 })
 
-// 之後：重新整理摘要（背景處理，回來的是 pending）
+// 之後：重新整理摘要（背景處理，回來的是 pending）；帶 guidance 是依照 AI 討論的結果重新分類（#307）
 const generate = useMutation({
-  mutationFn: () => summariesApi.generate(topicId.value),
+  mutationFn: (guidance?: string) => summariesApi.generate(topicId.value, guidance),
   onSuccess: (result) => {
     generateError.value = ''
     queryClient.setQueryData(summaryKeys.summary(topicId.value), result)
@@ -182,7 +184,7 @@ const generate = useMutation({
 function onGenerate() {
   generateError.value = ''
   if (isFirstSummary.value) void askClose()
-  else if (summary.data.value?.summary) generate.mutate()
+  else if (summary.data.value?.summary) generate.mutate(undefined)
   else closeConversation.mutate()
 }
 const busy = computed(
@@ -197,6 +199,21 @@ const generateLabel = computed(() =>
         ? t('perspective.refresh')
         : t('perspective.retryPrepare'),
 )
+/**
+ * 與 AI 討論分類：只給老師，摘要階段、有草稿或正在重新整理時顯示。
+ * 放在摘要外面，重新整理時草稿暫時不見，對話也不會被清掉
+ */
+const showDiscussion = computed(
+  () =>
+    isTeacher.value &&
+    summary.data.value?.topic_status === 'summary' &&
+    (!!summary.data.value?.summary || preparing.value),
+)
+function regroup(guidance: string) {
+  generateError.value = ''
+  generate.mutate(guidance)
+}
+
 const closeDescription = computed(() =>
   openCount.value > 0
     ? t('perspective.closeDescriptionOpen', { count: openCount.value })
@@ -252,7 +269,12 @@ const closeDescription = computed(() =>
     <TabNav v-model="tab" class="mt-4" :items="tabs" :label="t('perspective.tabs')" />
 
     <section class="mt-4">
-      <template v-if="tab === 'summary'">
+      <div
+        v-if="tab === 'summary'"
+        :class="
+          showDiscussion && 'grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]'
+        "
+      >
         <QueryState
           :loading="summary.isPending.value"
           :error="summary.error.value"
@@ -279,7 +301,17 @@ const closeDescription = computed(() =>
             }}
           </ComingSoon>
         </QueryState>
-      </template>
+        <SummaryDiscussionPanel
+          v-if="showDiscussion"
+          class="lg:sticky lg:top-4"
+          :topic-id="topicId"
+          :version="summary.data.value?.summary?.version ?? null"
+          :preparing="preparing"
+          :failed="prepareFailed"
+          :regrouping="generate.isPending.value"
+          @regroup="regroup"
+        />
+      </div>
       <QueryState
         v-else
         :loading="reports.isPending.value"
