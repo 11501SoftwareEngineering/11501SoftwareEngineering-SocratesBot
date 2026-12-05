@@ -17,6 +17,7 @@ export const SCENARIO_LABELS: Record<ScenarioMode, string> = {
 export const API_GROUPS = {
   auth: '登入／註冊／帳號',
   admin: '管理員：老師帳號',
+  adminConsole: '管理員：總覽、帳號、課程',
   courses: '課程列表、課程資訊',
   topics: '探究活動列表',
   members: '課程成員、助教',

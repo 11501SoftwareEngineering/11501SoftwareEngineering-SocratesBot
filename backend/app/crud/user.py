@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -12,6 +12,9 @@ from app.core.config import settings
 from app.core.enums import UserRole
 from app.core.locales import SUPPORTED_LOCALES
 from app.core.security import hash_password
+from app.models.course import Course, CourseMembership
+from app.models.session import Session
+from app.models.topic import Topic
 from app.models.user import Language, User, UserLanguage, UserPassword
 
 
@@ -237,36 +240,37 @@ async def update_password(
     return loaded
 
 
-async def list_users_by_role(db: AsyncSession, role: UserRole) -> list[User]:
-    """Return all users with the given system role, ordered by created_at.
+async def delete_user(db: AsyncSession, target: User) -> None:
+    """Delete a student (``USER``) or ``TEACHER`` and everything they own.
+
+    - Their sessions (messages, reports cascade) and course memberships (TA
+      permissions cascade) are deleted here; those foreign keys have no
+      ``ON DELETE CASCADE``.
+    - Topics they created in someone else's course (as a TA or co-instructor)
+      are handed to that course's creator so the topics survive.
+    - Password, language and refresh rows, AI settings and the courses they
+      created are removed by Postgres ``ON DELETE CASCADE``.
 
     Args:
         db: Async SQLAlchemy session.
-        role: System role to filter on.
-
-    Returns:
-        Matching ``User`` rows (password/languages not required).
-    """
-    result = await db.execute(
-        select(User).where(User.role == role.value).order_by(User.created_at.asc())
-    )
-    return list(result.scalars().all())
-
-
-async def delete_teacher(db: AsyncSession, teacher: User) -> None:
-    """Delete a TEACHER only; password/language/refresh rows cascade in DB.
-
-    Regular ``USER`` accounts are not deleted through this path (no cascade
-    delete for general users).
-
-    Args:
-        db: Async SQLAlchemy session.
-        teacher: User row that must have role ``TEACHER``.
+        target: User row with role ``USER`` or ``TEACHER``.
 
     Raises:
-        ValueError: If ``teacher.role`` is not ``TEACHER``.
+        ValueError: If ``target.role`` is neither ``USER`` nor ``TEACHER``.
     """
-    if teacher.role != UserRole.TEACHER.value:
-        raise ValueError("only TEACHER accounts may be deleted")
-    await db.delete(teacher)
+    if target.role not in (UserRole.USER.value, UserRole.TEACHER.value):
+        raise ValueError("only USER and TEACHER accounts may be deleted")
+    await db.execute(delete(Session).where(Session.user_id == target.id))
+    await db.execute(
+        delete(CourseMembership).where(CourseMembership.user_id == target.id)
+    )
+    course_creator = (
+        select(Course.created_by).where(Course.id == Topic.course_id).scalar_subquery()
+    )
+    await db.execute(
+        update(Topic)
+        .where(Topic.created_by == target.id)
+        .values(created_by=course_creator)
+    )
+    await db.delete(target)
     await db.commit()

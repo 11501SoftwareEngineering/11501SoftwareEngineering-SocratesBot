@@ -383,3 +383,91 @@ describe('假後端（v0.2）', () => {
     expect(topic).toMatchObject({ answered_count: 10, student_count: 10 })
   })
 })
+
+describe('假後端：管理員主控台', () => {
+  it('帳號列表分成學生／老師／管理員，回傳各分頁人數；非管理員回 403', async () => {
+    const { token } = await login('admin')
+    const students = await call('/admin/users', { token })
+    expect(students.res.status).toBe(200)
+    const ids = students.data.items.map((u: { account_id: string }) => u.account_id)
+    expect(ids).not.toContain('admin')
+    expect(students.data.counts.ADMIN).toBe(1)
+    expect(students.data.total).toBe(students.data.counts.USER)
+
+    const admins = await call('/admin/users?role=ADMIN', { token })
+    expect(admins.data.items.map((u: { account_id: string }) => u.account_id)).toEqual(['admin'])
+
+    const teachers = await call('/admin/users?role=TEACHER', { token })
+    expect(teachers.data.items.every((u: { role: string }) => u.role === 'TEACHER')).toBe(true)
+
+    const paged = await call('/admin/users?page=2&page_size=5', { token })
+    expect(paged.data).toMatchObject({ page: 2, page_size: 5 })
+    expect(paged.data.items).toHaveLength(5)
+
+    const found = await call('/admin/users?q=s001', { token })
+    expect(found.data.items.map((u: { account_id: string }) => u.account_id)).toEqual(['s001'])
+    expect(found.data.counts).toEqual({ USER: 1, TEACHER: 0, ADMIN: 0 })
+
+    const teacher = await login('wang')
+    expect((await call('/admin/users', { token: teacher.token })).res.status).toBe(403)
+  })
+
+  it('可以改學生姓名；空白回 422；管理員不能改', async () => {
+    const { token } = await login('admin')
+    const student = db.users.find((u) => u.account_id === 's001')!
+    const renamed = await call(`/admin/users/${student.id}`, {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify({ name: ' 新名字 ' }),
+    })
+    expect(renamed.res.status).toBe(200)
+    expect(student.name).toBe('新名字')
+    const blank = await call(`/admin/users/${student.id}`, {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify({ name: '  ' }),
+    })
+    expect(blank.res.status).toBe(422)
+    const self = await call('/admin/users/u-admin', {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify({ name: 'x' }),
+    })
+    expect(self.res.status).toBe(403)
+  })
+
+  it('重設學生密碼後，舊密碼不能登入、要改密碼；管理員本身不能重設', async () => {
+    const { token } = await login('admin')
+    const student = db.users.find((u) => u.account_id === 's001')!
+    const reset = await call(`/admin/users/${student.id}/reset-password`, {
+      method: 'POST',
+      token,
+    })
+    expect(reset.res.status).toBe(200)
+    expect((await login('s001')).res.status).toBe(401)
+    expect(student.must_change_password).toBe(true)
+
+    const self = await call('/admin/users/u-admin/reset-password', { method: 'POST', token })
+    expect(self.res.status).toBe(403)
+  })
+
+  it('全系統 AI 用量有總覽數字和依老師的列表（花費高的在前）', async () => {
+    const { token } = await login('admin')
+    const { res, data } = await call('/admin/ai/usage', { token })
+    expect(res.status).toBe(200)
+    expect(data.teacher_count).toBe(data.teachers.length)
+    const costs = data.teachers.map((t: { cost_usd: number }) => t.cost_usd)
+    expect(costs).toEqual([...costs].sort((a, b) => b - a))
+    expect(data.request_count).toBe(
+      data.teachers.reduce((n: number, t: { request_count: number }) => n + t.request_count, 0),
+    )
+  })
+
+  it('課程詳情包含成員與活動', async () => {
+    const { token } = await login('admin')
+    const { data } = await call('/admin/courses/c-phil', { token })
+    expect(data.members.length).toBeGreaterThan(0)
+    expect(data.topics.length).toBeGreaterThan(0)
+    expect(data.creator.account_id).toBe('wang')
+  })
+})

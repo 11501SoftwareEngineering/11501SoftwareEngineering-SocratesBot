@@ -8,3 +8,22 @@ export const cardClass = 'rounded-2xl border-thin border-border bg-card shadow-e
 
 /** 頁面內容區：最寬 1200px、置中 */
 export const pageClass = 'mx-auto w-full max-w-[1200px] px-4 pt-[30px] pb-12'
+
+/**
+ * 管理頁的資料表格（帳號、課程、AI 用量都用同一套）：放在 cardClass 的卡片裡，
+ * 外面包 `-mx-3 overflow-x-auto`：窄螢幕可以橫向捲動，-mx-3 抵掉儲存格左右的 px-3，文字跟卡片裡其他東西對齊。
+ *   <table :class="tableClass.table"><thead :class="tableClass.head"><tr><th :class="tableClass.th">…
+ *   <tbody><tr :class="tableClass.row"><td :class="tableClass.td">…
+ */
+export const tableClass = {
+  table: 'w-full text-left text-body text-foreground',
+  head: 'text-muted-foreground',
+  th: 'px-3 py-2 font-normal whitespace-nowrap',
+  /** 滑過整列時底色變深，比較好對齊同一列的欄位 */
+  row: 'border-t border-border transition-colors hover:bg-muted',
+  td: 'px-3 py-3 align-middle',
+}
+
+/** 表格裡的連結（帳號、課程名稱）：平常沒有底線，hover 才有 */
+export const tableLinkClass =
+  'rounded underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50'
