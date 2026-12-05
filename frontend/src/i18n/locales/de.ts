@@ -331,6 +331,7 @@ export default {
     viewPerspective: 'Sichtweisen ansehen',
     add: 'Aktivität hinzufügen',
     deleteAria: '„{title}“ löschen',
+    viewSetupAria: 'Einstellungen ansehen: {title}',
     deleteDescription:
       'Beim Löschen von „{title}“ werden auch die Dialoge und Berichte der Schüler/innen sowie die Zusammenfassung der Klasse gelöscht. Dies kann nicht rückgängig gemacht werden.',
   },

@@ -324,6 +324,7 @@ export default {
     viewPerspective: '檢視觀點',
     add: '新增活動',
     deleteAria: '刪除 {title}',
+    viewSetupAria: '檢視設定：{title}',
     deleteDescription:
       '刪除「{title}」後，學生的對話、報告和全班摘要都會一起刪除，這個動作無法復原。',
   },

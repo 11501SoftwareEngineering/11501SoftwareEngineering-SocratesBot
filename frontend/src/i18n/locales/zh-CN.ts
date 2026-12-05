@@ -319,6 +319,7 @@ export default {
     viewPerspective: '查看观点',
     add: '添加活动',
     deleteAria: '删除 {title}',
+    viewSetupAria: '查看设置：{title}',
     deleteDescription:
       '删除「{title}」后，学生的对话、报告和全班摘要都会一起删除，这个动作无法复原。',
   },

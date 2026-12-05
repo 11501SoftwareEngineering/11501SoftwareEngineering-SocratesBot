@@ -20,6 +20,7 @@ import chevronDownUrl from '@/assets/icons/chevron-down.svg'
 import copyUrl from '@/assets/icons/copy.svg'
 import doughnutUrl from '@/assets/icons/doughnut.svg'
 import externalUrl from '@/assets/icons/external.svg'
+import eyeUrl from '@/assets/icons/eye.svg'
 import fileUrl from '@/assets/icons/file.svg'
 import globeUrl from '@/assets/icons/globe.svg'
 import groupUrl from '@/assets/icons/group.svg'
@@ -98,6 +99,7 @@ export const MicIcon = figmaIcon('MicIcon', micUrl, 16)
 export const SendIcon = figmaIcon('SendIcon', sendUrl, 14)
 export const EditIcon = figmaMonoIcon('EditIcon', editUrl, 24)
 export const TrashIcon = figmaMonoIcon('TrashIcon', trashUrl, 24)
+export const EyeIcon = figmaMonoIcon('EyeIcon', eyeUrl, 24)
 export const RefreshIcon = figmaIcon('RefreshIcon', refreshUrl, 24)
 export const SignOutIcon = figmaIcon('SignOutIcon', signOutUrl, 24)
 export const MenuIcon = figmaIcon('MenuIcon', menuUrl, 24)

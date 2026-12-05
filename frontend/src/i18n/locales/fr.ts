@@ -328,6 +328,7 @@ export default {
     viewPerspective: 'Voir les points de vue',
     add: 'Ajouter une activité',
     deleteAria: 'Supprimer « {title} »',
+    viewSetupAria: 'Voir les réglages : {title}',
     deleteDescription:
       'Supprimer « {title} » supprime aussi les dialogues et rapports des élèves ainsi que la synthèse de la classe. Cette action est irréversible.',
   },

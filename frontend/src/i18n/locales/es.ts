@@ -327,6 +327,7 @@ export default {
     viewPerspective: 'Ver perspectivas',
     add: 'Nueva actividad',
     deleteAria: 'Eliminar {title}',
+    viewSetupAria: 'Ver configuración: {title}',
     deleteDescription:
       'Al eliminar «{title}» también se eliminan las conversaciones, los informes y el resumen de la clase. No se puede deshacer.',
   },

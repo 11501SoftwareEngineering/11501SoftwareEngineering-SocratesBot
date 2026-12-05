@@ -325,6 +325,7 @@ export default {
     viewPerspective: '관점 보기',
     add: '활동 추가',
     deleteAria: '「{title}」 삭제',
+    viewSetupAria: '설정 보기: {title}',
     deleteDescription:
       '「{title}」을(를) 삭제하면 학생의 대화와 보고서, 학급 정리도 모두 삭제됩니다. 이 작업은 되돌릴 수 없습니다.',
   },
