@@ -83,3 +83,11 @@ class AiUsageStage(StrEnum):
     DIALOGUE = "dialogue"
     REPORT = "report"
     SUMMARY = "summary"
+
+
+class AiUsageStatus(StrEnum):
+    """Outcome of one provider attempt; ``pending`` until it finishes."""
+
+    PENDING = "pending"
+    SUCCESS = "success"
+    FAILED = "failed"

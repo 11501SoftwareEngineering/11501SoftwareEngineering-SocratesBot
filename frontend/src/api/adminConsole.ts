@@ -1,8 +1,9 @@
+import type { UsageStage } from './ai'
 import { apiClient } from './client'
 
 /**
  * 管理員主控台：帳號（學生／老師／管理員分頁；新增、改名、重設密碼、刪除）、
- * 所有課程（刪除、將成員退出）、全系統 AI 用量。
+ * 所有課程（刪除、將成員退出）、AI 使用狀況與事件。
  * 欄位名稱照 docs/API功能規格.md「管理員」。
  */
 
@@ -72,27 +73,73 @@ export interface AdminCourseDetail extends AdminCourse {
   topics: { id: string; title: string; stage: string; session_count: number; created_at: string }[]
 }
 
-/** 本月某位老師的 AI 用量（用量不明時是 null，不是 0） */
-export interface AdminAiTeacherUsage {
+/** 一次 AI 呼叫的狀態：pending 是還在進行中 */
+export type AdminAiStatus = 'pending' | 'success' | 'failed'
+/** 系統 key（專案付費）或老師自己的 key */
+export type AdminAiKeySource = 'server' | 'teacher'
+
+/**
+ * 老師使用狀況的一列。每次呼叫都計入課程建立老師。
+ * 用量不明時是 null（不是 0）；失敗率是 失敗 ÷ 已結束的呼叫，沒有已結束的呼叫時是 null。
+ */
+export interface AdminAiTeacherRow {
   teacher: AdminPerson
+  api_key_configured: boolean
   request_count: number
   total_tokens: number | null
-  cost_usd: number | null
+  server_cost_usd: number | null
+  teacher_cost_usd: number | null
   failed_count: number
+  failure_rate: number | null
+  last_used_at: string | null
 }
 
-/** 本月全系統 AI 用量：總覽數字＋依老師（花費高的在前）。包含系統 key 與老師自己 key 的呼叫，計入課程建立老師 */
-export interface AdminAiUsage {
-  /** 例如 "2026-12" */
-  month: string
-  updated_at: string | null
-  request_count: number
+export interface AdminAiEvent {
+  id: string
+  started_at: string
+  teacher: AdminPerson
+  /** 課程已刪除時是 null */
+  course: { id: string; name: string } | null
+  stage: UsageStage
+  task: string
+  model_id: string
+  credential_source: AdminAiKeySource
+  status: AdminAiStatus
+  /** 例如 http_429、timeout、schema_validation */
+  error_reason: string | null
+  http_status: number | null
+  latency_ms: number | null
   total_tokens: number | null
   cost_usd: number | null
-  /** 已結束但不是 2xx 的呼叫 */
+}
+
+/** 符合篩選條件的所有事件的統計（不只目前這一頁） */
+export interface AdminAiEventStats {
+  request_count: number
+  total_tokens: number | null
+  server_cost_usd: number | null
+  teacher_cost_usd: number | null
   failed_count: number
-  teacher_count: number
-  teachers: AdminAiTeacherUsage[]
+  failure_rate: number | null
+}
+
+export interface AdminAiEventPage extends AdminPage<AdminAiEvent> {
+  stats: AdminAiEventStats
+}
+
+/** 日期是台北時間的 YYYY-MM-DD，當天包含在內；省略代表不限 */
+export interface AdminAiDateParams {
+  start?: string
+  end?: string
+}
+
+export interface AdminAiEventParams extends AdminAiDateParams {
+  teacher_id?: string
+  course_id?: string
+  status?: Exclude<AdminAiStatus, 'pending'>
+  stage?: UsageStage
+  page?: number
+  page_size?: number
 }
 
 export interface AdminListParams {
@@ -116,7 +163,9 @@ function compact<T extends object>(params: T): Partial<T> {
 
 export const adminConsoleKeys = {
   all: ['adminConsole'] as const,
-  aiUsage: ['adminConsole', 'aiUsage'] as const,
+  aiTeachers: (params: AdminAiDateParams) =>
+    ['adminConsole', 'aiTeachers', compact(params)] as const,
+  aiEvents: (params: AdminAiEventParams) => ['adminConsole', 'aiEvents', compact(params)] as const,
   users: (params: AdminUserListParams) => ['adminConsole', 'users', compact(params)] as const,
   user: (id: string) => ['adminConsole', 'user', id] as const,
   courses: (params: AdminListParams) => ['adminConsole', 'courses', compact(params)] as const,
@@ -141,9 +190,18 @@ export interface AdminUserCreated {
 const enc = encodeURIComponent
 
 export const adminConsoleApi = {
-  /** 本月全系統 AI 用量（總覽＋依老師） */
-  async getAiUsage() {
-    const res = await apiClient.get<AdminAiUsage>('/admin/ai/usage')
+  /** 每位老師的 AI 使用狀況（含沒設定 API、沒用過的老師） */
+  async getAiTeachers(params: AdminAiDateParams = {}) {
+    const res = await apiClient.get<AdminAiTeacherRow[]>('/admin/ai/teachers', {
+      params: compact(params),
+    })
+    return res.data
+  },
+  /** AI 事件列表（新的在前）＋符合篩選條件的統計 */
+  async getAiEvents(params: AdminAiEventParams) {
+    const res = await apiClient.get<AdminAiEventPage>('/admin/ai/events', {
+      params: compact(params),
+    })
     return res.data
   },
   async getUsers(params: AdminUserListParams) {

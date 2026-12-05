@@ -1,4 +1,4 @@
-"""Schemas for the admin console (accounts, courses, AI usage)."""
+"""Schemas for the admin console (accounts, courses, AI usage and events)."""
 
 from datetime import datetime
 from enum import StrEnum
@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from app.core.enums import UserRole
+from app.core.enums import AiUsageStage, AiUsageStatus, UserRole
 
 
 class AdminAccountFilter(StrEnum):
@@ -145,28 +145,69 @@ class AdminCourseDetail(AdminCourseListItem):
     topics: list[AdminCourseTopic]
 
 
-class AdminAiTeacherUsage(BaseModel):
+class AiEventStatusFilter(StrEnum):
+    """Event list status filter; ``pending`` calls only show without a filter."""
+
+    SUCCESS = "success"
+    FAILED = "failed"
+
+
+class AdminCourseRef(BaseModel):
+    id: UUID
+    name: str
+
+
+class AdminAiTeacherRow(BaseModel):
+    """One teacher's AI calls in the requested range (course-owner attribution)."""
+
     teacher: AdminPersonRef
+    # Whether the teacher has saved their own API key.
+    api_key_configured: bool
     request_count: int
-    # Null when any call's usage is unknown (never a false zero).
+    # Null when a successful call's value is unknown (never a false zero);
+    # failed calls without usage count as 0.
+    total_tokens: int | None
+    # Paid by the project (system key) vs. by the teacher (own key).
+    server_cost_usd: float | None
+    teacher_cost_usd: float | None
+    failed_count: int
+    # failed / (success + failed); null when nothing has finished.
+    failure_rate: float | None
+    last_used_at: datetime | None
+
+
+class AdminAiEvent(BaseModel):
+    id: UUID
+    started_at: datetime
+    teacher: AdminPersonRef
+    course: AdminCourseRef | None
+    stage: AiUsageStage
+    task: str
+    model_id: str
+    credential_source: str = Field(examples=["server", "teacher"])
+    status: AiUsageStatus
+    # Our reason code, e.g. ``http_429``, ``timeout``, ``schema_validation``.
+    error_reason: str | None
+    http_status: int | None
+    latency_ms: int | None
     total_tokens: int | None
     cost_usd: float | None
-    failed_count: int
 
 
-class AdminAiUsage(BaseModel):
-    """This UTC month's AI calls across all teachers.
+class AdminAiEventStats(BaseModel):
+    """Totals over every event matching the filters (not just this page)."""
 
-    Includes server-key and teacher-key calls, attributed to the course owner.
-    """
-
-    month: str = Field(examples=["2026-12"])
-    updated_at: datetime | None
     request_count: int
     total_tokens: int | None
-    cost_usd: float | None
-    # Finished calls without a 2xx response (provider errors, timeouts, transport errors).
+    server_cost_usd: float | None
+    teacher_cost_usd: float | None
     failed_count: int
-    teacher_count: int
-    # Highest cost first.
-    teachers: list[AdminAiTeacherUsage]
+    failure_rate: float | None
+
+
+class AdminAiEventPage(BaseModel):
+    items: list[AdminAiEvent]
+    total: int
+    page: int
+    page_size: int
+    stats: AdminAiEventStats

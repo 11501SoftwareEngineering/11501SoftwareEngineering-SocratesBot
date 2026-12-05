@@ -1,18 +1,19 @@
 """Admin console: accounts (create, rename, reset, delete), courses (view,
-remove members, delete) and AI usage."""
+remove members, delete), AI teacher usage and AI events."""
 
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import date, datetime, time, timedelta
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.authz import is_reserved_super_admin_account, is_super_admin
-from app.core.enums import UserRole
+from app.core.enums import AiUsageStage, AiUsageStatus, UserRole
 from app.core.security import generate_initial_password
 from app.core.yaml_config import yaml_config
 from app.crud import admin_console as admin_crud
@@ -20,12 +21,15 @@ from app.crud import auth, user
 from app.crud import course as course_crud
 from app.schemas.admin_console import (
     AdminAccountFilter,
-    AdminAiTeacherUsage,
-    AdminAiUsage,
+    AdminAiEvent,
+    AdminAiEventPage,
+    AdminAiEventStats,
+    AdminAiTeacherRow,
     AdminCourseDetail,
     AdminCourseListItem,
     AdminCourseMember,
     AdminCoursePage,
+    AdminCourseRef,
     AdminCourseTopic,
     AdminPasswordResetResponse,
     AdminPersonRef,
@@ -37,70 +41,132 @@ from app.schemas.admin_console import (
     AdminUserListItem,
     AdminUserPage,
     AdminUserRenameRequest,
+    AiEventStatusFilter,
 )
 
 _RESETTABLE_ROLES = {UserRole.USER.value, UserRole.TEACHER.value}
 
 
-def _sum_or_none(values) -> int | float | None:
-    """Sum known values; ``None`` if any is unknown (never a false zero)."""
-    values = list(values)
-    if any(v is None for v in values):
-        return None
-    return sum(values)
+_TAIPEI = ZoneInfo("Asia/Taipei")
 
 
-def _is_failed(row) -> bool:
-    if row.finished_at is None:  # still running
-        return False
-    return row.http_status is None or not 200 <= row.http_status < 300
-
-
-def _usage_totals(rows) -> dict:
-    cost = _sum_or_none(row.cost_usd for row in rows)
-    return {
-        "request_count": len(rows),
-        "total_tokens": _sum_or_none(row.total_tokens for row in rows),
-        "cost_usd": None if cost is None else float(cost),
-        "failed_count": sum(1 for row in rows if _is_failed(row)),
-    }
-
-
-async def read_ai_usage(db: AsyncSession) -> AdminAiUsage:
-    """This UTC month's AI usage: system totals plus one row per teacher.
-
-    Covers both server-key and teacher-key calls; each call is attributed to
-    the course owner.
-    """
-    now = datetime.now(UTC)
-    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    end = (
-        start.replace(year=start.year + 1, month=1)
-        if start.month == 12
-        else start.replace(month=start.month + 1)
-    )
-    rows = await admin_crud.list_ai_usage_events(db, start=start, end=end)
-    by_teacher: dict[UUID, list] = {}
-    for row in rows:
-        by_teacher.setdefault(row.teacher_id, []).append(row)
-    people = await admin_crud.get_people(db, list(by_teacher))
-    teachers = [
-        AdminAiTeacherUsage(
-            teacher=_person(people[teacher_id]), **_usage_totals(teacher_rows)
+def _day_range(
+    start: date | None, end: date | None
+) -> tuple[datetime | None, datetime | None]:
+    """Inclusive Taipei calendar days as ``[start, end)`` instants."""
+    if start is not None and end is not None and start > end:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="start must not be after end",
         )
-        for teacher_id, teacher_rows in by_teacher.items()
-        if teacher_id in people
+    lower = None if start is None else datetime.combine(start, time(), _TAIPEI)
+    upper = (
+        None
+        if end is None
+        else datetime.combine(end + timedelta(days=1), time(), _TAIPEI)
+    )
+    return lower, upper
+
+
+def _usd(value) -> float | None:
+    return None if value is None else float(value)
+
+
+def _failure_rate(failed: int, completed: int) -> float | None:
+    return failed / completed if completed else None
+
+
+async def list_ai_teachers(
+    db: AsyncSession, *, start: date | None = None, end: date | None = None
+) -> list[AdminAiTeacherRow]:
+    """Every teacher with their AI usage in range; no range means all time."""
+    lower, upper = _day_range(start, end)
+    rows = await admin_crud.list_ai_teacher_usage(
+        db,
+        start=lower,
+        end=upper,
+        super_admin_accounts=list(yaml_config.SUPER_ADMIN_ACCOUNTS),
+    )
+    return [
+        AdminAiTeacherRow(
+            teacher=AdminPersonRef(
+                id=row.teacher_id, account_id=row.account_id, name=row.name
+            ),
+            api_key_configured=row.api_key_configured,
+            request_count=row.request_count,
+            total_tokens=row.total_tokens,
+            server_cost_usd=_usd(row.server_cost_usd),
+            teacher_cost_usd=_usd(row.teacher_cost_usd),
+            failed_count=row.failed_count,
+            failure_rate=_failure_rate(row.failed_count, row.completed_count),
+            last_used_at=row.last_used_at,
+        )
+        for row in rows
     ]
-    # Highest (known) cost first, then most requests.
-    teachers.sort(key=lambda t: (-(t.cost_usd or 0), -t.request_count))
-    return AdminAiUsage(
-        month=start.strftime("%Y-%m"),
-        updated_at=max(
-            (row.finished_at or row.started_at for row in rows), default=None
+
+
+async def list_ai_events(
+    db: AsyncSession,
+    *,
+    start: date | None = None,
+    end: date | None = None,
+    teacher_id: UUID | None = None,
+    course_id: UUID | None = None,
+    status_filter: AiEventStatusFilter | None = None,
+    stage: AiUsageStage | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> AdminAiEventPage:
+    """Paginated AI calls, newest first, with totals that follow the filters."""
+    lower, upper = _day_range(start, end)
+    rows, stats = await admin_crud.list_ai_events(
+        db,
+        start=lower,
+        end=upper,
+        teacher_id=teacher_id,
+        course_id=course_id,
+        status=None if status_filter is None else status_filter.value,
+        stage=None if stage is None else stage.value,
+        offset=(page - 1) * page_size,
+        limit=page_size,
+    )
+    return AdminAiEventPage(
+        items=[
+            AdminAiEvent(
+                id=row.id,
+                started_at=row.started_at,
+                teacher=AdminPersonRef(
+                    id=row.teacher_id,
+                    account_id=row.teacher_account_id,
+                    name=row.teacher_name,
+                ),
+                course=None
+                if row.course_id is None or row.course_name is None
+                else AdminCourseRef(id=row.course_id, name=row.course_name),
+                stage=AiUsageStage(row.stage),
+                task=row.task,
+                model_id=row.model_id,
+                credential_source=row.credential_source,
+                status=AiUsageStatus(row.status),
+                error_reason=row.error_reason,
+                http_status=row.http_status,
+                latency_ms=row.latency_ms,
+                total_tokens=row.total_tokens,
+                cost_usd=_usd(row.cost_usd),
+            )
+            for row in rows
+        ],
+        total=stats.request_count,
+        page=page,
+        page_size=page_size,
+        stats=AdminAiEventStats(
+            request_count=stats.request_count,
+            total_tokens=stats.total_tokens,
+            server_cost_usd=_usd(stats.server_cost_usd),
+            teacher_cost_usd=_usd(stats.teacher_cost_usd),
+            failed_count=stats.failed_count,
+            failure_rate=_failure_rate(stats.failed_count, stats.completed_count),
         ),
-        teacher_count=len(teachers),
-        teachers=teachers,
-        **_usage_totals(rows),
     )
 
 

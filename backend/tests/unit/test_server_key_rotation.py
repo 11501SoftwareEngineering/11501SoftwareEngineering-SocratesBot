@@ -233,7 +233,9 @@ async def test_transport_failure_not_replayed_and_metering_finished(monkeypatch)
         await call(OpenAIChatClient(transport=httpx.MockTransport(handler)))
     assert caught.value.reason == "transport_error"
     assert len(seen) == 1
-    finish.assert_awaited_once_with(None, None)
+    finish.assert_awaited_once()
+    assert finish.await_args.args == (None, None)
+    assert finish.await_args.kwargs["failure"] == "transport_error"
 
 
 @pytest.mark.anyio

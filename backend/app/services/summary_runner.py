@@ -15,7 +15,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.prompts import PromptStage, prompt_for
 from app.crud import summary as summary_crud
 from app.crud import topic as topic_crud
-from app.services import ai_diagnostics
+from app.services import ai_diagnostics, ai_usage
 from app.services.attempt_lease import refresh
 from app.services.central_synthesis import (
     MAX_PAYLOAD_BYTES,
@@ -96,6 +96,7 @@ async def run_summary(attempt_id: UUID) -> None:
         refresher = asyncio.create_task(
             refresh(summary_crud.extend_lease, attempt_id, _live)
         )
+        answered = False
         try:
             if request.get("schema_version") == "closed-stage2-v1":
                 request = await _wait_for_reports(attempt_id, request)
@@ -110,6 +111,7 @@ async def run_summary(attempt_id: UUID) -> None:
                     max_tokens=prompt.max_output_tokens,
                     api_key=await _api_key(request["topic_id"]),
                 )
+                answered = True
             else:
                 parsed = no_evidence_output(request["content_language"])
             draft = finalize(parsed, reports, request["content_language"])
@@ -125,6 +127,8 @@ async def run_summary(attempt_id: UUID) -> None:
         except (ModelCallError, ValueError, TypeError, KeyError) as exc:
             if isinstance(exc, ValidationError):
                 ai_diagnostics.validation_failure("native_class_summary", exc)
+            elif answered and not isinstance(exc, ModelCallError):
+                ai_usage.flag_output_failure("output_validation")
             ai_diagnostics.emit(
                 "job_validation_failed",
                 error_type=type(exc).__name__,
