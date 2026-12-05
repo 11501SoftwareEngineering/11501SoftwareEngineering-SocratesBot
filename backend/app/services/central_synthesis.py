@@ -241,6 +241,37 @@ def model_material(reports: list[CentralReport], language: str) -> dict:
     }
 
 
+def previous_groups(groups: list[dict], reports: list[CentralReport]) -> list[dict]:
+    """Stored summary groups in this material's temporary reportIds.
+
+    Uses the same numbering as ``model_material``. A stored member that is no
+    longer a classifiable report in this request is left out, so internal
+    report IDs never reach the model.
+    """
+    labels = {
+        report.id: f"report_{index}"
+        for index, report in enumerate(reports, 1)
+        if classifiable(report)
+    }
+    mapped = []
+    for group in groups:
+        if not isinstance(group, dict):
+            continue
+        members = group.get("report_ids")
+        mapped.append(
+            {
+                "label": str(group.get("name") or ""),
+                "description": str(group.get("conditions") or ""),
+                "reportIds": [
+                    labels[item]
+                    for item in (members if isinstance(members, list) else [])
+                    if isinstance(item, str) and item in labels
+                ],
+            }
+        )
+    return mapped
+
+
 def no_evidence_output(language: str) -> dict:
     english = language == "en"
     return {

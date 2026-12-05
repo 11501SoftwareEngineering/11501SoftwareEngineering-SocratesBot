@@ -115,6 +115,7 @@ def test_usage_uses_actual_account_charge_not_upstream_or_catalog_estimates():
         ("dialogue_planning", "dialogue"),
         ("personal_report", "report"),
         ("class_summary", "summary"),
+        ("summary_discussion", "summary"),
     ],
 )
 def test_all_model_tasks_have_a_usage_stage(task, stage):
