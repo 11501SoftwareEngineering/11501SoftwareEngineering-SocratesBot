@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.authz import is_reserved_super_admin_account
 from app.core.database import get_db
 from app.core.enums import UserRole
 from app.core.redis import get_redis
@@ -146,8 +147,8 @@ def auth_client(client: TestClient, store: FakeStore, monkeypatch: pytest.Monkey
         return current_user
 
     async def fake_delete_user(_db, current_user: FakeUser) -> None:
-        if current_user.role not in (UserRole.USER.value, UserRole.TEACHER.value):
-            raise ValueError("only USER and TEACHER accounts may be deleted")
+        if is_reserved_super_admin_account(current_user.account_id):
+            raise ValueError("elevated admin accounts may not be deleted")
         store.users_by_account.pop(current_user.account_id, None)
         store.users_by_id.pop(current_user.id, None)
         store.refresh_by_raw = {

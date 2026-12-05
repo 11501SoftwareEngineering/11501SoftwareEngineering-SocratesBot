@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
 
+from app.core.authz import is_reserved_super_admin_account
 from app.core.config import settings
 from app.core.enums import UserRole
 from app.core.locales import SUPPORTED_LOCALES
@@ -253,13 +254,15 @@ async def delete_user(db: AsyncSession, target: User) -> None:
 
     Args:
         db: Async SQLAlchemy session.
-        target: User row with role ``USER`` or ``TEACHER``.
+        target: User row to delete (the DB role is always ``USER`` or
+            ``TEACHER``).
 
     Raises:
-        ValueError: If ``target.role`` is neither ``USER`` nor ``TEACHER``.
+        ValueError: If ``target`` is a config-elevated admin
+            (``SUPER_ADMIN_ACCOUNTS``).
     """
-    if target.role not in (UserRole.USER.value, UserRole.TEACHER.value):
-        raise ValueError("only USER and TEACHER accounts may be deleted")
+    if is_reserved_super_admin_account(target.account_id):
+        raise ValueError("elevated admin accounts may not be deleted")
     await db.execute(delete(Session).where(Session.user_id == target.id))
     await db.execute(
         delete(CourseMembership).where(CourseMembership.user_id == target.id)
