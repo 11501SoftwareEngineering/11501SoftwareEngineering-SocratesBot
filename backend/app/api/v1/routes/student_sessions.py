@@ -46,7 +46,11 @@ def _sse(done: StreamDone) -> Iterator[str]:
 @router.get(
     "/sessions/{sessionId}/messages",
     response_model=DialogueHistoryResponse,
-    responses=DIALOGUE_READ_RESPONSES,
+    responses={
+        **DIALOGUE_READ_RESPONSES,
+        502: {"description": "Opening translation failed"},
+        503: {"description": "Opening translation temporarily unavailable"},
+    },
 )
 async def read_dialogue_messages(
     sessionId: UUID,
@@ -58,6 +62,7 @@ async def read_dialogue_messages(
         db,
         user_id=current_user.id,
         session_id=sessionId,
+        language=user_crud.preferred_language_code(current_user),
     )
 
 
