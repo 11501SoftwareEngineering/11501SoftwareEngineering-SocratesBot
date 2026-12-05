@@ -84,10 +84,11 @@ const reportLink = computed(() => ({
 }))
 
 // 2. 歷史訊息
+const { isStreaming, streamMessage } = useChatStream()
 const messagesQuery = useQuery({
   queryKey: computed(() => sessionKeys.messages(sessionId.value)),
   queryFn: () => sessionsApi.messages(sessionId.value),
-  enabled: () => !!sessionId.value,
+  enabled: () => !!sessionId.value && !isStreaming.value,
   retry: false,
   // 串流進行中不要被重新整理的資料蓋掉
   refetchOnWindowFocus: false,
@@ -151,7 +152,6 @@ function retryLoad() {
 }
 
 // 3. 送出訊息、接收串流
-const { isStreaming, streamMessage } = useChatStream()
 const draft = ref('')
 const sendError = ref('')
 /** 送出失敗時留著，重送同一則回答要用同一個 request_id */

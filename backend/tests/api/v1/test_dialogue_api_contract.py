@@ -183,3 +183,17 @@ def test_stream_uses_the_students_preferred_language(
     assert patched.status_code == 200
     auth_client.post(path, headers=headers, json=body)
     assert send.call_args.kwargs["language"] == "en"
+
+    read = AsyncMock(side_effect=HTTPException(404, "Session not found"))
+    monkeypatch.setattr(dialogue, "read_history", read)
+    history_path = f"/api/v1/sessions/{uuid4()}/messages"
+    auth_client.get(history_path, headers=headers)
+    assert read.call_args.kwargs["language"] == "en"
+    patched = auth_client.patch(
+        "/api/v1/users/me/preferences",
+        headers=headers,
+        json={"preferred_language": "es"},
+    )
+    assert patched.status_code == 200
+    auth_client.get(history_path, headers=headers)
+    assert read.call_args.kwargs["language"] == "es"
