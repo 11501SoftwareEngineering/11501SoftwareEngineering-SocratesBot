@@ -189,6 +189,7 @@ def test_create_teacher_duplicate(
         json=payload,
     )
     assert again.status_code == 400
+    assert again.json()["detail"] == "Account already exists"
 
 
 def test_create_delete_student(elevated_client: TestClient, store: FakeStore) -> None:

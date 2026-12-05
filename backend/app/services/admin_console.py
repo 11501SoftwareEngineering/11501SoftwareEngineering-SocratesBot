@@ -236,7 +236,9 @@ async def create_user(
     """Create a student or teacher with a generated initial password.
 
     Sets ``must_change_password=true``. The plaintext password is returned
-    once so the admin can hand it over.
+    once so the admin can hand it over. Duplicate accounts are caught by the
+    unique constraint on ``account_id`` in the same insert, so concurrent
+    requests cannot both succeed.
 
     Raises:
         HTTPException: 400 if the account is reserved or already exists.
@@ -245,11 +247,6 @@ async def create_user(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Account name reserved",
-        )
-    if await user.get_user_by_account(db, payload.account_id) is not None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Account already exists",
         )
     initial_password = generate_initial_password()
     try:

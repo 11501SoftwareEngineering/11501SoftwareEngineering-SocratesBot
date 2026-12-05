@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.authz import is_reserved_super_admin_account
@@ -76,6 +77,9 @@ def auth_client(client: TestClient, store: FakeStore, monkeypatch: pytest.Monkey
         role: UserRole = UserRole.USER,
         must_change_password: bool = False,
     ):
+        if account_id in store.users_by_account:
+            # Same as the unique constraint on users.account_id.
+            raise IntegrityError("INSERT INTO users", {}, Exception("duplicate key"))
         user = FakeUser(
             id=uuid.uuid4(),
             account_id=account_id,
