@@ -382,4 +382,15 @@ describe('假後端（v0.2）', () => {
     const topic = data.topics.find((t: { topic_id: string }) => t.topic_id === 't-ai')
     expect(topic).toMatchObject({ answered_count: 10, student_count: 10 })
   })
+
+  it('模擬系統更新中：所有 API（含 /health）回 503 maintenance，關掉後恢復', async () => {
+    expect((await call('/health')).data).toMatchObject({ status: 'ok' })
+    scenarios.maintenance = true
+    const down = await call('/health')
+    expect(down.res.status).toBe(503)
+    expect(down.data).toEqual({ detail: 'maintenance' })
+    expect((await call('/courses')).res.status).toBe(503)
+    scenarios.maintenance = false
+    expect((await call('/health')).res.status).toBe(200)
+  })
 })

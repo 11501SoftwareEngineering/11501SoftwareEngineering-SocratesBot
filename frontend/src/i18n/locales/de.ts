@@ -18,6 +18,10 @@ export default {
     processing: 'Wird verarbeitet…',
     loading: 'Wird geladen…',
     reload: 'Neu laden',
+    maintenanceNotice:
+      'Das System wird aktualisiert und steht in Kürze automatisch wieder zur Verfügung.',
+    newVersionNotice: 'Eine neue Version ist verfügbar. Zum Verwenden bitte die Seite neu laden.',
+    newVersionReload: 'Aktualisieren',
     search: 'Suchen',
     clearSearch: 'Suche löschen',
     copied: 'Kopiert',
@@ -93,6 +97,7 @@ export default {
     removeFailed: 'Entfernen fehlgeschlagen. Bitte später erneut versuchen.',
     regenerateFailed: 'Neu erzeugen fehlgeschlagen. Bitte später erneut versuchen.',
     api: {
+      maintenance: 'Das System wird gerade aktualisiert. Bitte versuche es gleich noch einmal.',
       invalidLogin: 'Benutzername oder Passwort ist falsch',
       accountExists: 'Dieser Benutzername ist bereits vergeben',
       accountReserved: 'Dieser Benutzername ist nicht verfügbar',

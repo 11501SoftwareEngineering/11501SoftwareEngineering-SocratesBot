@@ -18,6 +18,9 @@ export default {
     processing: '처리 중…',
     loading: '불러오는 중…',
     reload: '다시 불러오기',
+    maintenanceNotice: '시스템을 업데이트하는 중입니다. 잠시 후 자동으로 복구됩니다.',
+    newVersionNotice: '새 버전이 있습니다. 새로고침하면 사용할 수 있습니다.',
+    newVersionReload: '새로고침',
     search: '검색',
     clearSearch: '검색 지우기',
     copied: '복사했습니다',
@@ -93,6 +96,7 @@ export default {
     removeFailed: '제외하지 못했습니다. 잠시 후 다시 시도해 주세요.',
     regenerateFailed: '다시 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.',
     api: {
+      maintenance: '시스템을 업데이트하는 중입니다. 잠시 후 다시 시도해 주세요.',
       invalidLogin: '계정 또는 비밀번호가 올바르지 않습니다',
       accountExists: '이미 사용 중인 계정 이름입니다',
       accountReserved: '사용할 수 없는 계정 이름입니다',

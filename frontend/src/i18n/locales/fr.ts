@@ -18,6 +18,10 @@ export default {
     processing: 'Traitement…',
     loading: 'Chargement…',
     reload: 'Recharger',
+    maintenanceNotice:
+      'Le système est en cours de mise à jour. Il sera rétabli automatiquement sous peu.',
+    newVersionNotice: 'Une nouvelle version est disponible. Actualisez la page pour l’utiliser.',
+    newVersionReload: 'Actualiser',
     search: 'Rechercher',
     clearSearch: 'Effacer la recherche',
     copied: 'Copié',
@@ -93,6 +97,7 @@ export default {
     removeFailed: 'Impossible de retirer. Réessayez plus tard.',
     regenerateFailed: 'Échec de la régénération. Réessayez plus tard.',
     api: {
+      maintenance: 'Le système est en cours de mise à jour. Réessayez dans un instant.',
       invalidLogin: 'Identifiant ou mot de passe incorrect',
       accountExists: 'Ce nom de compte est déjà utilisé',
       accountReserved: 'Ce nom de compte n’est pas disponible',

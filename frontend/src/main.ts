@@ -8,6 +8,7 @@ import App from './App.vue'
 import router from './router'
 import { i18n } from './i18n'
 import { queryClient } from './queryClient'
+import { listenPreloadError } from './composables/useAppVersion'
 
 async function enableMocking() {
   // Demo 模式：在瀏覽器裡啟動假後端（src/mocks），所有 /api/v1 請求都會被攔截
@@ -33,6 +34,8 @@ async function enableMocking() {
 }
 
 async function bootstrap() {
+  // 部署新版後舊的 chunk 載入失敗時，自動重新整理一次
+  listenPreloadError()
   await enableMocking()
 
   const app = createApp(App)

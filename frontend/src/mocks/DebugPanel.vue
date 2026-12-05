@@ -122,7 +122,9 @@ function handleScenarioChange() {
 }
 
 const activeCount = computed(
-  () => Object.values(scenarios.groups).filter((mode) => mode !== 'normal').length,
+  () =>
+    Object.values(scenarios.groups).filter((mode) => mode !== 'normal').length +
+    (scenarios.maintenance ? 1 : 0),
 )
 
 const tabs = [
@@ -213,6 +215,15 @@ const btn =
         <!-- 情境 -->
         <template v-else-if="tab === 'scenario'">
           <p class="text-muted-foreground">讓某一組 API 故意出狀況，檢查畫面有沒有處理好。</p>
+          <label
+            class="flex items-center gap-2 rounded-md border border-border p-2"
+            :class="scenarios.maintenance && 'border-destructive font-bold'"
+          >
+            <input v-model="scenarios.maintenance" type="checkbox" />
+            <span class="flex-1"
+              >模擬系統更新中（全部 API 回 503，含 /health；取消勾選後 15 秒內自動恢復）</span
+            >
+          </label>
           <div v-for="(label, key) in API_GROUPS" :key="key" class="flex items-center gap-2">
             <label :for="`scenario-${key}`" class="min-w-0 flex-1 truncate">{{ label }}</label>
             <select
