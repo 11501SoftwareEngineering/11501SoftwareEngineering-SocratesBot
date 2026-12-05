@@ -8,29 +8,27 @@ vi.mock('@/lib/grafana', () => ({ grafanaUrl: '/grafana/', isGrafanaRedirect: ()
 
 describe('AdminLayout 的 Grafana 連結', () => {
   it('有設定網址時，選單最後是另開分頁的監控儀表板', async () => {
-    const stub = { template: '<div />' }
+    // 選單只連到這三頁，其他子頁面用不到
+    const pages = { users: 'AdminUsers', courses: 'AdminCourses', ai: 'AdminAi' }
+    const children = Object.entries(pages).map(([path, name]) => ({
+      path,
+      name,
+      component: { template: '<div />' },
+    }))
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [
-        {
-          path: '/admin',
-          component: AdminLayout,
-          children: [
-            { path: 'users', name: 'AdminUsers', component: stub },
-            { path: 'users/:userId', name: 'AdminUser', component: stub },
-            { path: 'courses', name: 'AdminCourses', component: stub },
-            { path: 'courses/:courseId', name: 'AdminCourse', component: stub },
-            { path: 'ai', name: 'AdminAi', component: stub },
-          ],
-        },
-      ],
+      routes: [{ path: '/admin', component: AdminLayout, children }],
     })
     await router.push('/admin/users')
     const wrapper = mount({ template: '<RouterView />' }, { global: { plugins: [router] } })
     await flushPromises()
 
     const link = wrapper.find('[data-testid="admin-grafana-link"]')
-    expect(link.attributes()).toMatchObject({ href: '/grafana/', target: '_blank', rel: 'noopener' })
+    expect(link.attributes()).toMatchObject({
+      href: '/grafana/',
+      target: '_blank',
+      rel: 'noopener',
+    })
     expect(link.text()).toContain('監控儀表板')
     expect(link.text()).toContain('另開分頁')
     expect(wrapper.findAll('nav a').slice(-1)[0]!.element).toBe(link.element)
