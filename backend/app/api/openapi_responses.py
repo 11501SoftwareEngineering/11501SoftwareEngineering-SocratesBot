@@ -184,7 +184,7 @@ COURSE_JOIN_RESPONSES: dict[int | str, dict[str, Any]] = {
             "invalid_invite_format": "Invalid invitation code format",
             "already_a_member": "Already a member of this course",
             "already_teacher_or_ta": "Already a teacher or TA of this course",
-            "cannot_rejoin_after_leaving": "Cannot rejoin after leaving this course",
+            "blacklisted": "Blacklisted from this course",
         },
     ),
     401: json_detail_example(
@@ -301,6 +301,68 @@ COURSE_MEMBER_LIST_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 COURSE_STUDENT_REMOVE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    401: json_detail_example(
+        AUTH_UNAUTHORIZED_DETAIL,
+        AUTH_UNAUTHORIZED_DETAIL,
+    ),
+    403: json_detail_example(
+        "Course teacher required",
+        "Course teacher required",
+    ),
+    404: json_detail_example(
+        "Course not found",
+        "Course not found",
+    ),
+}
+
+COURSE_BLACKLIST_ADD_RESPONSES: dict[int | str, dict[str, Any]] = {
+    400: json_detail_example(
+        "The user is a TA of this course",
+        "Only students can be blacklisted",
+    ),
+    401: json_detail_example(
+        AUTH_UNAUTHORIZED_DETAIL,
+        AUTH_UNAUTHORIZED_DETAIL,
+    ),
+    403: json_detail_example(
+        "Course teacher required",
+        "Course teacher required",
+    ),
+    404: json_detail_examples(
+        "Course not found, or the user never joined it",
+        {
+            "course_not_found": "Course not found",
+            "student_not_found": "Student not found",
+        },
+    ),
+}
+
+COURSE_BLACKLIST_LIST_RESPONSES: dict[int | str, dict[str, Any]] = {
+    401: json_detail_example(
+        AUTH_UNAUTHORIZED_DETAIL,
+        AUTH_UNAUTHORIZED_DETAIL,
+    ),
+    403: json_detail_example(
+        "Not a teacher account",
+        "Teacher privileges required",
+    ),
+    404: json_detail_example(
+        "course_id is not a course you teach",
+        "Course not found",
+    ),
+    422: json_detail_example(
+        "course_id is not a UUID",
+        [
+            {
+                "type": "uuid_parsing",
+                "loc": ["query", "course_id"],
+                "msg": "Input should be a valid UUID",
+            }
+        ],
+    ),
+}
+
+COURSE_BLACKLIST_REMOVE_RESPONSES: dict[int | str, dict[str, Any]] = {
     401: json_detail_example(
         AUTH_UNAUTHORIZED_DETAIL,
         AUTH_UNAUTHORIZED_DETAIL,
@@ -452,11 +514,13 @@ _UNKNOWN_TA_PERMISSION_422 = json_detail_example(
 
 _TA_ASSIGN_400 = json_detail_examples(
     (
-        "The account is already a TA of this course, is a teacher account, or is "
-        "an admin; or its membership changed concurrently (retry)"
+        "The account is already a TA of this course, is blacklisted from it, is a "
+        "teacher account, or is an admin; or its membership changed concurrently "
+        "(retry)"
     ),
     {
         "already_ta": "Already a TA of this course",
+        "blacklisted": "User is blacklisted; unblock before assigning as TA",
         "teacher_account": "Teacher accounts cannot be TAs",
         "admin": "Admins cannot be TAs",
         "concurrent": "Course membership changed concurrently; retry",

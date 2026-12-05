@@ -6,7 +6,7 @@ import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, call
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -612,9 +612,7 @@ def _patch_join(monkeypatch, *, role, prior=None):
         course_crud, "get_course_by_invitation_code", AsyncMock(return_value=course)
     )
     monkeypatch.setattr(course_crud, "get_course_role", AsyncMock(return_value=role))
-    monkeypatch.setattr(
-        course_crud, "get_student_membership_row", AsyncMock(return_value=prior)
-    )
+    monkeypatch.setattr(course_crud, "get_membership", AsyncMock(return_value=prior))
     add_mock = AsyncMock()
     monkeypatch.setattr(course_crud, "add_student_membership", add_mock)
     return course, add_mock
@@ -685,21 +683,42 @@ def test_join_rejected_when_already_in_course(
     add_mock.assert_not_awaited()
 
 
-def test_join_after_leaving_is_rejected(
+def test_join_after_leaving_rejoins(
     auth_client: TestClient,
     store: FakeStore,
     course_route_db: AsyncMock,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bearer, _ = _login(auth_client, store, "leaver")
-    _patch_join(monkeypatch, role=None, prior=SimpleNamespace(left_at=object()))
+    prior = SimpleNamespace(left_at=datetime(2026, 11, 1, tzinfo=UTC), blocked_at=None)
+    _patch_join(monkeypatch, role=None, prior=prior)
+    response = auth_client.post(
+        "/api/v1/courses/join",
+        headers={"Authorization": bearer},
+        json={"invite_code": "ABCD2345"},
+    )
+    assert response.status_code == 200
+    assert response.json()["message"] == "Joined course"
+
+
+def test_join_when_blacklisted_is_rejected(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store, "blocked")
+    blocked_at = datetime(2026, 11, 1, tzinfo=UTC)
+    prior = SimpleNamespace(left_at=blocked_at, blocked_at=blocked_at)
+    _, add_mock = _patch_join(monkeypatch, role=None, prior=prior)
     response = auth_client.post(
         "/api/v1/courses/join",
         headers={"Authorization": bearer},
         json={"invite_code": "ABCD2345"},
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "Cannot rejoin after leaving this course"
+    assert response.json()["detail"] == "Blacklisted from this course"
+    add_mock.assert_not_awaited()
 
 
 def test_join_unknown_code_is_404(
@@ -1077,11 +1096,25 @@ def _patch_ta_course(
     return mocks
 
 
-def _membership(role: str, left_at: datetime | None = None) -> SimpleNamespace:
-    return SimpleNamespace(role=role, left_at=left_at)
+def _membership(
+    role: str,
+    left_at: datetime | None = None,
+    blocked_at: datetime | None = None,
+    blocked_by: UUID | None = None,
+) -> SimpleNamespace:
+    return SimpleNamespace(
+        role=role, left_at=left_at, blocked_at=blocked_at, blocked_by=blocked_by
+    )
 
 
 _ALL_PERMISSIONS = ["edit_topics", "view_reports", "edit_summary", "view_members"]
+_BLACKLISTED_MEMBERSHIP = _membership(
+    "STUDENT",
+    left_at=datetime(2026, 11, 1, tzinfo=UTC),
+    blocked_at=datetime(2026, 11, 1, tzinfo=UTC),
+    blocked_by=uuid4(),
+)
+_BLACKLISTED_DETAIL = "User is blacklisted; unblock before assigning as TA"
 
 
 def test_assign_ta_without_permissions_grants_all(
@@ -1210,6 +1243,7 @@ def test_assign_ta_reactivates_a_left_membership(
     ("membership", "admin", "teacher_account", "detail"),
     [
         (_membership("TA"), False, False, "Already a TA of this course"),
+        (_BLACKLISTED_MEMBERSHIP, False, False, _BLACKLISTED_DETAIL),
         (_membership("STUDENT"), True, False, "Admins cannot be TAs"),
         (None, False, True, "Teacher accounts cannot be TAs"),
     ],
@@ -1389,6 +1423,7 @@ def test_assign_ta_check_returns_account_without_writing(
     ("membership", "admin", "teacher_account", "detail"),
     [
         (_membership("TA"), False, False, "Already a TA of this course"),
+        (_BLACKLISTED_MEMBERSHIP, False, False, _BLACKLISTED_DETAIL),
         (None, True, False, "Admins cannot be TAs"),
         (None, False, True, "Teacher accounts cannot be TAs"),
     ],
@@ -1688,3 +1723,285 @@ def test_require_course_teacher_or_ta_missing_course_is_404(
             )
         )
     assert exc.value.status_code == 404
+
+
+# --- Blacklist (#311) --------------------------------------------------------
+
+_LEFT_AT = datetime(2026, 11, 1, tzinfo=UTC)
+_BLOCKED_AT = datetime(2026, 11, 2, tzinfo=UTC)
+
+
+def _patch_blacklist_course(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    instructor: bool = True,
+    exists: bool = True,
+    membership: object | None = None,
+) -> object:
+    course = _course()
+    monkeypatch.setattr(
+        course_crud,
+        "get_course_by_id",
+        AsyncMock(return_value=course if exists else None),
+    )
+    monkeypatch.setattr(
+        course_crud, "is_course_instructor", AsyncMock(return_value=instructor)
+    )
+    monkeypatch.setattr(
+        course_crud, "get_membership", AsyncMock(return_value=membership)
+    )
+    return course
+
+
+def test_blacklist_active_student_removes_them(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, teacher = _login(auth_client, store, "teach", UserRole.TEACHER)
+    membership = _membership("STUDENT")
+    course = _patch_blacklist_course(monkeypatch, membership=membership)
+
+    response = auth_client.post(
+        f"/api/v1/courses/{course.id}/blacklist",
+        headers={"Authorization": bearer},
+        json={"user_id": str(uuid4())},
+    )
+
+    assert response.status_code == 204
+    assert membership.left_at is not None
+    assert membership.blocked_at is not None
+    assert membership.blocked_by == teacher.id
+
+
+def test_blacklist_student_who_left_keeps_left_at(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, teacher = _login(auth_client, store, "teach", UserRole.TEACHER)
+    membership = _membership("STUDENT", left_at=_LEFT_AT)
+    course = _patch_blacklist_course(monkeypatch, membership=membership)
+
+    response = auth_client.post(
+        f"/api/v1/courses/{course.id}/blacklist",
+        headers={"Authorization": bearer},
+        json={"user_id": str(uuid4())},
+    )
+
+    assert response.status_code == 204
+    assert membership.left_at == _LEFT_AT
+    assert membership.blocked_at is not None
+    assert membership.blocked_by == teacher.id
+
+
+def test_blacklist_again_keeps_the_original_block(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store, "teach", UserRole.TEACHER)
+    first_teacher = uuid4()
+    membership = _membership(
+        "STUDENT", left_at=_LEFT_AT, blocked_at=_BLOCKED_AT, blocked_by=first_teacher
+    )
+    course = _patch_blacklist_course(monkeypatch, membership=membership)
+
+    response = auth_client.post(
+        f"/api/v1/courses/{course.id}/blacklist",
+        headers={"Authorization": bearer},
+        json={"user_id": str(uuid4())},
+    )
+
+    assert response.status_code == 204
+    assert membership.blocked_at == _BLOCKED_AT
+    assert membership.blocked_by == first_teacher
+    assert membership.left_at == _LEFT_AT
+
+
+@pytest.mark.parametrize(
+    ("membership", "instructor", "exists", "expected", "detail"),
+    [
+        (None, True, True, 404, "Student not found"),
+        (_membership("TA"), True, True, 400, "Only students can be blacklisted"),
+        (
+            _membership("TA", left_at=_LEFT_AT),
+            True,
+            True,
+            400,
+            "Only students can be blacklisted",
+        ),
+        (_membership("STUDENT"), False, True, 403, "Course teacher required"),
+        (_membership("STUDENT"), True, False, 404, "Course not found"),
+    ],
+)
+def test_blacklist_rejected(
+    membership: SimpleNamespace | None,
+    instructor: bool,
+    exists: bool,
+    expected: int,
+    detail: str,
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store, "teach", UserRole.TEACHER)
+    before = None if membership is None else dict(vars(membership))
+    course = _patch_blacklist_course(
+        monkeypatch, instructor=instructor, exists=exists, membership=membership
+    )
+
+    response = auth_client.post(
+        f"/api/v1/courses/{course.id}/blacklist",
+        headers={"Authorization": bearer},
+        json={"user_id": str(uuid4())},
+    )
+
+    assert response.status_code == expected
+    assert response.json()["detail"] == detail
+    if membership is not None:
+        assert vars(membership) == before
+
+
+@pytest.mark.parametrize("body", [{}, {"user_id": "not-a-uuid"}])
+def test_blacklist_validation_errors(
+    body: dict,
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+) -> None:
+    bearer, _ = _login(auth_client, store, "teach", UserRole.TEACHER)
+    response = auth_client.post(
+        f"/api/v1/courses/{uuid4()}/blacklist",
+        headers={"Authorization": bearer},
+        json=body,
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("rowcount", [1, 0])
+def test_unblacklist_is_204_whether_or_not_blacklisted(
+    rowcount: int,
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store, "teach", UserRole.TEACHER)
+    course = _patch_blacklist_course(monkeypatch)
+    course_route_db.execute.return_value = SimpleNamespace(rowcount=rowcount)
+
+    response = auth_client.delete(
+        f"/api/v1/courses/{course.id}/blacklist/{uuid4()}",
+        headers={"Authorization": bearer},
+    )
+
+    assert response.status_code == 204
+
+
+@pytest.mark.parametrize(
+    ("instructor", "exists", "expected"),
+    [(False, True, 403), (True, False, 404)],
+)
+def test_unblacklist_requires_course_teacher(
+    instructor: bool,
+    exists: bool,
+    expected: int,
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store, "teach", UserRole.TEACHER)
+    _patch_blacklist_course(monkeypatch, instructor=instructor, exists=exists)
+
+    response = auth_client.delete(
+        f"/api/v1/courses/{uuid4()}/blacklist/{uuid4()}",
+        headers={"Authorization": bearer},
+    )
+
+    assert response.status_code == expected
+
+
+def test_list_blacklist_returns_the_rows(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store, "teach", UserRole.TEACHER)
+    course = _course()
+    member = SimpleNamespace(id=uuid4(), account_id="alice", name="Alice")
+    blocked_by = uuid4()
+    membership = SimpleNamespace(blocked_at=_BLOCKED_AT, blocked_by=blocked_by)
+    monkeypatch.setattr(
+        course_crud,
+        "list_blacklisted_members",
+        AsyncMock(return_value=[(course, member, membership)]),
+    )
+
+    response = auth_client.get(
+        "/api/v1/courses/blacklist", headers={"Authorization": bearer}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "course_id": str(course.id),
+            "course_name": "SE",
+            "user_id": str(member.id),
+            "account_id": "alice",
+            "name": "Alice",
+            "blocked_at": "2026-11-02T00:00:00Z",
+            "blocked_by": str(blocked_by),
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("role", "query", "expected", "detail"),
+    [
+        (UserRole.USER, "", 403, "Teacher privileges required"),
+        (UserRole.TEACHER, "?course_id={id}", 404, "Course not found"),
+    ],
+)
+def test_list_blacklist_rejected(
+    role: UserRole,
+    query: str,
+    expected: int,
+    detail: str,
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store, "caller", role)
+    course = _patch_blacklist_course(monkeypatch, instructor=False)
+    monkeypatch.setattr(
+        course_crud, "list_blacklisted_members", AsyncMock(return_value=[])
+    )
+
+    response = auth_client.get(
+        f"/api/v1/courses/blacklist{query.format(id=course.id)}",
+        headers={"Authorization": bearer},
+    )
+
+    assert response.status_code == expected
+    assert response.json()["detail"] == detail
+
+
+def test_list_blacklist_invalid_course_id_is_422(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+) -> None:
+    bearer, _ = _login(auth_client, store, "teach", UserRole.TEACHER)
+    response = auth_client.get(
+        "/api/v1/courses/blacklist?course_id=not-a-uuid",
+        headers={"Authorization": bearer},
+    )
+    assert response.status_code == 422
