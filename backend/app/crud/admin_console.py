@@ -200,10 +200,19 @@ async def list_users(
     return [_to_user_row(row) for row in rows], counts.get(category, 0), counts
 
 
-async def update_user_name(db: AsyncSession, user_id: uuid.UUID, name: str) -> None:
-    """Set a user's display name and commit."""
-    await db.execute(update(User).where(User.id == user_id).values(name=name))
+async def update_user_name(
+    db: AsyncSession, user_id: uuid.UUID, name: str
+) -> str | None:
+    """Set a user's display name and commit.
+
+    Returns:
+        The stored name, or ``None`` when no user has ``user_id``.
+    """
+    stored = await db.scalar(
+        update(User).where(User.id == user_id).values(name=name).returning(User.name)
+    )
     await db.commit()
+    return stored
 
 
 async def get_user(db: AsyncSession, user_id: uuid.UUID) -> UserRow | None:

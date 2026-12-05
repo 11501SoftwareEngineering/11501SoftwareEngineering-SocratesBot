@@ -61,6 +61,7 @@ def elevated_client(
 
     async def fake_update_user_name(_db, user_id, name):
         store.users_by_id[user_id].name = name
+        return name
 
     async def fake_list_user_courses(_db, _user_id):
         return []

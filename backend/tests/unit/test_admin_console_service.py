@@ -110,7 +110,7 @@ def _row(account_id: str, role: UserRole) -> admin_crud.UserRow:
 
 def test_rename_user_updates_name(monkeypatch: pytest.MonkeyPatch) -> None:
     row = _row("teach1", UserRole.TEACHER)
-    update = AsyncMock()
+    update = AsyncMock(return_value="New")
     monkeypatch.setattr(
         "app.services.admin_console.admin_crud.get_user", AsyncMock(return_value=row)
     )
@@ -125,6 +125,25 @@ def test_rename_user_updates_name(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert result.name == "New"
     update.assert_awaited_once_with(db, row.id, "New")
+
+
+def test_rename_user_deleted_before_update_is_404(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    row = _row("teach1", UserRole.TEACHER)
+    monkeypatch.setattr(
+        "app.services.admin_console.admin_crud.get_user", AsyncMock(return_value=row)
+    )
+    monkeypatch.setattr(
+        "app.services.admin_console.admin_crud.update_user_name",
+        AsyncMock(return_value=None),
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(
+            service.rename_user(AsyncMock(), row.id, AdminUserRenameRequest(name="X"))
+        )
+    assert exc.value.status_code == 404
 
 
 def test_rename_super_admin_is_403(monkeypatch: pytest.MonkeyPatch) -> None:

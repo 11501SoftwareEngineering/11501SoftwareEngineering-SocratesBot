@@ -126,7 +126,10 @@ def test_admin_console_queries() -> None:
             assert [r.id for r in rows] == [teacher_id]
             assert counts == {"USER": 2, "TEACHER": 0, "ADMIN": 1}
 
-            await admin_crud.update_user_name(db, stay_id, "Renamed")
+            assert (
+                await admin_crud.update_user_name(db, stay_id, "Renamed") == "Renamed"
+            )
+            assert await admin_crud.update_user_name(db, uuid.uuid4(), "X") is None
             renamed = await admin_crud.get_user(db, stay_id)
             assert renamed is not None
             assert renamed.name == "Renamed"

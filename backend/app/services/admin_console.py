@@ -222,8 +222,12 @@ async def rename_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot rename elevated admin account",
         )
-    await admin_crud.update_user_name(db, user_id, payload.name)
-    return _user_item(replace(target, name=payload.name))
+    stored = await admin_crud.update_user_name(db, user_id, payload.name)
+    if stored is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+        )
+    return _user_item(replace(target, name=stored))
 
 
 async def create_user(
