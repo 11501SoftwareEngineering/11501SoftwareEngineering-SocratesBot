@@ -4,6 +4,7 @@ import type { HTMLAttributes } from 'vue'
 import type { ButtonVariants } from '.'
 import { Primitive } from 'reka-ui'
 import { cn } from '@/lib/utils'
+import { vPress } from '@/composables/useTactile'
 import { buttonVariants } from '.'
 
 interface Props extends PrimitiveProps {
@@ -23,6 +24,7 @@ const props = withDefaults(defineProps<Props>(), {
     :data-variant="variant"
     :data-size="size"
     :as="as"
+    v-press
     :as-child="asChild"
     :class="cn(buttonVariants({ variant, size }), props.class)"
   >

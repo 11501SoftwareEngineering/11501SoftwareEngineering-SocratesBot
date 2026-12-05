@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends string | number">
 /**
  * 單選選項（一排可以點的文字）。對應 Figma「新增問題」的年齡層、回合數。
- * 用原生 radio，鍵盤用方向鍵就能切換，螢幕報讀器也唸得出來。
+ * 用原生 radio，鍵盤用方向鍵就能切換，螢幕報讀器也唸得出來。選項按下有縮放回彈手感（v-press）。
  *
  * 用法：
  *   <OptionGroup v-model="ageRange" label="年齡層"
@@ -9,6 +9,7 @@
  */
 import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { vPress } from '@/composables/useTactile'
 
 const { t } = useI18n()
 
@@ -35,6 +36,7 @@ const name = useId()
         <label
           v-for="option in options"
           :key="option.value"
+          v-press
           class="cursor-pointer rounded-lg border border-transparent px-3 py-1.5 text-body-lg text-muted-foreground transition-colors hover:text-foreground has-[:checked]:border-border has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:checked]:shadow-elevated has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50"
         >
           <input v-model="model" type="radio" :name="name" :value="option.value" class="sr-only" />

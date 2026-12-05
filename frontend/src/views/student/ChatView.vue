@@ -20,8 +20,12 @@ import AppBanner from '@/components/common/AppBanner.vue'
  *     還沒達成 → 先確認再送 finish
  *   - 不提供「放棄」：沒回答滿 3 次的學生直接離開就好，對話留著之後可以回來（後端的 abandon 不用）
  *   - 對話一結束（三種方式都一樣）：最後一句顯示完後，對話最下面出現一條從中間往左右展開的分隔線
- *     「回合結束，正在製作報告」（像 Discord 的換日線），停 3 秒讓學生看完最後一句，再跳到個人報告頁
+ *     「回合結束，正在製作報告」（像 Discord 的換日線），停一下讓學生看完最後一句，
+ *     接著播結束轉場（EndingTransition：導魷帶著泡泡從左下游到右上，主色斜向色塊蓋住畫面時換到報告頁，再退開）
+ *     （減少動態效果時不播轉場，停 3 秒直接跳）
  *     （報告頁本身會顯示「正在整理」並自動更新，所以不用等報告做好）；已經結束的對話打開時直接跳過去
+ *   - 「導魷覺得心滿意足」視窗：上方放會動的導魷（彈進來點頭、觸手擺動約 3 秒），第一次打開時噴一次彩帶
+ *     （照 design-lab 方案 05，不含蓋章、不含音效）
  *   - completed、ended 後端都會自動開始產生報告；這裡還是會呼叫一次 startReport（可重複呼叫），相容還沒更新的後端
  * 語音輸入用瀏覽器內建的語音辨識（useSpeechInput）；AI 訊息下面的喇叭用瀏覽器語音朗讀。
  */
@@ -41,6 +45,10 @@ import ChatInput from '@/components/common/ChatInput.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import QueryState from '@/components/common/QueryState.vue'
+import { messageEnter, prefersReducedMotion, scrollChatToEnd } from '@/composables/useTactile'
+import { burstParticles } from '@/composables/useParticleBurst'
+import SquidMascot from '@/components/common/SquidMascot.vue'
+import { playEndingTransition } from '@/composables/useEndingTransition'
 import SpeakButton from '@/components/common/SpeakButton.vue'
 import { Button } from '@/components/ui/button'
 import { useChatStream } from '@/composables/useChatStream'
@@ -104,8 +112,10 @@ const awaitingConsent = ref(false)
 const canFinishEarly = ref(false)
 /** AI 判斷達成過目標（一旦達成就一直是 true） */
 const goalReached = ref(false)
-/** 結束分隔線停留多久再跳到報告頁 */
+/** 減少動態效果時：結束分隔線停留多久再跳到報告頁 */
 const ENDING_DELAY_MS = 3000
+/** 結束分隔線出現多久後開始播結束轉場 */
+const TRANSITION_AT_MS = 1800
 /** 正在顯示結束分隔線、等待跳轉 */
 const ending = ref(false)
 let endingTimer: ReturnType<typeof setTimeout> | undefined
@@ -159,7 +169,7 @@ let pendingRequest: { text: string; id: string } | null = null
 const listEnd = useTemplateRef<HTMLElement>('listEnd')
 
 function scrollToBottom() {
-  void nextTick(() => listEnd.value?.scrollIntoView({ block: 'end', behavior: 'smooth' }))
+  void nextTick(() => scrollChatToEnd(listEnd.value))
 }
 watch(() => messages.value.length, scrollToBottom)
 
@@ -179,7 +189,12 @@ function markFinished(animate = true) {
   }
   ending.value = true
   scrollToBottom()
-  endingTimer = setTimeout(() => void router.replace(reportLink.value), ENDING_DELAY_MS)
+  endingTimer = prefersReducedMotion()
+    ? setTimeout(goToReport, ENDING_DELAY_MS)
+    : setTimeout(() => playEndingTransition(goToReport), TRANSITION_AT_MS)
+}
+function goToReport() {
+  void router.replace(reportLink.value)
 }
 const endingText = computed(() =>
   endingReason.value === 'teacher_ended_stage2'
@@ -298,9 +313,21 @@ function rememberDeclined() {
 }
 const consentOpen = ref(false)
 const consentError = ref('')
+/** 彩帶只在這一頁第一次打開心滿意足視窗時噴，之後重開不再噴（慶祝太多次就不特別了） */
+let celebrated = false
 function openConsent() {
   consentError.value = ''
   consentOpen.value = true
+  if (celebrated) return
+  celebrated = true
+  setTimeout(
+    () =>
+      burstParticles(window.innerWidth / 2, window.innerHeight * 0.4, {
+        kind: 'confetti',
+        count: 70,
+      }),
+    150,
+  )
 }
 watch(
   [awaitingConsent, isStreaming, consentDeclined],
@@ -402,12 +429,21 @@ const remaining = computed(() => Math.max(0, maxTurns.value - usedTurns.value))
         :skeleton-count="2"
         @retry="retryLoad"
       >
-        <ol
+        <!--
+          key 用「第幾則」而不是 message_id：送出時暫時的 local-／reply- id 會在串流結束後換成後端 id，
+          或是校準時整份換成後端紀錄，用 id 當 key 會讓同一則訊息被當成新的而重播進場動畫。
+          訊息只會往後加，位置是穩定的。TransitionGroup 預設不會對第一次渲染的歷史訊息跑 enter。
+        -->
+        <TransitionGroup
+          tag="ol"
+          :css="false"
           :class="[cardClass, 'flex flex-col gap-[22px] px-4 py-2 sm:px-5']"
           :aria-label="t('chat.log')"
           aria-live="polite"
+          @before-enter="messageEnter.beforeEnter"
+          @enter="messageEnter.enter"
         >
-          <li v-for="message in messages" :key="message.message_id" class="flex flex-col">
+          <li v-for="(message, index) in messages" :key="index" class="flex flex-col">
             <ChatBubble
               :from="message.sender"
               :name="message.sender === 'student' ? studentName : undefined"
@@ -418,7 +454,12 @@ const remaining = computed(() => Math.max(0, maxTurns.value - usedTurns.value))
               </template>
             </ChatBubble>
           </li>
-          <li v-if="ending" class="chat-ending flex items-center gap-4 py-3" role="status">
+          <li
+            v-if="ending"
+            key="ending"
+            class="chat-ending flex items-center gap-4 py-3"
+            role="status"
+          >
             <span
               class="chat-ending-line chat-ending-left h-px flex-1 bg-border"
               aria-hidden="true"
@@ -431,7 +472,7 @@ const remaining = computed(() => Math.max(0, maxTurns.value - usedTurns.value))
               aria-hidden="true"
             />
           </li>
-        </ol>
+        </TransitionGroup>
 
         <div
           v-if="closed"
@@ -447,6 +488,7 @@ const remaining = computed(() => Math.max(0, maxTurns.value - usedTurns.value))
 
     <ConfirmDialog
       v-model:open="consentOpen"
+      bouncy
       :title="t('chat.goalReachedTitle')"
       :description="t('chat.goalReachedDescription')"
       :confirm-text="t('chat.endNow')"
@@ -456,7 +498,11 @@ const remaining = computed(() => Math.max(0, maxTurns.value - usedTurns.value))
       :loading="endNow.isPending.value"
       :error="consentError"
       @confirm="endNow.mutate()"
-    />
+    >
+      <template #media>
+        <SquidMascot :size="110" celebrate />
+      </template>
+    </ConfirmDialog>
 
     <ConfirmDialog
       v-model:open="finishOpen"

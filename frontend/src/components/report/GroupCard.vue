@@ -3,11 +3,12 @@
  * 觀點群組卡片。對應 Figma 元件「Card_Perspective」：
  *   圓點＋群組名稱，右邊「檢視報告↗」（老師才有）
  *   條件說明
- *   大數字人數 + 「/12 (25%)」
+ *   大數字人數 + 「/12 (25%)」（人數顯示時從 0 數上去，v-count-up）
  */
 import type { RouteLocationRaw } from 'vue-router'
 import CardLink from '@/components/common/CardLink.vue'
 import { cardClass } from '@/lib/ui'
+import { vCountUp } from '@/composables/useTactile'
 import { groupColor } from './colors'
 import { useI18n } from 'vue-i18n'
 
@@ -44,7 +45,7 @@ defineProps<{
     </div>
     <p class="text-body-lg text-muted-foreground">{{ conditions }}</p>
     <p class="text-foreground">
-      <span class="text-h1-title">{{ count }}</span>
+      <span v-count-up class="text-h1-title">{{ count }}</span>
       <span class="ml-1 text-body-lg text-muted-foreground">/{{ total }} ({{ percentage }}%)</span>
     </p>
   </article>

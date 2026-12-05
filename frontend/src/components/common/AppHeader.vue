@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { usePasswordDialog } from '@/composables/usePasswordDialog'
+import { vPress } from '@/composables/useTactile'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
 
@@ -92,6 +93,7 @@ const menuItemClass =
 
         <DropdownMenu v-if="authStore.user">
           <DropdownMenuTrigger
+            v-press
             class="min-w-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             :aria-label="t('header.openAccountMenu')"
           >

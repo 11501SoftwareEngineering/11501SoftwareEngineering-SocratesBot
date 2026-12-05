@@ -13,9 +13,16 @@
  *   - 手機（觸控螢幕）上 Enter 是換行，用右邊的送出按鈕送出（跟 Discord、Claude 的手機版一樣）
  * - 內容是空白、送出中、或沒有剩餘回合時不能送出
  * - 最多 6000 字（後端 StreamMessageRequest 的上限）
+ * - 手感動畫（使用者設定減少動態效果時全部略過）：
+ *   - 按鈕按下會縮小、放開彈回（v-press）
+ *   - 輸入框取得焦點時往上浮 2px 並出現柔和陰影
+ *   - 真的送出時（Enter 或按送出鈕，且 canSend）送出鈕出現白色漣漪、紙飛機圖示飛出再彈回
+ *   - 剩餘回合數減少時，舊數字往上滑出、新數字從下面滑上來（像里程表）；第一次顯示不動
+ *   - 回合數徽章的 aria-live 只會唸新的數字，滑動中的舊數字複本是 aria-hidden
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { MicIcon, SendIcon } from '@/components/icons'
+import { playSendEffect, rollNumber, vPress } from '@/composables/useTactile'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -54,7 +61,22 @@ const MAX_LENGTH = 6000
 function handleSend() {
   if (!canSend.value) return
   emit('send', draft.value.trim())
+  playSendEffect(sendButton.value)
 }
+
+const sendButton = ref<HTMLButtonElement>()
+
+// 剩餘回合數減少：數字像里程表一樣往上翻（第一次顯示、增加時不動）
+const turnsWrap = ref<HTMLElement>()
+const turnsNum = ref<HTMLElement>()
+watch(
+  () => props.remaining,
+  (now, old) => {
+    if (now === undefined || old === undefined || now >= old) return
+    rollNumber(turnsWrap.value, turnsNum.value, String(old))
+  },
+  { flush: 'post' },
+)
 
 const textarea = ref<HTMLTextAreaElement>()
 const isTouch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
@@ -83,11 +105,12 @@ onMounted(resize)
   <div class="flex w-full justify-center border-t border-secondary bg-background px-4 py-3">
     <div class="flex w-full max-w-[870px] items-end gap-4">
       <form
-        class="flex min-w-0 flex-1 items-end gap-2 rounded-2xl border border-secondary bg-card px-3 py-2 focus-within:ring-[3px] focus-within:ring-ring/50"
+        class="flex min-w-0 flex-1 items-end gap-2 rounded-2xl border border-secondary bg-card px-3 py-2 transition-[transform,box-shadow] duration-200 focus-within:-translate-y-0.5 focus-within:shadow-lift focus-within:ring-[3px] focus-within:ring-ring/50 motion-reduce:transition-none"
         @submit.prevent="handleSend"
       >
         <button
           v-if="showMic"
+          v-press
           type="button"
           :aria-label="recording ? t('chat.stopVoice') : t('chat.voice')"
           :aria-pressed="recording"
@@ -118,10 +141,12 @@ onMounted(resize)
           @keydown="onKeydown"
         />
         <button
+          ref="sendButton"
+          v-press
           type="submit"
           :aria-label="t('chat.send')"
           :disabled="!canSend"
-          class="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary outline-none hover:brightness-[0.8] focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
+          class="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary outline-none hover:brightness-[0.8] focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
         >
           <SendIcon class="size-3.5" />
         </button>
@@ -133,7 +158,9 @@ onMounted(resize)
         aria-live="polite"
       >
         <span class="sr-only sm:not-sr-only">{{ t('chat.remaining') }}</span
-        >{{ remaining }}/{{ total }}
+        ><span ref="turnsWrap" class="relative inline-block overflow-hidden align-bottom"
+          ><span ref="turnsNum" class="inline-block">{{ remaining }}</span></span
+        >/{{ total }}
       </div>
     </div>
   </div>
