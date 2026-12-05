@@ -1,0 +1,39 @@
+# Prometheus scrape config (prod). Everything is on db-network-prod; nothing
+# here is reachable from outside the host.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # FastAPI request metrics (app/core/metrics.py), not proxied by nginx
+  - job_name: backend
+    static_configs:
+      - targets: ["socrates-backend:8000"]
+
+  # Liveness from the outside of the process: /api/v1/health checks DB + Redis
+  - job_name: backend-health
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets: ["http://socrates-backend:8000/api/v1/health"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: socrates-blackbox:9115
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["socrates-postgres-exporter:9187"]
+
+  - job_name: redis
+    static_configs:
+      - targets: ["socrates-redis-exporter:9121"]
+
+  # nginx access log via syslog (monitoring/nginxlog/exporter.yml)
+  - job_name: nginx
+    static_configs:
+      - targets: ["socrates-nginxlog-exporter:4040"]

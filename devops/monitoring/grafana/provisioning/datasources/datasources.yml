@@ -1,0 +1,29 @@
+# Values come from the container environment (docker-compose.monitoring.yml).
+apiVersion: 1
+
+datasources:
+  - name: PostgreSQL
+    uid: app-postgres
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: ${MONITORING_PG_HOST}
+    user: grafana_ro
+    jsonData:
+      database: ${MONITORING_PG_DB}
+      sslmode: disable
+      postgresVersion: 1800
+      timescaledb: false
+      maxOpenConns: 5
+    secureJsonData:
+      password: ${GRAFANA_DB_PASSWORD}
+    editable: false
+
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: ${MONITORING_PROMETHEUS_URL}
+    isDefault: true
+    jsonData:
+      timeInterval: 15s
+    editable: false

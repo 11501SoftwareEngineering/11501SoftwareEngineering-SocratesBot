@@ -10,6 +10,7 @@ from app.api.openapi_responses import (
     PASSWORD_CHANGE_RESPONSES,
     REGISTER_RESPONSES,
 )
+from app.core.cookies import REFRESH_COOKIE
 from app.schemas.auth import (
     LoginRequest,
     LoginResponse,
@@ -112,3 +113,22 @@ async def change_password(
             password fails validation.
     """
     return await auth_service.change_password(db, current_user, payload)
+
+
+GRAFANA_USER_HEADER = "X-Grafana-User"
+
+
+@router.get("/grafana", status_code=204, include_in_schema=False)
+async def grafana_check(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """nginx ``auth_request`` target for ``/grafana/`` (internal, not documented).
+
+    Reads only the refresh cookie and never rotates it. 204 with the super
+    admin's account id in ``X-Grafana-User``; 401 / 403 otherwise.
+    """
+    account = await auth_service.grafana_account(
+        db, request.cookies.get(REFRESH_COOKIE)
+    )
+    return Response(status_code=204, headers={GRAFANA_USER_HEADER: account})
