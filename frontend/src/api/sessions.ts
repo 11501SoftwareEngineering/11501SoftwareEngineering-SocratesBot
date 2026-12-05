@@ -128,7 +128,7 @@ export const sessionsApi = {
   },
   async messages(sessionId: string) {
     const res = await apiClient.get<SessionMessages>(`/sessions/${enc(sessionId)}/messages`, {
-      // A first read in another language may translate the opening (server cap: 45s).
+      // Translation or waiting for a shared translation has a server cap of 50s.
       timeout: 60_000,
     })
     return res.data
