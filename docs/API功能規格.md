@@ -158,23 +158,23 @@ version: 0.2
 | `edit_topics` | 可建立題目、修改 `setup` 階段題目的設定（AI 產生、修訂、儲存） |
 | `view_reports` | 檢視學生個人報告、觀點 tag，以及摘要分組與報告中的學生姓名 |
 | `edit_summary` | 在 `summary` 階段重新產生及修訂摘要草稿；不能審閱、發布或撤回 |
-| `view_members` | 檢視學生名單；不能移除學生或管理助教 |
+| `view_members` | 在課程列表看到學生人數（`student_count`）；不能移除學生或管理助教。課程成員名單 API 已對所有成員開放，不需此權限 |
 
 ### 取得課程成員名單
-- 功能說明: 取得課程的學生及／或助教名單，以 `role` 參數區分
+- 功能說明: 取得課程的老師、助教及學生名單，可用 `role` 參數篩選
 - 呼叫方式: GET /courses/{courseId}/members?role={role}
-- 授權:
-    - `role=student`: 老師、助教需 `view_members`
-    - `role=ta` 或未帶 `role`: 老師
+- 授權: 課程任一成員（老師、助教、學生）；助教不需任何權限
 - 輸入資料: `role`（query 參數，選填）
-    - `student`: 只回傳學生
+    - `teacher`: 只回傳老師
     - `ta`: 只回傳助教
-    - 未帶: 學生與助教一起回傳
-- 成功回應: 成員清單[`user_id`, `account_id`, `name`, `role`(`student` / `ta`), `joined_at`, `permissions`(僅 `ta` 有值，學生為空陣列)]
+    - `student`: 只回傳學生
+    - 未帶: 老師、助教與學生一起回傳
+- 成功回應: 成員清單[`user_id`, `account_id`, `name`, `role`(`teacher` / `ta` / `student`), `joined_at`(老師為 null), `permissions`]
+    - 排序: 老師、助教、學生，同組內依 `account_id` 升冪
+    - `permissions`: 呼叫者為老師時，助教列填入其權限；呼叫者為助教或學生時，所有列一律為空陣列；老師列與學生列一律為空陣列
 - 錯誤:
     - `role` 值無效 (422)
-    - 無權限 (403)
-    - 查無此課程 (404)
+    - 非課程成員，或查無此課程 (404)
 
 ### 移除學生
 - 功能說明: 老師將學生從課程中移除，撤銷其課程資格；歷史資料保留政策依待決事項
