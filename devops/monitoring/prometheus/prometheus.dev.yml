@@ -10,13 +10,15 @@ scrape_configs:
     static_configs:
       - targets: ["host.docker.internal:8000"]
 
-  # Liveness from the outside of the process: /api/v1/health checks DB + Redis
+  # /api/v1/health from the outside of the process: can the backend reach
+  # PostgreSQL and Redis? One probe per check (monitoring/blackbox/blackbox.yml)
   - job_name: backend-health
     metrics_path: /probe
-    params:
-      module: [http_2xx]
     static_configs:
       - targets: ["http://host.docker.internal:8000/api/v1/health"]
+        labels: {dependency: database, __param_module: health_database}
+      - targets: ["http://host.docker.internal:8000/api/v1/health"]
+        labels: {dependency: redis, __param_module: health_redis}
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target

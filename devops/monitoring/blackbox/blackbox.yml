@@ -1,0 +1,15 @@
+# blackbox exporter modules for /api/v1/health. The endpoint answers 503 when
+# either check fails, so accept both codes and judge each check by its field.
+modules:
+  health_database:
+    prober: http
+    timeout: 5s
+    http:
+      valid_status_codes: [200, 503]
+      fail_if_body_not_matches_regexp: ['"database":\s*"ok"']
+  health_redis:
+    prober: http
+    timeout: 5s
+    http:
+      valid_status_codes: [200, 503]
+      fail_if_body_not_matches_regexp: ['"redis":\s*"ok"']

@@ -131,14 +131,14 @@
       "id": 3,
       "gridPos": {
         "h": 4,
-        "w": 4,
+        "w": 3,
         "x": 0,
         "y": 1
       }
     },
     {
       "type": "stat",
-      "title": "健康檢查",
+      "title": "PostgreSQL 連線",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -150,7 +150,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "probe_success{job=\"backend-health\"}",
+          "expr": "probe_success{job=\"backend-health\",dependency=\"database\"}",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -180,11 +180,11 @@
               "type": "value",
               "options": {
                 "0": {
-                  "text": "DOWN",
+                  "text": "ERROR",
                   "color": "red"
                 },
                 "1": {
-                  "text": "UP",
+                  "text": "OK",
                   "color": "green"
                 }
               }
@@ -210,10 +210,91 @@
       "id": 4,
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 4,
+        "w": 3,
+        "x": 3,
         "y": 1
-      }
+      },
+      "description": "後端透過 /api/v1/health 執行 SELECT 1 是否成功"
+    },
+    {
+      "type": "stat",
+      "title": "Redis 連線",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "probe_success{job=\"backend-health\",dependency=\"redis\"}",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "ERROR",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "OK",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      },
+      "id": 21,
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 6,
+        "y": 1
+      },
+      "description": "後端透過 /api/v1/health 執行 Redis PING 是否成功"
     },
     {
       "type": "stat",
@@ -272,7 +353,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 8,
+        "x": 9,
         "y": 1
       }
     },
@@ -341,7 +422,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 12,
+        "x": 13,
         "y": 1
       }
     },
@@ -410,7 +491,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 16,
+        "x": 17,
         "y": 1
       }
     },
@@ -428,7 +509,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "probe_duration_seconds{job=\"backend-health\"}",
+          "expr": "max(probe_duration_seconds{job=\"backend-health\"})",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -470,8 +551,8 @@
       "id": 8,
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 20,
+        "w": 3,
+        "x": 21,
         "y": 1
       }
     },

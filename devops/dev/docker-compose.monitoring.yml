@@ -83,6 +83,8 @@ services:
     <<: *hardening
     image: prom/blackbox-exporter:v0.29.1
     container_name: squicrates-blackbox-dev
+    volumes:
+      - ../monitoring/blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
 
   postgres-exporter:
     <<: *hardening

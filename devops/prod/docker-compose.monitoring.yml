@@ -76,6 +76,8 @@ services:
     <<: *hardening
     image: prom/blackbox-exporter:v0.29.1
     container_name: socrates-blackbox
+    volumes:
+      - ../monitoring/blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
 
   postgres-exporter:
     <<: *hardening
