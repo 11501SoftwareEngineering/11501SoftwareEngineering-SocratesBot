@@ -397,7 +397,8 @@ export default {
     title: '탐구 - {title}',
     noReply: 'SocratesBot이 답하지 않았습니다. 다시 보내 주세요.',
     loadError: '대화를 열지 못했습니다',
-    translationFailed: '첫 메시지를 지금 번역하지 못했습니다. 다시 시도하거나 교사의 원문을 확인하세요.',
+    translationFailed:
+      '첫 메시지를 지금 번역하지 못했습니다. 다시 시도하거나 교사의 원문을 확인하세요.',
     translationRetry: '다시 번역하기',
     translationRetrying: '번역 중…',
     showOriginal: '원문 보기',

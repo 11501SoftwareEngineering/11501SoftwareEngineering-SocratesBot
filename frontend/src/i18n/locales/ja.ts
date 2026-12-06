@@ -396,7 +396,8 @@ export default {
     title: '探究 - {title}',
     noReply: 'SocratesBot から返信がありません。もう一度送信してください。',
     loadError: '対話を開けませんでした',
-    translationFailed: '最初のメッセージを今は翻訳できませんでした。もう一度試すか、先生の原文を表示してください。',
+    translationFailed:
+      '最初のメッセージを今は翻訳できませんでした。もう一度試すか、先生の原文を表示してください。',
     translationRetry: 'もう一度翻訳する',
     translationRetrying: '翻訳中…',
     showOriginal: '原文を表示',
