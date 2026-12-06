@@ -9,6 +9,10 @@ _STAGE = "setup | conversation | summary"
 _SUMMARY_STATUS = "draft | reviewed | published | withdrawn"
 _PREPARATION = "pending | processing | ready | failed"
 GUIDANCE_LIMIT = 2000
+# A model reply can be longer than a teacher turn (max_output_tokens 1500 is
+# about 6000 English characters). The panel sends earlier replies back, so this
+# must stay at least as large as the cap on the reply we return.
+DISCUSSION_REPLY_LIMIT = 8000
 DISCUSSION_TURN_LIMIT = 20
 
 _GROUP = {
@@ -199,12 +203,27 @@ class StartSummaryRequest(BaseModel):
 
 class SummaryDiscussionMessage(BaseModel):
     role: Literal["teacher", "assistant"]
-    content: str = Field(min_length=1, max_length=GUIDANCE_LIMIT)
+    content: str = Field(
+        min_length=1,
+        max_length=DISCUSSION_REPLY_LIMIT,
+        description=(
+            f"Teacher turns allow {GUIDANCE_LIMIT} characters; assistant turns "
+            f"are earlier replies and allow {DISCUSSION_REPLY_LIMIT}."
+        ),
+    )
 
     @field_validator("content")
     @classmethod
     def strip_content(cls, value: str) -> str:
         return _stripped(value) or ""
+
+    @model_validator(mode="after")
+    def teacher_turn_fits(self) -> Self:
+        if self.role == "teacher" and len(self.content) > GUIDANCE_LIMIT:
+            raise ValueError(
+                f"a teacher message must be at most {GUIDANCE_LIMIT} characters"
+            )
+        return self
 
 
 class SummaryDiscussionRequest(BaseModel):

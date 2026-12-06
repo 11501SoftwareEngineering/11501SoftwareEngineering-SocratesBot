@@ -19,7 +19,11 @@ from app.core.enums import TopicStage
 from app.core.prompts import PromptDefinition, PromptStage, prompt_for
 from app.crud import summary as summary_crud
 from app.models.user import User
-from app.schemas.summary import GUIDANCE_LIMIT, SummaryDiscussionMessage
+from app.schemas.summary import (
+    DISCUSSION_REPLY_LIMIT,
+    GUIDANCE_LIMIT,
+    SummaryDiscussionMessage,
+)
 from app.services import summaries
 from app.services.central_synthesis import (
     MAX_PAYLOAD_BYTES,
@@ -129,10 +133,27 @@ def discussion_material(
             "overview": str(body.get("overview") or ""),
             "groups": previous_groups(body.get("groups") or [], reports),
         },
-        "conversation": [
-            {"role": message.role, "content": message.content} for message in messages
-        ],
+        "conversation": _conversation(messages),
     }
+
+
+def _conversation(messages: list[SummaryDiscussionMessage]) -> list[dict]:
+    """Keep the latest assistant reply whole; shorten older ones to save tokens."""
+    latest_reply = max(
+        (i for i, message in enumerate(messages) if message.role == "assistant"),
+        default=-1,
+    )
+    turns = []
+    for i, message in enumerate(messages):
+        content = message.content
+        if (
+            message.role == "assistant"
+            and i != latest_reply
+            and len(content) > GUIDANCE_LIMIT
+        ):
+            content = content[:GUIDANCE_LIMIT].rstrip() + "…"
+        turns.append({"role": message.role, "content": content})
+    return turns
 
 
 def _fitting_material(
@@ -178,16 +199,21 @@ def _fitting_material(
 def _validated(raw: dict, language: str) -> tuple[str, str | None]:
     reply = raw.get("reply") if isinstance(raw, dict) else None
     instruction = raw.get("regroup_instruction") if isinstance(raw, dict) else None
-    if not isinstance(reply, str) or not reply.strip():
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Summary discussion failed",
-        )
+    if not isinstance(reply, str):
+        reply = ""
     if not isinstance(instruction, str):
         instruction = ""
     # Temporary reportIds mean nothing to the teacher.
     student = "a student" if language == "en" else "某位學生"
     reply = _MARKDOWN_EMPHASIS.sub("", _REPORT_LABEL.sub(student, reply)).strip()
+    # The panel sends this reply back as an assistant turn, so it must pass
+    # SummaryDiscussionMessage: not blank and within DISCUSSION_REPLY_LIMIT.
+    reply = reply[:DISCUSSION_REPLY_LIMIT].rstrip()
+    if not reply:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Summary discussion failed",
+        )
     instruction = _MARKDOWN_EMPHASIS.sub("", _REPORT_LABEL.sub(student, instruction))
     instruction = instruction.strip()[:GUIDANCE_LIMIT]
     return reply, instruction or None

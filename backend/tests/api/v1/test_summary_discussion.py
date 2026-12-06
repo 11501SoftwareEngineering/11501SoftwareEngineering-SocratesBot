@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from app.core.enums import UserRole
 from app.core.prompts import PromptStage, prompt_for
 from app.crud import report as report_crud
+from app.schemas.summary import DISCUSSION_REPLY_LIMIT, GUIDANCE_LIMIT
 from app.services import report_runner, summary_discussion, summary_runner
 from app.services.model_client import ModelCallError, ModelTimeoutError
 from tests.api.v1.conftest import FakeStore
@@ -191,6 +192,9 @@ def test_discussion_returns_null_instruction_until_one_is_agreed(
         ("rate_limited", 503),
         ("timeout", 504),
         ("bad_output", 502),
+        ("emphasis_only_output", 502),
+        ("long_teacher_turn", 422),
+        ("too_long_assistant_turn", 422),
     ],
 )
 def test_discussion_rejections(
@@ -215,6 +219,9 @@ def test_discussion_rejections(
         model.error = ModelTimeoutError()
     if case == "bad_output":
         model.result = {"reply": "  ", "regroup_instruction": ""}
+    if case == "emphasis_only_output":
+        # Blank once the Markdown is removed; returning "" would break the next turn.
+        model.result = {"reply": "****", "regroup_instruction": ""}
     monkeypatch.setattr(summary_discussion, "client", model)
     monkeypatch.setattr(
         summary_discussion, "course_api_key", AsyncMock(return_value=None)
@@ -224,6 +231,14 @@ def test_discussion_rejections(
         payload = _messages(("teacher", "Why?"), ("assistant", "Because."))
     if case == "blank_turn":
         payload = _messages(("teacher", "   "))
+    if case == "long_teacher_turn":
+        payload = _messages(("teacher", "x" * (GUIDANCE_LIMIT + 1)))
+    if case == "too_long_assistant_turn":
+        payload = _messages(
+            ("teacher", "Why?"),
+            ("assistant", "x" * (DISCUSSION_REPLY_LIMIT + 1)),
+            ("teacher", "And?"),
+        )
 
     response = auth_client.post(
         f"/api/v1/topics/{memory.topic.id}/summary/discuss",
@@ -233,6 +248,115 @@ def test_discussion_rejections(
 
     assert response.status_code == code
     assert not memory.summaries_scheduled
+
+
+def _discussion_ready(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+    reply: str,
+):
+    bearer, teacher = _login(auth_client, store, "teacher1", UserRole.TEACHER)
+    memory = _Memory()
+    _summary_ready(memory, teacher)
+    _install(monkeypatch, course_route_db, memory)
+    model = _FakeModel({"reply": reply, "regroup_instruction": ""})
+    monkeypatch.setattr(summary_discussion, "client", model)
+    monkeypatch.setattr(
+        summary_discussion, "course_api_key", AsyncMock(return_value=None)
+    )
+    url = f"/api/v1/topics/{memory.topic.id}/summary/discuss"
+    return bearer, url, model
+
+
+def test_a_long_reply_can_be_sent_back_on_the_next_turn(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The panel resends every earlier reply, so a long one must not cause 422."""
+    long_reply = "r" * 3000
+    bearer, url, model = _discussion_ready(
+        auth_client, store, course_route_db, monkeypatch, long_reply
+    )
+
+    first = auth_client.post(
+        url,
+        headers={"Authorization": bearer},
+        json=_messages(("teacher", "Why these groups?")),
+    )
+    assert first.status_code == 200
+    assert first.json()["reply"] == long_reply
+
+    second = auth_client.post(
+        url,
+        headers={"Authorization": bearer},
+        json=_messages(
+            ("teacher", "Why these groups?"),
+            ("assistant", first.json()["reply"]),
+            ("teacher", "Shorter please."),
+        ),
+    )
+
+    assert second.status_code == 200
+    conversation = json.loads(model.calls[-1]["material"])["conversation"]
+    # The reply the teacher is answering reaches the model whole.
+    assert conversation[1] == {"role": "assistant", "content": long_reply}
+
+
+def test_older_long_replies_are_shortened_for_the_model(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, url, model = _discussion_ready(
+        auth_client, store, course_route_db, monkeypatch, "Fine."
+    )
+    older, latest = "a" * 3000, "b" * 3000
+
+    response = auth_client.post(
+        url,
+        headers={"Authorization": bearer},
+        json=_messages(
+            ("teacher", "Why?"),
+            ("assistant", older),
+            ("teacher", "And then?"),
+            ("assistant", latest),
+            ("teacher", "OK."),
+        ),
+    )
+
+    assert response.status_code == 200
+    conversation = json.loads(model.calls[0]["material"])["conversation"]
+    assert conversation[1]["content"] == "a" * GUIDANCE_LIMIT + "…"
+    assert conversation[3]["content"] == latest
+
+
+def test_a_reply_longer_than_the_limit_is_capped(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, url, _ = _discussion_ready(
+        auth_client,
+        store,
+        course_route_db,
+        monkeypatch,
+        "r" * (DISCUSSION_REPLY_LIMIT + 500),
+    )
+
+    response = auth_client.post(
+        url,
+        headers={"Authorization": bearer},
+        json=_messages(("teacher", "Why these groups?")),
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()["reply"]) == DISCUSSION_REPLY_LIMIT
 
 
 def test_guidance_regroups_from_the_latest_grouping(
