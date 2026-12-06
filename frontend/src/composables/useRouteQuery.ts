@@ -1,5 +1,6 @@
 import { computed } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
+import { parsePage } from '@/lib/utils'
 
 /**
  * 把篩選條件放在網址（?from=&to=&page=…），重新整理、上一頁都會保留。
@@ -61,7 +62,7 @@ export function useRouteQuery() {
   /** 頁碼，從 1 開始；第 1 頁不寫進網址 */
   function page() {
     return computed<number>({
-      get: () => Math.max(1, Number(route.query.page) || 1),
+      get: () => parsePage(route.query.page),
       set: (value) => patch({ page: value > 1 ? String(value) : undefined }),
     })
   }

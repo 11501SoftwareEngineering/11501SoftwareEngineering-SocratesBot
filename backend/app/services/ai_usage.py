@@ -64,6 +64,9 @@ def task_stage(name: str) -> str:
 
 
 async def begin(key: str | None, task: str, model_id: str) -> UUID | None:
+    # A new attempt: failures from here on must never land on an earlier row,
+    # even if this one is unattributed or never gets its row.
+    _last_event.set(None)
     if not isinstance(key, AttributedKey):
         return None
     async with AsyncSessionLocal() as db:
@@ -169,7 +172,7 @@ def outcome_fields(response: httpx.Response | None, *, failure: str | None) -> d
     fields = {**metadata, "status": AiUsageStatus.SUCCESS.value, "error_reason": None}
     if not 200 <= response.status_code < 300:
         reason = f"http_{response.status_code}"
-    elif choice_error:
+    elif choice_error or metadata.get("finish_reason") == "error":
         reason = "provider_error"
     elif metadata.get("finish_reason") == "length":
         reason = "output_truncated"

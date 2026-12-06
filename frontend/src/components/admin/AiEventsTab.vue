@@ -25,7 +25,13 @@ import { useRouteQuery } from '@/composables/useRouteQuery'
 import { cardClass, tableClass } from '@/lib/ui'
 import { formatDateTime } from '@/lib/utils'
 import { useI18n } from 'vue-i18n'
-import { errorReasonLabel, formatCount, formatLatency, formatRate } from './aiFormat'
+import {
+  errorReasonLabel,
+  formatCount,
+  formatLatency,
+  formatRate,
+  isDateRangeOrdered,
+} from './aiFormat'
 
 const { t } = useI18n()
 const query = useRouteQuery()
@@ -100,6 +106,7 @@ const params = computed<AdminAiEventParams>(() => ({
 const events = useQuery({
   queryKey: computed(() => adminConsoleKeys.aiEvents(params.value)),
   queryFn: () => adminConsoleApi.getAiEvents(params.value),
+  enabled: computed(() => isDateRangeOrdered(from.value, to.value)),
   placeholderData: keepPreviousData,
 })
 const items = computed(() => events.data.value?.items ?? [])

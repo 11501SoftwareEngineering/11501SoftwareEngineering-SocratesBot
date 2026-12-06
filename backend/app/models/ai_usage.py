@@ -26,6 +26,7 @@ class AiUsageEvent(Base):
     __table_args__ = (
         Index("ix_ai_usage_teacher_started", "teacher_id", "started_at"),
         Index("ix_ai_usage_started", "started_at"),
+        Index("ix_ai_usage_course_started", "course_id", "started_at"),
         CheckConstraint("status IN ('pending', 'success', 'failed')", name="status"),
     )
     id: Mapped[uuid.UUID] = mapped_column(

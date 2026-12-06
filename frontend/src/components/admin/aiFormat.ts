@@ -12,6 +12,9 @@ export const formatRate = (rate: number | null | undefined) =>
 export const formatLatency = (ms: number | null | undefined) =>
   ms == null ? '—' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`
 
+/** 日期範圍沒有顛倒（DateRangeFilter 會修正網址，修正前先不查詢，免得後端回 422） */
+export const isDateRangeOrdered = (from: string, to: string) => !from || !to || from <= to
+
 const KNOWN_REASONS = [
   'timeout',
   'transport_error',

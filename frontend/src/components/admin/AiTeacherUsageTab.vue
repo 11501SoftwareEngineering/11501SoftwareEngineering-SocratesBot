@@ -20,7 +20,7 @@ import { useRouteQuery } from '@/composables/useRouteQuery'
 import { cardClass, tableClass, tableLinkClass } from '@/lib/ui'
 import { cn, formatDateTime } from '@/lib/utils'
 import { useI18n } from 'vue-i18n'
-import { formatCount, formatRate } from './aiFormat'
+import { formatCount, formatRate, isDateRangeOrdered } from './aiFormat'
 
 const { t } = useI18n()
 const query = useRouteQuery()
@@ -45,6 +45,7 @@ const params = computed(() => ({ start: from.value || undefined, end: to.value |
 const teachers = useQuery({
   queryKey: computed(() => adminConsoleKeys.aiTeachers(params.value)),
   queryFn: () => adminConsoleApi.getAiTeachers(params.value),
+  enabled: computed(() => isDateRangeOrdered(from.value, to.value)),
   placeholderData: keepPreviousData,
 })
 
@@ -104,7 +105,7 @@ const eventsLink = (row: AdminAiTeacherRow) => ({
   },
 })
 
-const noOwnKey = (row: AdminAiTeacherRow) => !row.api_key_configured && !row.teacher_cost_usd
+const noOwnKey = (row: AdminAiTeacherRow) => !row.api_key_configured && row.teacher_cost_usd === 0
 </script>
 
 <template>

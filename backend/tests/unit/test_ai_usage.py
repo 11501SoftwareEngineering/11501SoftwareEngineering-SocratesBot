@@ -327,6 +327,12 @@ def test_response_metadata_drops_unsafe_or_malformed_values():
             "failed",
             "provider_error",
         ),
+        (
+            httpx.Response(200, json={"choices": [{"finish_reason": "error"}]}),
+            None,
+            "failed",
+            "provider_error",
+        ),
         (httpx.Response(200, content=b"not json"), None, "success", None),
         (None, "transport_error", "failed", "transport_error"),
     ],
@@ -441,4 +447,27 @@ def test_flag_without_running_loop_or_attempt_is_a_no_op():
     ai_usage.flag_output_failure("schema_validation")
     ai_usage._last_event.set(uuid4())
     ai_usage.flag_output_failure("schema_validation")
+    assert ai_usage._last_event.get() is None
+
+
+async def test_httpx_timeout_is_recorded_as_timeout(monkeypatch):
+    ident = uuid4()
+    monkeypatch.setattr(ai_usage, "begin", AsyncMock(return_value=ident))
+    finish = AsyncMock()
+    monkeypatch.setattr(ai_usage, "finish", finish)
+
+    def handler(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    with pytest.raises(model_client.ModelTimeoutError):
+        await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
+            name="dialogue_status", schema={}, instructions="x", material="x"
+        )
+    assert finish.await_args.kwargs["failure"] == "timeout"
+
+
+async def test_unattributed_attempt_forgets_the_previous_one():
+    # A failure after this call must not mark the earlier (successful) row.
+    ai_usage._last_event.set(uuid4())
+    assert await ai_usage.begin("sk-plain", "dialogue_status", "m") is None
     assert ai_usage._last_event.get() is None

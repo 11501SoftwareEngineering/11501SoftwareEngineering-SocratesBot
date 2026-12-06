@@ -498,16 +498,24 @@ class OpenAIChatClient:
                     event_id=event_id,
                     secret=headers["Authorization"].removeprefix("Bearer "),
                 )
+        except httpx.TimeoutException:
+            # httpx's own timeout can fire just before the task deadline.
+            logger.info("model provider timed out")
+            failure = "timeout"
+            raise ModelTimeoutError() from None
         except httpx.HTTPError:
             logger.info("model provider status unavailable")
             failure = "transport_error"
             raise ModelCallError(None, reason="transport_error") from None
         finally:
-            await ai_usage.finish(
-                event_id,
-                current_response,
-                latency_ms=round((time.perf_counter() - started) * 1000),
-                failure=failure,
+            # Shielded: a second cancellation must not leave the row pending.
+            await asyncio.shield(
+                ai_usage.finish(
+                    event_id,
+                    current_response,
+                    latency_ms=round((time.perf_counter() - started) * 1000),
+                    failure=failure,
+                )
             )
         assert current_response is not None
         return current_response

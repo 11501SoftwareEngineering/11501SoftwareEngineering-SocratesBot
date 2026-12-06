@@ -59,9 +59,10 @@ def _day_range(
             detail="start must not be after end",
         )
     lower = None if start is None else datetime.combine(start, time(), _TAIPEI)
+    # date.max has no next day: leave the range open instead of overflowing
     upper = (
         None
-        if end is None
+        if end is None or end == date.max
         else datetime.combine(end + timedelta(days=1), time(), _TAIPEI)
     )
     return lower, upper

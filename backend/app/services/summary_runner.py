@@ -128,7 +128,7 @@ async def run_summary(attempt_id: UUID) -> None:
             if isinstance(exc, ValidationError):
                 ai_diagnostics.validation_failure("native_class_summary", exc)
             elif answered and not isinstance(exc, ModelCallError):
-                ai_usage.flag_output_failure("output_validation")
+                await ai_usage.fail_last("output_validation")
             ai_diagnostics.emit(
                 "job_validation_failed",
                 error_type=type(exc).__name__,

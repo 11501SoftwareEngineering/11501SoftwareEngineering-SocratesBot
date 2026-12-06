@@ -50,6 +50,10 @@ def upgrade() -> None:
         "status IN ('pending', 'success', 'failed')",
     )
     op.create_index("ix_ai_usage_started", "ai_usage_events", ["started_at"])
+    # Course filters and ON DELETE SET NULL from courses
+    op.create_index(
+        "ix_ai_usage_course_started", "ai_usage_events", ["course_id", "started_at"]
+    )
     # Existing rows only know the HTTP status; output-validation failures stay success.
     op.execute(
         """
@@ -69,6 +73,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_index("ix_ai_usage_course_started", table_name="ai_usage_events")
     op.drop_index("ix_ai_usage_started", table_name="ai_usage_events")
     op.drop_constraint(
         op.f("ck_ai_usage_events_status"), "ai_usage_events", type_="check"

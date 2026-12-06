@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -169,3 +169,10 @@ def test_rename_super_admin_is_403(monkeypatch: pytest.MonkeyPatch) -> None:
         )
     assert exc.value.status_code == 403
     update.assert_not_awaited()
+
+
+def test_day_range_open_ended_at_date_max() -> None:
+    # The day after 9999-12-31 does not exist: no upper bound instead of a 500.
+    lower, upper = service._day_range(date(2026, 12, 1), date.max)
+    assert lower is not None
+    assert upper is None

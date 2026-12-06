@@ -603,6 +603,33 @@ describe('管理員主控台', () => {
     expect(router.currentRoute.value.query).toEqual({})
   })
 
+  it('AI 頁：日期範圍顛倒時把另一端改成同一天，不送出錯誤的範圍', async () => {
+    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
+    const w = await mountAt('/admin/ai?from=2026-12-20&to=2026-12-10', AiUsageView)
+    expect(router.currentRoute.value.query).toMatchObject({ from: '2026-12-20', to: '2026-12-20' })
+    expect(adminConsoleApi.getAiTeachers).toHaveBeenLastCalledWith({
+      start: '2026-12-20',
+      end: '2026-12-20',
+    })
+    // 用鍵盤把結束日期改得比開始早：以結束日期為準
+    await w.find('[data-testid="date-to"]').setValue('2026-12-05')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toMatchObject({ from: '2026-12-05', to: '2026-12-05' })
+    // 從來沒有送出顛倒的範圍
+    const inverted = vi
+      .mocked(adminConsoleApi.getAiTeachers)
+      .mock.calls.filter(([p]) => p?.start && p.end && p.start > p.end)
+    expect(inverted).toEqual([])
+  })
+
+  it('AI 頁分頁一：老師移除自己的 key 但成本不明時顯示「—」，不說沒設定', async () => {
+    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([
+      { ...chen, request_count: 3, teacher_cost_usd: null },
+    ])
+    const w = await mountAt('/admin/ai', AiUsageView)
+    expect(w.find('tbody tr').text()).not.toContain('尚未設定 API')
+  })
+
   it('AI 頁分頁二：事件列表顯示失敗原因、課程連結和跟著篩選的統計', async () => {
     vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin, wang])
     vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
