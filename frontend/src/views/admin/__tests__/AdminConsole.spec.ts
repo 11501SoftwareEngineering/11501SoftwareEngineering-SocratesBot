@@ -379,6 +379,33 @@ describe('管理員主控台', () => {
     expect(adminConsoleApi.getUsers).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
   })
 
+  it('網址的頁碼不是正整數就當第 1 頁，超過總頁數就改成最後一頁', async () => {
+    vi.mocked(adminConsoleApi.getUsers).mockResolvedValue(page([student], 45))
+    await mountAt('/admin/users?page=2.5', UserManageView)
+    expect(adminConsoleApi.getUsers).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }))
+    wrapper?.unmount()
+
+    // 例如在第 5 頁刪掉最後一筆：只剩 3 頁，跳回第 3 頁，不會停在沒有分頁按鈕的空頁
+    vi.mocked(adminConsoleApi.getUsers).mockResolvedValue(page([], 45))
+    await mountAt('/admin/users?page=5', UserManageView)
+    expect(router.currentRoute.value.query.page).toBe('3')
+    expect(adminConsoleApi.getUsers).toHaveBeenLastCalledWith(expect.objectContaining({ page: 3 }))
+  })
+
+  it('網址的 ?q= 從外面改變（上一頁）時，搜尋框跟著改，頁碼不會被清掉', async () => {
+    vi.mocked(adminConsoleApi.getUsers).mockResolvedValue(page([student], 45))
+    const w = await mountAt('/admin/users?q=wang', UserManageView)
+    const input = w.find('input[type="search"], input')
+    expect((input.element as HTMLInputElement).value).toBe('wang')
+
+    await router.replace({ query: { q: 'lin', page: '2' } })
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    await flushPromises()
+    expect((input.element as HTMLInputElement).value).toBe('lin')
+    expect(router.currentRoute.value.query).toEqual({ q: 'lin', page: '2' })
+  })
+
   it('課程管理的標題旁顯示課程總數', async () => {
     vi.mocked(adminConsoleApi.getCourses).mockResolvedValue({
       items: [],
@@ -410,6 +437,12 @@ describe('管理員主控台', () => {
     expect(buttons).toEqual(expect.arrayContaining(['改名', '重設密碼', '刪除']))
     expect(w.text()).toContain('授課老師')
     expect(w.find('a[href="/admin/users?role=TEACHER"]').exists()).toBe(true)
+  })
+
+  it('管理員的帳號詳情：麵包屑回到管理員分頁', async () => {
+    vi.mocked(adminConsoleApi.getUser).mockResolvedValue({ ...admin, courses: [] })
+    const w = await mountAt('/admin/users/a1', UserDetailView)
+    expect(w.find('a[href="/admin/users?role=ADMIN"]').exists()).toBe(true)
   })
 
   it('學生的帳號詳情可以刪除，退出的課程顯示退出日期', async () => {

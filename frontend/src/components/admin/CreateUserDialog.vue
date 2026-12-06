@@ -96,10 +96,16 @@ function submit() {
       :hint="text.accountHint"
       :error="errors.account"
     >
-      <Input v-model="form.account" v-bind="field" :id="field.id" autocomplete="off" />
+      <Input
+        v-model="form.account"
+        v-bind="field"
+        :id="field.id"
+        autocomplete="off"
+        maxlength="64"
+      />
     </FormField>
     <FormField v-slot="field" :label="text.name" :hint="text.nameHint" :error="errors.name">
-      <Input v-model="form.name" v-bind="field" :id="field.id" autocomplete="off" />
+      <Input v-model="form.name" v-bind="field" :id="field.id" autocomplete="off" maxlength="128" />
     </FormField>
   </FormDialog>
 

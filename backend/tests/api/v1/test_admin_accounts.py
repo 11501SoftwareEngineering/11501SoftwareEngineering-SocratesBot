@@ -128,6 +128,28 @@ def test_create_teacher_reserved_account_name(
     assert response.json()["detail"] == "Account name reserved"
 
 
+def test_create_user_strips_account_id(
+    elevated_client: TestClient, store: FakeStore
+) -> None:
+    admin_bearer = _seed_admin_and_login(elevated_client, store)
+
+    def create(account_id: str):
+        return elevated_client.post(
+            "/api/v1/admin/users",
+            headers={"Authorization": admin_bearer},
+            json={"account_id": account_id, "name": "Padded", "role": "USER"},
+        )
+
+    # Padding must not slip past the reserved-name check.
+    reserved = create(" admin ")
+    assert reserved.status_code == 400
+    assert reserved.json()["detail"] == "Account name reserved"
+    assert create("   ").status_code == 422
+    created = create("  padded  ")
+    assert created.status_code == 200
+    assert created.json()["account_id"] == "padded"
+
+
 def test_create_delete_teacher(elevated_client: TestClient, store: FakeStore) -> None:
     admin_bearer = _seed_admin_and_login(elevated_client, store)
 

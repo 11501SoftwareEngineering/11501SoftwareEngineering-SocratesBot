@@ -58,7 +58,9 @@ class AdminCreatableRole(StrEnum):
 
 
 class AdminUserCreateRequest(BaseModel):
-    account_id: str = Field(min_length=1, max_length=64, examples=["teacher1"])
+    account_id: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)
+    ] = Field(examples=["teacher1"])
     name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)
     ] = Field(examples=["Teacher One"])

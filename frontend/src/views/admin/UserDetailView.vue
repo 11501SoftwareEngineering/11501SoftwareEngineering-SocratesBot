@@ -30,10 +30,10 @@ const { data, isPending, error, refetch } = useQuery({
 })
 
 /** 麵包屑回到這個帳號所在的分頁 */
-const listRoute = computed(() => ({
-  name: 'AdminUsers',
-  query: data.value?.role === 'TEACHER' ? { role: 'TEACHER' } : {},
-}))
+const listRoute = computed(() => {
+  if (data.value?.is_super_admin) return { name: 'AdminUsers', query: { role: 'ADMIN' } }
+  return { name: 'AdminUsers', query: data.value?.role === 'TEACHER' ? { role: 'TEACHER' } : {} }
+})
 const breadcrumbs = computed(() => [{ label: t('routes.adminUsers'), to: listRoute.value }])
 
 const roleLabel = computed(() =>

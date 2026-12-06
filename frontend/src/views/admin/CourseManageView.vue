@@ -4,9 +4,8 @@
  * 搜尋和頁碼放在網址（?q=&page=）。
  * API：GET /admin/courses、DELETE /admin/courses/{id}
  */
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
-import { refDebounced } from '@vueuse/core'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   ADMIN_PAGE_SIZE,
@@ -21,8 +20,9 @@ import CountBadge from '@/components/common/CountBadge.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import SearchInput from '@/components/common/SearchInput.vue'
 import { Button } from '@/components/ui/button'
+import { useRouteKeyword } from '@/composables/useRouteKeyword'
 import { cardClass, tableClass, tableLinkClass } from '@/lib/ui'
-import { formatDate } from '@/lib/utils'
+import { formatDate, parsePage } from '@/lib/utils'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -34,16 +34,14 @@ function setQuery(patch: Record<string, string | undefined>) {
 }
 
 const page = computed<number>({
-  get: () => Math.max(1, Number(route.query.page) || 1),
+  get: () => parsePage(route.query.page),
   set: (value) => setQuery({ page: value > 1 ? String(value) : undefined }),
 })
 
-const keyword = ref(typeof route.query.q === 'string' ? route.query.q : '')
-const debouncedKeyword = refDebounced(keyword, 300)
-watch(debouncedKeyword, (q) => setQuery({ q: q.trim() || undefined, page: undefined }))
+const { keyword, q } = useRouteKeyword()
 
 const params = computed(() => ({
-  q: typeof route.query.q === 'string' ? route.query.q : undefined,
+  q: q.value || undefined,
   page: page.value,
   page_size: ADMIN_PAGE_SIZE,
 }))
