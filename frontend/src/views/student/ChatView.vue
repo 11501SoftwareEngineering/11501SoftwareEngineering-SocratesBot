@@ -30,6 +30,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { courseKeys } from '@/api/courses'
 import {
+  isOpeningTranslationError,
   sessionKeys,
   sessionsApi,
   type DialogueStatus,
@@ -42,6 +43,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import SpeakButton from '@/components/common/SpeakButton.vue'
+import { RefreshIcon, SpinnerIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { useChatStream } from '@/composables/useChatStream'
 import { useCourseTopics } from '@/composables/useCourse'
@@ -85,9 +87,25 @@ const reportLink = computed(() => ({
 
 // 2. 歷史訊息
 const { isStreaming, streamMessage } = useChatStream()
+/**
+ * 開場訊息翻譯失敗（502／503／逾時）時，學生按「載入原文」→ 改用老師的原文，不再卡在錯誤畫面。
+ * 學生換語言時重設，讓後端再翻譯一次。
+ */
+const showOriginal = ref(false)
+/** 畫面上的訊息是不是原文（重新翻譯成功前都保持 true，提示條才不會先消失） */
+const showingOriginal = ref(false)
+watch(
+  () => authStore.user?.preferred_language,
+  () => (showOriginal.value = false),
+)
 const messagesQuery = useQuery({
   queryKey: computed(() => sessionKeys.messages(sessionId.value)),
-  queryFn: () => sessionsApi.messages(sessionId.value),
+  queryFn: async () => {
+    const original = showOriginal.value
+    const data = await sessionsApi.messages(sessionId.value, { original })
+    showingOriginal.value = original
+    return data
+  },
   enabled: () => !!sessionId.value && !isStreaming.value,
   retry: false,
   // 串流進行中不要被重新整理的資料蓋掉
@@ -149,6 +167,25 @@ const closed = computed(
 function retryLoad() {
   if (sessionQuery.isError.value) void sessionQuery.refetch()
   else void messagesQuery.refetch()
+}
+
+/** 讀訊息失敗是因為開場翻譯：不顯示一般的錯誤畫面，改成「再試一次／載入原文」 */
+const translationFailed = computed(
+  () =>
+    !showOriginal.value &&
+    !sessionQuery.isError.value &&
+    messagesQuery.isError.value &&
+    isOpeningTranslationError(messagesQuery.error.value),
+)
+/** 重新翻譯或載入原文中（失敗後重抓，isPending 不會變回 true，要看 isFetching） */
+const reloadingMessages = computed(() => messagesQuery.isFetching.value)
+function retryTranslation() {
+  showOriginal.value = false
+  void messagesQuery.refetch()
+}
+function loadOriginal() {
+  showOriginal.value = true
+  void messagesQuery.refetch()
 }
 
 // 3. 送出訊息、接收串流
@@ -241,7 +278,9 @@ async function handleSend(text: string) {
     // 斷線或失敗：用後端的紀錄校準
     // - 回合數增加：回覆其實已經存好了
     // - 狀態變了：例如老師結束了對話（ended，回合數不變），或對話被關閉 → 照後端的狀態，不能再回答
-    const fresh = await sessionsApi.messages(sessionId.value).catch(() => null)
+    const fresh = await sessionsApi
+      .messages(sessionId.value, { original: showOriginal.value })
+      .catch(() => null)
     if (
       fresh &&
       (fresh.completed_turns > usedTurns.value || fresh.session_status !== status.value)
@@ -397,50 +436,85 @@ const remaining = computed(() => Math.max(0, maxTurns.value - usedTurns.value))
       <QueryState
         class="mx-auto mt-4 max-w-[1000px]"
         :loading="loading"
-        :error="loadError"
+        :error="translationFailed ? null : loadError"
         :error-text="t('chat.loadError')"
         :skeleton-count="2"
         @retry="retryLoad"
       >
-        <ol
-          :class="[cardClass, 'flex flex-col gap-[22px] px-4 py-2 sm:px-5']"
-          :aria-label="t('chat.log')"
-          aria-live="polite"
-        >
-          <li v-for="message in messages" :key="message.message_id" class="flex flex-col">
-            <ChatBubble
-              :from="message.sender"
-              :name="message.sender === 'student' ? studentName : undefined"
-              :pending="message.pending"
-              >{{ message.content }}
-              <template v-if="message.sender === 'ai' && !message.pending" #after>
-                <SpeakButton :id="message.message_id" :text="message.content" />
-              </template>
-            </ChatBubble>
-          </li>
-          <li v-if="ending" class="chat-ending flex items-center gap-4 py-3" role="status">
-            <span
-              class="chat-ending-line chat-ending-left h-px flex-1 bg-border"
-              aria-hidden="true"
-            />
-            <span class="chat-ending-text shrink-0 text-body text-muted-foreground">{{
-              endingText
-            }}</span>
-            <span
-              class="chat-ending-line chat-ending-right h-px flex-1 bg-border"
-              aria-hidden="true"
-            />
-          </li>
-        </ol>
-
+        <!-- 開場翻譯失敗：提醒再試一次，或先看老師的原文，不要卡死在錯誤頁 -->
         <div
-          v-if="closed"
-          :class="[cardClass, 'mt-4 flex flex-col items-center gap-4 p-6 text-center']"
+          v-if="translationFailed"
+          role="alert"
+          :class="[cardClass, 'flex flex-col items-center gap-4 px-6 py-10 text-center']"
         >
-          <p class="text-h2-title text-foreground">
-            {{ status === 'abandoned' ? t('chat.abandoned') : t('chat.closed') }}
-          </p>
+          <p class="text-body-lg text-foreground">{{ t('chat.translationFailed') }}</p>
+          <div class="flex flex-wrap justify-center gap-3">
+            <Button :disabled="reloadingMessages" @click="retryTranslation">
+              <SpinnerIcon v-if="reloadingMessages" class="animate-spin" />
+              {{ reloadingMessages ? t('chat.translationRetrying') : t('chat.translationRetry') }}
+              <RefreshIcon v-if="!reloadingMessages" />
+            </Button>
+            <Button variant="secondary" :disabled="reloadingMessages" @click="loadOriginal">
+              {{ t('chat.showOriginal') }}
+            </Button>
+          </div>
         </div>
+        <template v-else>
+          <AppBanner v-if="showingOriginal" type="info">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span>{{ t('chat.showingOriginal') }}</span>
+              <Button
+                size="sm"
+                class="shrink-0"
+                :disabled="reloadingMessages || isStreaming"
+                @click="retryTranslation"
+              >
+                <SpinnerIcon v-if="reloadingMessages" class="animate-spin" />
+                {{ reloadingMessages ? t('chat.translationRetrying') : t('chat.translationRetry') }}
+                <RefreshIcon v-if="!reloadingMessages" />
+              </Button>
+            </div>
+          </AppBanner>
+          <ol
+            :class="[cardClass, 'flex flex-col gap-[22px] px-4 py-2 sm:px-5']"
+            :aria-label="t('chat.log')"
+            aria-live="polite"
+          >
+            <li v-for="message in messages" :key="message.message_id" class="flex flex-col">
+              <ChatBubble
+                :from="message.sender"
+                :name="message.sender === 'student' ? studentName : undefined"
+                :pending="message.pending"
+                >{{ message.content }}
+                <template v-if="message.sender === 'ai' && !message.pending" #after>
+                  <SpeakButton :id="message.message_id" :text="message.content" />
+                </template>
+              </ChatBubble>
+            </li>
+            <li v-if="ending" class="chat-ending flex items-center gap-4 py-3" role="status">
+              <span
+                class="chat-ending-line chat-ending-left h-px flex-1 bg-border"
+                aria-hidden="true"
+              />
+              <span class="chat-ending-text shrink-0 text-body text-muted-foreground">{{
+                endingText
+              }}</span>
+              <span
+                class="chat-ending-line chat-ending-right h-px flex-1 bg-border"
+                aria-hidden="true"
+              />
+            </li>
+          </ol>
+
+          <div
+            v-if="closed"
+            :class="[cardClass, 'mt-4 flex flex-col items-center gap-4 p-6 text-center']"
+          >
+            <p class="text-h2-title text-foreground">
+              {{ status === 'abandoned' ? t('chat.abandoned') : t('chat.closed') }}
+            </p>
+          </div>
+        </template>
       </QueryState>
       <div ref="listEnd" />
     </div>

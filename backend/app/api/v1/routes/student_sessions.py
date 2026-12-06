@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,13 +56,22 @@ async def read_dialogue_messages(
     sessionId: UUID,
     current_user: ActiveUser,
     db: Annotated[AsyncSession, Depends(get_db)],
+    original: Annotated[
+        bool,
+        Query(
+            description=(
+                "Skip the opening translation and return the teacher's original text. "
+                "Fallback for students when the translation returns 502/503."
+            )
+        ),
+    ] = False,
 ) -> DialogueHistoryResponse:
     """Return this student's messages for the dialogue."""
     return await dialogue_service.read_history(
         db,
         user_id=current_user.id,
         session_id=sessionId,
-        language=user_crud.preferred_language_code(current_user),
+        language=None if original else user_crud.preferred_language_code(current_user),
     )
 
 

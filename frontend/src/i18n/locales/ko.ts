@@ -397,6 +397,11 @@ export default {
     title: '탐구 - {title}',
     noReply: 'SocratesBot이 답하지 않았습니다. 다시 보내 주세요.',
     loadError: '대화를 열지 못했습니다',
+    translationFailed: '첫 메시지를 지금 번역하지 못했습니다. 다시 시도하거나 교사의 원문을 확인하세요.',
+    translationRetry: '다시 번역하기',
+    translationRetrying: '번역 중…',
+    showOriginal: '원문 보기',
+    showingOriginal: '지금은 번역을 사용할 수 없어 교사의 원문을 표시하고 있습니다.',
     log: '대화 기록',
     goalReachedTitle: '안내 오징어가 아주 만족했어요',
     goalReachedDescription:

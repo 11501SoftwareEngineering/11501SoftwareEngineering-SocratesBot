@@ -399,6 +399,11 @@ export default {
     title: 'Enquête - {title}',
     noReply: 'SocratesBot n’a pas répondu. Renvoyez votre message.',
     loadError: 'Impossible d’ouvrir le dialogue',
+    translationFailed: 'Le message d’ouverture n’a pas pu être traduit pour le moment. Réessayez ou affichez le texte original de l’enseignant.',
+    translationRetry: 'Réessayer la traduction',
+    translationRetrying: 'Traduction en cours…',
+    showOriginal: 'Afficher l’original',
+    showingOriginal: 'La traduction est indisponible pour le moment : vous voyez le texte original de l’enseignant.',
     log: 'Historique du dialogue',
     goalReachedTitle: 'Votre guide est satisfait !',
     goalReachedDescription:

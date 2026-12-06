@@ -1,3 +1,4 @@
+import axios from 'axios'
 import { apiClient } from './client'
 
 /**
@@ -111,6 +112,19 @@ export interface ReportResponse {
   report: PersonalReport | null
 }
 
+/**
+ * 讀取訊息失敗是不是開場翻譯造成的：
+ *   502 模型翻譯失敗、503 翻譯暫時無法使用（模型忙碌、等待逾時、Redis 無法使用）、
+ *   504 或前端 60 秒逾時（閘道或瀏覽器先放棄）。
+ * 這些情況可以讓學生再試一次，或改用 original 讀原文。
+ */
+export function isOpeningTranslationError(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) return false
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') return true
+  const status = error.response?.status
+  return status === 502 || status === 503 || status === 504
+}
+
 export const sessionKeys = {
   messages: (sessionId: string) => ['sessions', sessionId, 'messages'] as const,
   report: (sessionId: string) => ['sessions', sessionId, 'report'] as const,
@@ -126,8 +140,12 @@ export const sessionsApi = {
     }>(`/topics/${enc(topicId)}/sessions`)
     return res.data
   },
-  async messages(sessionId: string) {
+  /**
+   * original：不翻譯開場訊息、直接拿老師的原文。翻譯失敗時給學生「載入原文」用。
+   */
+  async messages(sessionId: string, options: { original?: boolean } = {}) {
     const res = await apiClient.get<SessionMessages>(`/sessions/${enc(sessionId)}/messages`, {
+      params: options.original ? { original: true } : undefined,
       // Translation or waiting for a shared translation has a server cap of 50s.
       timeout: 60_000,
     })
