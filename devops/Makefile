@@ -66,7 +66,7 @@ db-prod: prod-check network-check redis-volume-fix
 	docker compose -f prod/docker-compose.db.yml up -d --wait --wait-timeout 120
 
 .PHONY: db-prod-down
-db-prod-down: tunnel-prod-down nginx-prod-down backend-prod-down
+db-prod-down: tunnel-prod-down nginx-prod-down monitoring-prod-down backend-prod-down
 	docker compose -f prod/docker-compose.db.yml down
 
 .PHONY: db-dev
@@ -137,6 +137,9 @@ MONITORING_DEV := docker compose --env-file ../backend/.env --env-file dev/monit
 # $(1)=postgres container, $(2)=env file with the passwords, $(3)=db user, $(4)=db name
 define monitoring_db_roles
 	@get() { sed -n "s/^[[:space:]]*$$2[[:space:]]*=[[:space:]]*//p" "$$1" 2>/dev/null | tail -n 1 | tr -d "\"'\r"; }; \
+	for key in GRAFANA_DB_PASSWORD POSTGRES_EXPORTER_PASSWORD; do \
+	  [[ "$$(get $(2) $${key})" =~ ^[0-9a-f]{32,}$$ ]] || { echo "[error] $(2)：$${key} 未設定或不是 hex（openssl rand -hex 24）" >&2; exit 1; }; \
+	done; \
 	{ printf "\\set grafana_password '%s'\n\\set exporter_password '%s'\n" \
 	    "$$(get $(2) GRAFANA_DB_PASSWORD)" "$$(get $(2) POSTGRES_EXPORTER_PASSWORD)"; \
 	  cat monitoring/sql/monitoring_roles.sql; } \

@@ -27,10 +27,10 @@
           "uid": "prometheus"
         },
         "query": {
-          "query": "label_values(pg_database_size_bytes{datname!~\"template.*|postgres\"}, datname)",
+          "query": "label_values(pg_stat_user_tables_n_live_tup, datname)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
-        "definition": "label_values(pg_database_size_bytes{datname!~\"template.*|postgres\"}, datname)",
+        "definition": "label_values(pg_stat_user_tables_n_live_tup, datname)",
         "refresh": 2,
         "multi": false,
         "includeAll": false,
@@ -942,7 +942,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (relname) (time() - pg_stat_user_tables_last_autovacuum{datname=\"$datname\",schemaname=\"public\"} > 0)",
+          "expr": "max by (relname) (time() - (pg_stat_user_tables_last_autovacuum{datname=\"$datname\",schemaname=\"public\"} > 0))",
           "legendFormat": "",
           "range": false,
           "instant": true,

@@ -11,6 +11,10 @@ Exported series (all from prometheus-fastapi-instrumentator):
   http_request_duration_highr_seconds              fine-grained, all routes
   http_requests_inprogress{handler, method}
 
+Counters live in this process: fine for the single ``fastapi run`` worker in
+backend/Dockerfile. With ``--workers`` > 1 each worker would answer with its
+own numbers; set ``PROMETHEUS_MULTIPROC_DIR`` first.
+
 Streaming responses (SSE) count until the response starts, not until the stream
 ends, so a long chat stream does not look like a slow request.
 """

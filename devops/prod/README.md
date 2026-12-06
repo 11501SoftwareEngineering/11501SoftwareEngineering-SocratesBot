@@ -32,7 +32,7 @@ cd ~/11501SoftwareEngineering-SocratesBot && CLOUDFLARE_TUNNEL_TOKEN="$(systemd-
 7. `nginx-prod`：重建 nginx（重新解析 backend、套用新的 `nginx.conf`）
 8. `prod-status`：列出容器，檢查首頁與 nginx → backend → PostgreSQL/Redis，且沒有容器在 Restarting
 
-每一步都可以單獨執行，例如只更新前端：`sudo make -C devops frontend-prod-build`。`sudo make -C devops db-prod-down` 會依序停掉 tunnel → nginx → backend → db；tunnel 容器刪掉後，下次部署要照第一次部署的方式帶入 token。
+每一步都可以單獨執行，例如只更新前端：`sudo make -C devops frontend-prod-build`。`sudo make -C devops db-prod-down` 會依序停掉 tunnel → nginx → 監控 → backend → db；tunnel 容器刪掉後，下次部署要照第一次部署的方式帶入 token。
 
 注意：
 

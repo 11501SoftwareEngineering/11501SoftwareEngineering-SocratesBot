@@ -57,7 +57,7 @@ services:
       # Grafana 的預設首頁幾乎是空的：直接開 AI 呼叫監控
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana-dashboards/ai-usage.json
       MONITORING_PG_HOST: squicrates-postgres-dev:5432
-      MONITORING_PG_DB: ${POSTGRES_DB:?set in dev/monitoring.env}
+      MONITORING_PG_DB: ${POSTGRES_DB:?set in backend/.env}
       MONITORING_PROMETHEUS_URL: http://squicrates-prometheus-dev:9090
       GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?set in dev/monitoring.env}
     volumes:

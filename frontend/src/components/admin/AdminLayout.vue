@@ -139,6 +139,7 @@ watch(isWide, (wide) => {
                   target="_blank"
                   rel="noopener"
                   :class="cn(linkClass(false), 'flex items-center gap-2')"
+                  @click="drawerOpen = false"
                 >
                   {{ t('routes.adminGrafana') }}
                   <ExternalIcon aria-hidden="true" class="size-4" />
