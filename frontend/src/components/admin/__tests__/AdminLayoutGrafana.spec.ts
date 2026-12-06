@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import AdminLayout from '@/components/admin/AdminLayout.vue'
 
 // 有設定 VITE_GRAFANA_URL 的情況（沒設定時不顯示，見 AdminConsole.spec 的選單測試）
-vi.mock('@/lib/grafana', () => ({ grafanaUrl: '/grafana/', isGrafanaRedirect: () => false }))
+vi.mock('@/lib/grafana', () => ({ grafanaUrl: '/grafana/' }))
 
 describe('AdminLayout 的 Grafana 連結', () => {
   it('有設定網址時，選單最後是另開分頁的監控儀表板', async () => {

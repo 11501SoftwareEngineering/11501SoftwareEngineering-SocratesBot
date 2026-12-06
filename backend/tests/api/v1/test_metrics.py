@@ -19,12 +19,10 @@ def test_metrics_use_route_templates(client: TestClient) -> None:
 
 def test_metrics_skip_internal_routes(client: TestClient) -> None:
     client.get("/api/v1/health")
-    client.get("/api/v1/auth/grafana")
     client.get("/metrics")
     body = client.get("/metrics").text
     assert 'handler="/api/v1/health"' not in body
     assert 'handler="/metrics"' not in body
-    assert 'handler="/api/v1/auth/grafana"' not in body
 
 
 def test_metrics_not_in_openapi() -> None:

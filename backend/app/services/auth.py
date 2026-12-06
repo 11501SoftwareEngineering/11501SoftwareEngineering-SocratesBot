@@ -10,11 +10,7 @@ from app.core.auth_policies import (
     CURRENT_PASSWORD_INCORRECT_DETAIL,
     NEW_PASSWORD_SAME_AS_CURRENT_DETAIL,
 )
-from app.core.authz import (
-    api_role,
-    is_reserved_super_admin_account,
-    is_super_admin,
-)
+from app.core.authz import api_role, is_reserved_super_admin_account
 from app.core.cookies import (
     REFRESH_COOKIE,
     clear_auth_cookies,
@@ -259,36 +255,3 @@ async def change_password(
     )
     await auth.revoke_all_for_user(db, current_user.id)
     return PasswordChangeResponse()
-
-
-async def grafana_account(db: AsyncSession, raw_refresh: str | None) -> str:
-    """Account id of the super admin behind ``raw_refresh``, for Grafana.
-
-    nginx ``auth_request`` calls this for every Grafana request and cannot pass
-    a rotated cookie back to the browser, so unlike silent renew this only
-    looks the token up and never rotates or revokes it.
-
-    Raises:
-        HTTPException: 401 without an active refresh token or user; 403 for a
-            non super admin or a pending password change.
-    """
-    user_id = (
-        await auth.get_active_user_id_for_refresh(db, raw_refresh)
-        if raw_refresh
-        else None
-    )
-    current_user = await user.get_user_by_id(db, user_id) if user_id else None
-    if current_user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=AUTH_UNAUTHORIZED_DETAIL,
-        )
-    password = current_user.password
-    if not is_super_admin(current_user) or (
-        password is not None and password.must_change_password
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin privileges required",
-        )
-    return current_user.account_id

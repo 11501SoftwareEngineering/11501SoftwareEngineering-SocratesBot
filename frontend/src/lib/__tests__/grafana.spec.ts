@@ -9,18 +9,13 @@ async function load(url: string) {
 afterEach(() => vi.unstubAllEnvs())
 
 describe('grafana', () => {
-  it('有設定網址時，/grafana/ 開頭的 redirect 要整頁跳轉', async () => {
-    const { grafanaUrl, isGrafanaRedirect } = await load('http://localhost:8080/grafana/')
+  it('網址來自 VITE_GRAFANA_URL', async () => {
+    const { grafanaUrl } = await load('http://localhost:8080/grafana/')
     expect(grafanaUrl).toBe('http://localhost:8080/grafana/')
-    expect(isGrafanaRedirect('/grafana/')).toBe(true)
-    expect(isGrafanaRedirect('/grafana/d/ai-usage')).toBe(true)
-    expect(isGrafanaRedirect('/grafana')).toBe(false)
-    expect(isGrafanaRedirect('/admin')).toBe(false)
   })
 
-  it('沒設定時不當成 Grafana（照一般站內 redirect 處理）', async () => {
-    const { grafanaUrl, isGrafanaRedirect } = await load('')
+  it('沒設定時是空字串（不顯示連結）', async () => {
+    const { grafanaUrl } = await load('')
     expect(grafanaUrl).toBe('')
-    expect(isGrafanaRedirect('/grafana/')).toBe(false)
   })
 })

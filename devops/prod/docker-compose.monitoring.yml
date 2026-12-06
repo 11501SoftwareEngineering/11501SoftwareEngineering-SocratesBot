@@ -1,8 +1,7 @@
 # Monitoring: Grafana + Prometheus + exporters (make -C devops monitoring-prod).
 # Passwords come from prod/monitoring.env (copy monitoring.env.example):
 #   docker compose --env-file prod/monitoring.env -f prod/docker-compose.monitoring.yml ...
-# No ports are published; Grafana is reached through nginx at /grafana/ and only
-# after nginx's auth_request confirms a logged-in super admin.
+# No ports are published; Grafana is reached through nginx at /grafana/.
 
 x-hardening: &hardening
   restart: unless-stopped
@@ -23,22 +22,13 @@ services:
     environment:
       GF_SERVER_ROOT_URL: https://squicrates.ntnu.cc/grafana/
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
-      # Login is the app's: nginx sets X-WEBAUTH-USER after auth_request.
-      # Only nginx (fixed IP in docker-compose.nginx.yml) may send it.
-      GF_AUTH_PROXY_ENABLED: "true"
-      GF_AUTH_PROXY_HEADER_NAME: X-WEBAUTH-USER
-      GF_AUTH_PROXY_HEADER_PROPERTY: username
-      GF_AUTH_PROXY_AUTO_SIGN_UP: "true"
-      GF_AUTH_PROXY_WHITELIST: 10.200.200.250
-      GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_AUTH_BASIC_ENABLED: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
-      GF_AUTH_SIGNOUT_REDIRECT_URL: /admin
       GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Editor
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Viewer
       GF_USERS_DEFAULT_LANGUAGE: zh-Hant
       GF_DATE_FORMATS_DEFAULT_TIMEZONE: Asia/Taipei
-      # Break-glass account only; normal access goes through the app login.
+      # Applied only when grafana_data_prod is empty (see devops/prod/README.md)
       GF_SECURITY_ADMIN_USER: grafana-admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in prod/monitoring.env}
       GF_SECURITY_COOKIE_SECURE: "true"

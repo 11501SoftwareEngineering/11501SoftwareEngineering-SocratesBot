@@ -1,8 +1,8 @@
-# Dev monitoring: Grafana + Prometheus + exporters + an nginx doing the same
-# auth_request as prod. Start the DB first (make -C devops db-dev), then:
+# Dev monitoring: Grafana + Prometheus + exporters + an nginx routed like prod.
+# Start the DB first (make -C devops db-dev), then:
 #   make -C devops monitoring-dev
-# and open http://localhost:8080/grafana/ after logging in at :5173 as a
-# super admin. Passwords: dev/monitoring.env (copy prod/monitoring.env.example).
+# and log in at http://localhost:8080/grafana/ as grafana-admin.
+# Passwords: dev/monitoring.env (copy prod/monitoring.env.example).
 
 x-hardening: &hardening
   read_only: true
@@ -27,8 +27,7 @@ services:
     extra_hosts:
       - host.docker.internal:host-gateway
     networks:
-      monitoring-dev:
-        ipv4_address: 10.201.0.250
+      - monitoring-dev
 
   grafana:
     <<: *hardening
@@ -39,17 +38,10 @@ services:
     environment:
       GF_SERVER_ROOT_URL: http://localhost:8080/grafana/
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
-      GF_AUTH_PROXY_ENABLED: "true"
-      GF_AUTH_PROXY_HEADER_NAME: X-WEBAUTH-USER
-      GF_AUTH_PROXY_HEADER_PROPERTY: username
-      GF_AUTH_PROXY_AUTO_SIGN_UP: "true"
-      GF_AUTH_PROXY_WHITELIST: 10.201.0.250
-      GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_AUTH_BASIC_ENABLED: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
-      GF_AUTH_SIGNOUT_REDIRECT_URL: http://localhost:5173/admin
       GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Editor
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Viewer
       GF_USERS_DEFAULT_LANGUAGE: zh-Hant
       GF_DATE_FORMATS_DEFAULT_TIMEZONE: Asia/Taipei
       GF_SECURITY_ADMIN_USER: grafana-admin

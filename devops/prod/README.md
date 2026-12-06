@@ -44,26 +44,29 @@ cd ~/11501SoftwareEngineering-SocratesBot && CLOUDFLARE_TUNNEL_TOKEN="$(systemd-
 
 網址：`https://squicrates.ntnu.cc/grafana/`，管理員頁左側選單的「監控儀表板」也會連過去。
 
-- **登入**：跟系統共用。nginx 對每個 `/grafana/` 請求先問後端 `GET /api/v1/auth/grafana`（只讀 refresh cookie、不輪替），是 super admin（`SUPER_ADMIN_ACCOUNTS`）才放行，並用 `X-WEBAUTH-USER` 告訴 Grafana 是誰（Grafana 的 auth proxy，第一次進來會自動建立帳號，角色 Editor）。沒登入會被導到 `/login`，登入後回 Grafana；登出後最多 30 秒（nginx 快取）就進不去
-- **只有 nginx 可以帶 `X-WEBAUTH-USER`**：nginx 的 IP 固定為 `10.200.200.250`（`docker-compose.nginx.yml`），Grafana 只信任這個 IP；Grafana 本身不對外開 port
+- **登入**：Grafana 使用自己的帳號系統，與本系統的帳號分開，因此後端或資料庫停止運作時仍可登入。nginx 只負責轉發 `/grafana/`，並對 `/grafana/login` 套用與系統登入相同的請求頻率限制
+  - 初始管理員帳號為 `grafana-admin`，密碼為 `monitoring.env` 中的 `GRAFANA_ADMIN_PASSWORD`。此設定僅在 Grafana 首次啟動時寫入
+  - 帳號名稱與密碼可在登入 Grafana 後自行修改
+  - 帳號資料儲存在 `grafana_data_prod` volume 中，重新啟動或重新部署都會保留。只有刪除 volume 後，才會恢復為初始帳號與密碼
+  - 其他使用者由管理員在 Grafana 中建立，預設角色為 Viewer（僅能檢視）；需要編輯儀表板者，可調整為 Editor。不開放自行註冊
+  - 忘記管理員密碼時，可執行 `sudo docker exec socrates-grafana grafana cli admin reset-admin-password '<新密碼>'` 重設
 - **元件**（`docker-compose.monitoring.yml`，都在 `db-network-prod` 上、不對外開 port）
   - Grafana：儀表板放在 `devops/monitoring/grafana/dashboards/*.json`，用 provisioning 載入，UI 上改了不會存回去。要改儀表：在 UI 調整 → 匯出 JSON → 覆蓋檔案並 commit
   - Prometheus（保留 30 天）：抓 backend `/metrics`、`/api/v1/health` 探測（blackbox exporter）、postgres_exporter、redis_exporter。backend 的 `/metrics` 只在內部網路，nginx 對外回 404
   - nginxlog exporter：nginx 用 syslog（UDP，固定 IP `10.200.200.251`）送一份精簡的 access log 過來，轉成指標，用來看 nginx 自己擋下的請求（例如 `limit_req` 的 429，這些不會到後端）。原本的 `access.log` 照舊
-- **儀表板**：AI 呼叫監控（趨勢與異常；各老師、課程的用量和單筆事件在管理員頁的「AI 用量與事件」）、平台使用狀況（讀 PostgreSQL）、API 健康度（總覽、流量、路由明細、錯誤、延遲；不含健康檢查和 Grafana 登入檢查的請求）、PostgreSQL、Redis（讀 Prometheus）
+- **儀表板**：AI 呼叫監控（趨勢與異常；各老師、課程的用量和單筆事件在管理員頁的「AI 用量與事件」）、平台使用狀況（讀 PostgreSQL）、API 健康度（總覽、流量、路由明細、錯誤、延遲；不含健康檢查的請求）、PostgreSQL、Redis（讀 Prometheus）
 - **DB 角色**（`devops/monitoring/sql/monitoring_roles.sql`）
   - `grafana_ro`：唯讀、30 秒查詢上限，只能讀統計需要的表與欄位，讀不到對話內容、密碼、token、AI key
   - `postgres_exporter`：只有內建的 `pg_monitor`
   - **每次 migration 後要重跑** `sudo make -C devops monitoring-db-roles`（`deploy` 會自動跑），新的表或欄位才會有權限
-- **Grafana 內建管理員** `grafana-admin`（密碼在 `monitoring.env`）只在緊急時用：登入表單已關閉，要用時暫時把 `GF_AUTH_DISABLE_LOGIN_FORM` 改成 false
 - 單獨更新：`sudo make -C devops monitoring-prod`；停止：`sudo make -C devops monitoring-prod-down`（資料在 volume，不會刪）
 
 ### 本機（dev）
 
 1. `devops/dev/monitoring.env`：一樣複製 `prod/monitoring.env.example` 並填入密碼
-2. 啟動 DB（`make -C devops db-dev` 或 `docker compose -f devops/dev/docker-compose.db.yml up -d`）和本機後端（`make -C backend dev`）
+2. 啟動 DB（`make -C devops db-dev` 或 `docker compose -f devops/dev/docker-compose.db.yml up -d`）；要看 API 的指標再啟動本機後端（`make -C backend dev`）
 3. `make -C devops monitoring-dev`（會先建立 DB 角色；`make db-reset` 之後要再跑一次 `make -C devops monitoring-dev-db-roles`）
-4. 前端用 `pnpm dev`（不是 `dev:mock`）以 super admin 登入，再開 `http://localhost:8080/grafana/`；Prometheus 在 `http://localhost:9090`。dev nginx 也把 `/api/` 轉到本機後端，登入 API 有跟 prod 一樣的 rate limit，可以打 `http://localhost:8080/api/v1/auth/login` 測 nginx 的 429
+4. 開啟 `http://localhost:8080/grafana/`，以 `grafana-admin` 和 `dev/monitoring.env` 中的 `GRAFANA_ADMIN_PASSWORD` 登入（若已在 Grafana 中修改過，請使用修改後的帳號密碼）；Prometheus 位於 `http://localhost:9090`。dev nginx 也會將 `/api/` 轉發至本機後端，登入 API 套用與正式環境相同的頻率限制，可以對 `http://localhost:8080/api/v1/auth/login` 發送請求，測試 nginx 回傳的 429
 5. 停止：`make -C devops monitoring-dev-down`
 
 ## 單一步驟部署

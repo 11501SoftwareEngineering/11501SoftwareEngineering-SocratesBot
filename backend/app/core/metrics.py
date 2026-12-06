@@ -38,9 +38,7 @@ def setup_metrics(app: FastAPI) -> None:
         should_exclude_streaming_duration=True,
         # Regexes matched with search(): anchor them, "/" alone would match all.
         excluded_handlers=[
-            f"^{re.escape(path)}$"
-            # auth/grafana: nginx calls it for every Grafana request (cached 30 s)
-            for path in (METRICS_PATH, api_v1("health"), api_v1("auth", "grafana"), "/")
+            f"^{re.escape(path)}$" for path in (METRICS_PATH, api_v1("health"), "/")
         ],
     )
     instrumentator.add(
