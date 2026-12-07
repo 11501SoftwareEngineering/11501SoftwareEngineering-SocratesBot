@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -110,7 +111,8 @@ def _row(account_id: str, role: UserRole) -> admin_crud.UserRow:
 
 def test_rename_user_updates_name(monkeypatch: pytest.MonkeyPatch) -> None:
     row = _row("teach1", UserRole.TEACHER)
-    update = AsyncMock(return_value="New")
+    stored = replace(row, name="New", course_count=3)
+    update = AsyncMock(return_value=stored)
     monkeypatch.setattr(
         "app.services.admin_console.admin_crud.get_user", AsyncMock(return_value=row)
     )
@@ -123,7 +125,8 @@ def test_rename_user_updates_name(monkeypatch: pytest.MonkeyPatch) -> None:
         service.rename_user(db, row.id, AdminUserRenameRequest(name=" New "))
     )
 
-    assert result.name == "New"
+    # The response is the row read back after the update, not the earlier one.
+    assert (result.name, result.course_count) == ("New", 3)
     update.assert_awaited_once_with(db, row.id, "New")
 
 

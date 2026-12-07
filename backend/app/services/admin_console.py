@@ -3,7 +3,6 @@ remove members, delete) and AI usage."""
 
 from __future__ import annotations
 
-from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -227,7 +226,7 @@ async def rename_user(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
         )
-    return _user_item(replace(target, name=stored))
+    return _user_item(stored)
 
 
 async def create_user(

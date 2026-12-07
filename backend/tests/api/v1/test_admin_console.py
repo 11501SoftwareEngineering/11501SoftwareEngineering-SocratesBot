@@ -60,8 +60,11 @@ def elevated_client(
         return None if u is None else _row(u)
 
     async def fake_update_user_name(_db, user_id, name):
-        store.users_by_id[user_id].name = name
-        return name
+        u = store.users_by_id.get(user_id)
+        if u is None:
+            return None
+        u.name = name
+        return _row(u)
 
     async def fake_list_user_courses(_db, _user_id):
         return []

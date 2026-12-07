@@ -202,17 +202,22 @@ async def list_users(
 
 async def update_user_name(
     db: AsyncSession, user_id: uuid.UUID, name: str
-) -> str | None:
+) -> UserRow | None:
     """Set a user's display name and commit.
 
     Returns:
-        The stored name, or ``None`` when no user has ``user_id``.
+        The updated row, read back in the same transaction, or ``None`` when no
+        user has ``user_id``.
     """
-    stored = await db.scalar(
-        update(User).where(User.id == user_id).values(name=name).returning(User.name)
+    updated = await db.scalar(
+        update(User).where(User.id == user_id).values(name=name).returning(User.id)
     )
+    if updated is None:
+        await db.rollback()
+        return None
+    row = (await db.execute(_user_select().where(User.id == user_id))).one()
     await db.commit()
-    return stored
+    return _to_user_row(row)
 
 
 async def get_user(db: AsyncSession, user_id: uuid.UUID) -> UserRow | None:
