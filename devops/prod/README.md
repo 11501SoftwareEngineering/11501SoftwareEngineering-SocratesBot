@@ -44,7 +44,7 @@ cd ~/11501SoftwareEngineering-SocratesBot && CLOUDFLARE_TUNNEL_TOKEN="$(systemd-
 
 網址：`https://squicrates.ntnu.cc/grafana/`，管理員頁左側選單的「監控儀表板」也會連過去。
 
-- **登入**：Grafana 使用自己的帳號系統，與本系統的帳號分開，因此後端或資料庫停止運作時仍可登入。nginx 只負責轉發 `/grafana/`，並對 `/grafana/login` 套用與系統登入相同的請求頻率限制
+- **登入**：Grafana 使用自己的帳號系統，與本系統的帳號分開，因此後端或資料庫停止運作時仍可登入。nginx 只負責轉發 `/grafana/`，並對 `/grafana/login` 的登入請求（POST）套用與系統登入相同的頻率限制（每分鐘 20 次），但兩者分開計算
   - 初始管理員帳號為 `grafana-admin`，密碼為 `monitoring.env` 中的 `GRAFANA_ADMIN_PASSWORD`。此設定僅在 Grafana 首次啟動時寫入
   - 帳號名稱與密碼可在登入 Grafana 後自行修改
   - 帳號資料儲存在 `grafana_data_prod` volume 中，重新啟動或重新部署都會保留。只有刪除 volume 後，才會恢復為初始帳號與密碼
