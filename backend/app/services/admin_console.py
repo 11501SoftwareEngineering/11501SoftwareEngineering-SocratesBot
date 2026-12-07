@@ -81,12 +81,7 @@ async def list_ai_teachers(
 ) -> list[AdminAiTeacherRow]:
     """Every teacher with their AI usage in range; no range means all time."""
     lower, upper = _day_range(start, end)
-    rows = await admin_crud.list_ai_teacher_usage(
-        db,
-        start=lower,
-        end=upper,
-        super_admin_accounts=list(yaml_config.SUPER_ADMIN_ACCOUNTS),
-    )
+    rows = await admin_crud.list_ai_teacher_usage(db, start=lower, end=upper)
     return [
         AdminAiTeacherRow(
             teacher=AdminPersonRef(

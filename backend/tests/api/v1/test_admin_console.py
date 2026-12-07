@@ -443,8 +443,7 @@ def test_ai_teachers_lists_cost_by_key_and_failure_rate(
     assert second["last_used_at"] is None
     # No dates means all time.
     calls = elevated_client.ai_calls["teachers"]
-    assert calls["start"] is None and calls["end"] is None
-    assert calls["super_admin_accounts"] == ["admin"]
+    assert calls == {"start": None, "end": None}
 
 
 def test_ai_dates_are_inclusive_taipei_days(

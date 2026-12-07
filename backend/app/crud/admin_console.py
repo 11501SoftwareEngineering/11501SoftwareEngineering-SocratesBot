@@ -536,10 +536,9 @@ async def list_ai_teacher_usage(
     *,
     start: datetime | None,
     end: datetime | None,
-    super_admin_accounts: list[str],
 ) -> list[AiTeacherUsageRow]:
-    """One row per teacher: every TEACHER account (except config admins) plus
-    any user with AI calls in range, including those with no usage."""
+    """One row per teacher: every TEACHER account, including those with no
+    usage, plus any other user with AI calls in range."""
     usage = (
         select(
             AiUsageEvent.teacher_id.label("teacher_id"),
@@ -554,8 +553,6 @@ async def list_ai_teacher_usage(
         TeacherAiSettings.api_key_ciphertext != ""
     )
     is_teacher = User.role == UserRole.TEACHER.value
-    if super_admin_accounts:
-        is_teacher = is_teacher & User.account_id.not_in(super_admin_accounts)
     rows = (
         await db.execute(
             select(

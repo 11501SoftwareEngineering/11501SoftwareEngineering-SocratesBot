@@ -219,7 +219,6 @@ def test_admin_console_queries() -> None:
                     db,
                     start=datetime(2001, 3, 9, 16, tzinfo=UTC),
                     end=datetime(2001, 3, 10, 16, tzinfo=UTC),
-                    super_admin_accounts=[],
                 )
             }
             mine = usage[teacher_id]
@@ -240,7 +239,6 @@ def test_admin_console_queries() -> None:
                     db,
                     start=datetime(2001, 3, 10, 16, tzinfo=UTC),
                     end=None,
-                    super_admin_accounts=[],
                 )
             }
             assert later[teacher_id].request_count == 0
