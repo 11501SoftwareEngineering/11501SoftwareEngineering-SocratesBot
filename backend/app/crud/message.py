@@ -135,6 +135,16 @@ async def merge_session_meta(
     )
 
 
+async def find_opening_translation(
+    db: AsyncSession, topic_id: UUID, cache_key: str
+) -> str | None:
+    """Reuse only the generated opening translation, never another user's history."""
+    value = Session.generation_meta[cache_key].astext
+    return await db.scalar(
+        select(value).where(Session.topic_id == topic_id, value.is_not(None)).limit(1)
+    )
+
+
 async def save_end(
     db: AsyncSession,
     *,

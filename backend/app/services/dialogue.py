@@ -468,6 +468,7 @@ async def read_history(
     *,
     user_id: UUID,
     session_id: UUID,
+    language: str | None = None,
 ) -> DialogueHistoryResponse:
     """Return one student's own dialogue.
 
@@ -475,7 +476,14 @@ async def read_history(
         HTTPException: 404 if the session is missing or belongs to someone else.
     """
     session, topic, messages = await _owned(db, user_id=user_id, session_id=session_id)
-    return _history(session, topic, messages)
+    result = _history(session, topic, messages)
+    if language and (topic.opening_message or "").strip() and result.messages:
+        from app.services.opening_translation import translated_opening
+
+        result.messages[0].content = await translated_opening(
+            db, session, topic, result.messages[0].content, language
+        )
+    return result
 
 
 async def send_reply(

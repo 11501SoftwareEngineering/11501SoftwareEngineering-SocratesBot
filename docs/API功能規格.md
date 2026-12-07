@@ -395,10 +395,11 @@ version: 0.2
 - 功能說明: 取得本人 Session 的正式訊息歷史與進度，也用於斷線後校準
 - 呼叫方式: GET /sessions/{sessionId}/messages
 - 授權: 本人
-- 輸入資料: 無
+- 輸入資料: query `original`（選填，預設 `false`）。開場訊息預設翻成學生偏好的語言；`original=true` 時不翻譯、直接回老師原文，不呼叫模型，供翻譯失敗時「載入原文」使用
 - 成功回應: `messages`[`message_id`, `sender`（`ai` / `student`）, `content`, `created_at`], `session_status`, `max_turns`, `completed_turns`, `goal_reached`, `awaiting_end_consent`, `current_progress`, `report_eligible`, `ending_reason`, `can_finish_early`
 - 錯誤:
     - 查無此對話或非本人 (404)
+    - 開場翻譯失敗 (502)；翻譯暫時無法使用：模型忙碌、等待共用譯文逾時或 Redis 無法使用 (503)。前端顯示「再試一次翻譯」與「載入原文」
 
 ### 發送回答並串流接收 AI 回覆 (SSE)
 - 功能說明: 學生送出回答，以 `text/event-stream` 接收 AI 回覆。同一筆重試沿用相同 `request_id` 與 content。已提交的回覆會重播，不再呼叫模型或新增回合；失敗／跨 worker 的請求不保證 provider 只計費一次

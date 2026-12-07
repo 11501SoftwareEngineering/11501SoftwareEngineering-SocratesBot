@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { authApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
+import { queryClient } from '@/queryClient'
 import { useUiLanguage } from '../useUiLanguage'
 
 describe('useUiLanguage', () => {
@@ -14,6 +15,7 @@ describe('useUiLanguage', () => {
     const patch = vi
       .spyOn(authApi, 'updatePreferences')
       .mockResolvedValue({ preferred_language: 'en', message: '' })
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
     const auth = useAuthStore()
     auth.user = {
       account_id: 's1',
@@ -29,6 +31,7 @@ describe('useUiLanguage', () => {
     await setLanguage('en')
     expect(patch).toHaveBeenCalledWith('en')
     expect(language.value).toBe('en')
+    expect(invalidate).toHaveBeenCalledOnce()
 
     patch.mockClear()
     await setLanguage('ja')
@@ -46,6 +49,7 @@ describe('useUiLanguage', () => {
 
   it('存到帳號失敗時還原', async () => {
     vi.spyOn(authApi, 'updatePreferences').mockRejectedValue(new Error('x'))
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
     const auth = useAuthStore()
     auth.user = {
       account_id: 's1',
@@ -57,5 +61,6 @@ describe('useUiLanguage', () => {
     }
     await useUiLanguage().setLanguage('es')
     expect(auth.user?.preferred_language).toBe('zh-TW')
+    expect(invalidate).not.toHaveBeenCalled()
   })
 })
