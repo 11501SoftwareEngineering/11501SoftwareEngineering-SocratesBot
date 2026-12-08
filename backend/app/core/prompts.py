@@ -24,6 +24,7 @@ class PromptStage(StrEnum):
     PERSONAL_REPORT = "personal_report"
     CLASS_SUMMARY = "class_summary"
     DIALOGUE_CONTEXT_SUMMARY = "dialogue_context_summary"
+    DIALOGUE_LOOKUP = "dialogue_lookup"
 
 
 @dataclass(frozen=True)

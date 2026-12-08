@@ -14,6 +14,7 @@ from app.api.openapi_responses import (
     DIALOGUE_END_RESPONSES,
     DIALOGUE_READ_RESPONSES,
     DIALOGUE_STREAM_RESPONSES,
+    LOOKUP_ASK_RESPONSES,
 )
 from app.crud import user as user_crud
 from app.schemas.dialogue import (
@@ -24,7 +25,9 @@ from app.schemas.dialogue import (
     StreamDoneEvent,
     StreamMessageRequest,
 )
+from app.schemas.lookup import LookupHistoryResponse, LookupRequest, LookupResponse
 from app.services import dialogue as dialogue_service
+from app.services import lookup as lookup_service
 from app.services.model_client import OpenAIChatClient
 
 router = APIRouter(tags=["dialogue"])
@@ -129,4 +132,49 @@ async def end_dialogue(
         user_id=current_user.id,
         session_id=sessionId,
         action=payload.action,
+    )
+
+
+@router.get(
+    "/sessions/{sessionId}/lookups",
+    response_model=LookupHistoryResponse,
+    responses=DIALOGUE_READ_RESPONSES,
+)
+async def read_lookups(
+    sessionId: UUID,
+    current_user: ActiveUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> LookupHistoryResponse:
+    """Return this student's side lookup chat for the dialogue (#309)."""
+    return await lookup_service.read_lookups(
+        db, user_id=current_user.id, session_id=sessionId
+    )
+
+
+@router.post(
+    "/sessions/{sessionId}/lookups",
+    response_model=LookupResponse,
+    responses=LOOKUP_ASK_RESPONSES,
+)
+async def ask_lookup(
+    sessionId: UUID,
+    payload: LookupRequest,
+    current_user: ActiveUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> LookupResponse:
+    """Ask about a term or content of the dialogue without using a turn.
+
+    The answer explains; it does not answer the inquiry for the student.
+    Lookups are stored apart from the dialogue and never enter reports.
+    Retry with the same request_id to get the stored answer without a model call.
+    """
+    return await lookup_service.ask_lookup(
+        db,
+        OpenAIChatClient(),
+        user_id=current_user.id,
+        session_id=sessionId,
+        content=payload.content,
+        quote=payload.quote,
+        request_id=payload.request_id,
+        language=user_crud.preferred_language_code(current_user),
     )
