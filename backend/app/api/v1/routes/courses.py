@@ -149,11 +149,11 @@ async def list_members(
     current_user: ActiveUser,
     db: Annotated[AsyncSession, Depends(get_db)],
     role: Annotated[
-        Literal["student", "ta"] | None,
-        Query(description="`student` or `ta`; omit for both"),
+        Literal["teacher", "ta", "student"] | None,
+        Query(description="`teacher`, `ta` or `student`; omit for all three"),
     ] = None,
 ) -> list[CourseMemberListItem]:
-    """List students and/or TAs; an invalid ``role`` is rejected with 422."""
+    """List the teacher, TAs and students; an invalid ``role`` is rejected with 422."""
     return await courses_service.list_course_members(
         db, current_user, courseId, CourseRole(role) if role else None
     )

@@ -405,50 +405,80 @@ async def leave_course(db: AsyncSession, user: User, course_id: UUID) -> None:
         raise
 
 
+_MEMBER_ORDER = (CourseRole.TEACHER, CourseRole.TA, CourseRole.STUDENT)
+_DB_VALUE_BY_ROLE = {role: db_value for db_value, role in _ROLE_BY_DB_VALUE.items()}
+
+
 async def list_course_members(
     db: AsyncSession, user: User, course_id: UUID, role: CourseRole | None
 ) -> list[CourseMemberListItem]:
-    """List students and/or TAs.
+    """List the teacher, TAs and students in that order, each group by account.
 
-    ``role=student`` is open to the teacher and TAs with ``view_members``;
-    listing TAs (``role=ta`` or no filter) is teacher only.
+    Open to any member; TA permissions are shown only to the teacher. The sort is
+    stable, so each group keeps the account order from SQL.
 
     Raises:
-        HTTPException: 404 if the course is missing; 403 if not allowed.
+        HTTPException: 404 if the course is missing or ``user`` is not a member.
     """
-    if role is CourseRole.STUDENT:
-        await require_course_teacher_or_ta(
-            db, user, course_id, TaPermission.VIEW_MEMBERS
-        )
-        db_roles: tuple[str, ...] = (course_crud.MEMBERSHIP_STUDENT,)
-    else:
-        await require_course_teacher(db, user, course_id)
-        db_roles = (
-            (course_crud.MEMBERSHIP_TA,)
-            if role is CourseRole.TA
-            else (course_crud.MEMBERSHIP_STUDENT, course_crud.MEMBERSHIP_TA)
-        )
-    rows = await course_crud.list_course_members(db, course_id, roles=db_roles)
-    ta_permissions = await course_crud.list_ta_permissions(
-        db,
-        course_id=course_id,
-        user_ids=[
-            member.id
-            for member, membership in rows
-            if membership.role == course_crud.MEMBERSHIP_TA
-        ],
+    caller_role = await get_my_course_role(db, user, course_id)
+    if caller_role is None:
+        raise course_not_found()
+    requested_roles = (role,) if role else _MEMBER_ORDER
+
+    teacher_accounts = (
+        await course_crud.list_course_teachers(db, course_id)
+        if CourseRole.TEACHER in requested_roles
+        else []
     )
-    return [
+    db_membership_roles = tuple(
+        _DB_VALUE_BY_ROLE[requested_role]
+        for requested_role in requested_roles
+        if requested_role is not CourseRole.TEACHER
+    )
+    membership_rows = (
+        await course_crud.list_course_members(db, course_id, roles=db_membership_roles)
+        if db_membership_roles
+        else []
+    )
+    ta_user_ids = [
+        member_user.id
+        for member_user, membership in membership_rows
+        if membership.role == course_crud.MEMBERSHIP_TA
+    ]
+    ta_permissions_by_user = (
+        await course_crud.list_ta_permissions(
+            db, course_id=course_id, user_ids=ta_user_ids
+        )
+        if caller_role is CourseRole.TEACHER and ta_user_ids
+        else {}
+    )
+    teacher_members = [
         CourseMemberListItem(
-            user_id=member.id,
-            account_id=member.account_id,
-            name=member.name,
+            user_id=teacher.id,
+            account_id=teacher.account_id,
+            name=teacher.name,
+            role=CourseRole.TEACHER,
+            joined_at=None,
+        )
+        for teacher in teacher_accounts
+    ]
+    ta_and_student_members = [
+        CourseMemberListItem(
+            user_id=member_user.id,
+            account_id=member_user.account_id,
+            name=member_user.name,
             role=_ROLE_BY_DB_VALUE[membership.role],
             joined_at=membership.joined_at,
-            permissions=sort_permissions(ta_permissions.get(member.id, [])),
+            permissions=sort_permissions(
+                ta_permissions_by_user.get(member_user.id, [])
+            ),
         )
-        for member, membership in rows
+        for member_user, membership in membership_rows
     ]
+    return sorted(
+        [*teacher_members, *ta_and_student_members],
+        key=lambda member: _MEMBER_ORDER.index(member.role),
+    )
 
 
 async def remove_course_student(

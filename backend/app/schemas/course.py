@@ -101,10 +101,13 @@ class CourseMemberListItem(BaseModel):
     account_id: str = Field(examples=["alice"])
     name: str = Field(examples=["Alice"])
     role: CourseRole = Field(examples=[CourseRole.STUDENT])
-    joined_at: datetime = Field(examples=[_EXAMPLE_JOINED_AT])
+    joined_at: datetime | None = Field(
+        examples=[_EXAMPLE_JOINED_AT],
+        description="Null for teachers",
+    )
     permissions: list[TaPermission] = Field(
         default_factory=list,
-        description="TA permissions; empty for students",
+        description="TA permissions; empty when the caller is a student",
     )
 
 
