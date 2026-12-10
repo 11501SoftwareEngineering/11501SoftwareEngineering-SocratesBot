@@ -17,6 +17,8 @@ from app.crud import user as user_crud
 from app.models.course import Course, CourseMembership
 from app.models.user import User
 from app.schemas.course import (
+    CourseBlacklistAddRequest,
+    CourseBlacklistItem,
     CourseCreateRequest,
     CourseCreateResponse,
     CourseDetailResponse,
@@ -357,13 +359,14 @@ async def join_course(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Already a member of this course",
         )
-    prior = await course_crud.get_student_membership_row(
-        db, course_id=course.id, user_id=user.id
+    # Locked so a concurrent blacklist cannot slip in before the row is reactivated.
+    prior = await course_crud.get_membership(
+        db, course_id=course.id, user_id=user.id, for_update=True
     )
-    if prior is not None:
+    if prior is not None and prior.blocked_at is not None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot rejoin after leaving this course",
+            detail="Blacklisted from this course",
         )
     await _commit_student_enrollment(
         db,
@@ -497,8 +500,90 @@ async def remove_course_student(
         raise
 
 
+async def add_course_blacklist(
+    db: AsyncSession, teacher: User, course_id: UUID, payload: CourseBlacklistAddRequest
+) -> None:
+    """Blacklist a student, removing them if still active; idempotent.
+
+    Raises:
+        HTTPException: 404 course missing or the user never joined it; 403 not
+            the course teacher; 400 the user is a TA.
+    """
+    await require_course_teacher(db, teacher, course_id)
+    membership = await course_crud.get_membership(
+        db, course_id=course_id, user_id=payload.user_id, for_update=True
+    )
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Student not found",
+        )
+    if membership.role != course_crud.MEMBERSHIP_STUDENT:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only students can be blacklisted",
+        )
+    if membership.blocked_at is not None:
+        return
+    try:
+        await course_crud.blacklist_membership(db, membership, blocked_by=teacher.id)
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+
+async def list_course_blacklist(
+    db: AsyncSession, teacher: User, course_id: UUID | None
+) -> list[CourseBlacklistItem]:
+    """Blacklisted students in every course ``teacher`` teaches, newest first.
+
+    With ``course_id`` only that course is listed.
+
+    Raises:
+        HTTPException: with ``course_id``, 404 if it is not a course
+            ``teacher`` teaches, missing or not.
+    """
+    if course_id is not None and not await course_crud.is_course_instructor(
+        db, course_id=course_id, teacher_id=teacher.id
+    ):
+        raise course_not_found()
+    rows = await course_crud.list_blacklisted_members(
+        db, teacher_id=teacher.id, course_id=course_id
+    )
+    return [
+        CourseBlacklistItem(
+            course_id=course.id,
+            course_name=course.name,
+            user_id=member.id,
+            account_id=member.account_id,
+            name=member.name,
+            blocked_at=membership.blocked_at,
+            blocked_by=membership.blocked_by,
+        )
+        for course, member, membership in rows
+    ]
+
+
+async def remove_course_blacklist(
+    db: AsyncSession, teacher: User, course_id: UUID, user_id: UUID
+) -> None:
+    """Lift a student's blacklist; idempotent when not blacklisted."""
+    await require_course_teacher(db, teacher, course_id)
+    try:
+        lifted = await course_crud.unblacklist_membership_by_ids(
+            db, course_id=course_id, user_id=user_id
+        )
+        if lifted:
+            await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+
 _ALREADY_TA_DETAIL = "Already a TA of this course"
 _MEMBERSHIP_RACE_DETAIL = "Course membership changed concurrently; retry"
+_BLACKLISTED_DETAIL = "User is blacklisted; unblock before assigning as TA"
 
 
 def _ta_assign_rejected(detail: str) -> HTTPException:
@@ -552,6 +637,10 @@ def _is_active_ta(membership: CourseMembership | None) -> bool:
     )
 
 
+def _is_blacklisted(membership: CourseMembership | None) -> bool:
+    return membership is not None and membership.blocked_at is not None
+
+
 async def assign_course_ta(
     db: AsyncSession, teacher: User, course_id: UUID, payload: TaAssignRequest
 ) -> TaAssignResponse:
@@ -568,7 +657,8 @@ async def assign_course_ta(
 
     Raises:
         HTTPException: 404 course / account missing; 403 not the course
-            teacher; 400 already a TA here, a teacher account, or an admin.
+            teacher; 400 already a TA here, blacklisted here, a teacher
+            account, or an admin.
     """
     await require_course_teacher(db, teacher, course_id)
     target = await _require_assignable_account(db, payload.account_id)
@@ -583,6 +673,8 @@ async def assign_course_ta(
         )
         if _is_active_ta(membership):
             raise _ta_assign_rejected(_ALREADY_TA_DETAIL)
+        if _is_blacklisted(membership):
+            raise _ta_assign_rejected(_BLACKLISTED_DETAIL)
         return TaAssignResponse(
             user_id=target.id,
             account_id=target.account_id,
@@ -598,6 +690,8 @@ async def assign_course_ta(
     )
     if _is_active_ta(membership):
         raise _ta_assign_rejected(_ALREADY_TA_DETAIL)
+    if _is_blacklisted(membership):
+        raise _ta_assign_rejected(_BLACKLISTED_DETAIL)
 
     try:
         if membership is None:
@@ -659,8 +753,8 @@ async def revoke_course_ta(
 ) -> None:
     """Revoke a TA, delete their sessions in the course and remove them.
 
-    Like any removed student they cannot rejoin with the invite code; the
-    teacher can add them back as a student or assign them as a TA again.
+    Like any removed student they can rejoin with the invite code, and the
+    teacher can assign them as a TA again.
     """
     await require_course_teacher(db, teacher, course_id)
     membership = await _require_active_ta(db, course_id=course_id, user_id=user_id)
