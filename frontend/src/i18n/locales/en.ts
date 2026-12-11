@@ -18,6 +18,9 @@ export default {
     processing: 'Processing…',
     loading: 'Loading…',
     reload: 'Reload',
+    maintenanceNotice: 'The system is being updated. It will recover automatically in a moment.',
+    newVersionNotice: 'A new version is available. Refresh to use it.',
+    newVersionReload: 'Refresh',
     search: 'Search',
     clearSearch: 'Clear search',
     copied: 'Copied',
@@ -96,6 +99,7 @@ export default {
     removeFailed: 'Could not remove. Please try again later.',
     regenerateFailed: 'Could not regenerate. Please try again later.',
     api: {
+      maintenance: 'The system is being updated. Please try again shortly.',
       invalidLogin: 'Incorrect account or password',
       accountExists: 'This account name is already taken',
       accountReserved: 'This account name cannot be used',

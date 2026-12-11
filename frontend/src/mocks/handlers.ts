@@ -98,6 +98,8 @@ function route(
   return http[method](`${BASE}${path}`, async (info) => {
     const mode = group ? scenarios.groups[group] : 'normal'
     await delay(scenarios.latency)
+    // 模擬系統更新中：所有 API（含 /health）都回 nginx 會回的 503 maintenance
+    if (scenarios.maintenance) return fail(503, 'maintenance')
     if (mode === 'pending') await delay('infinite')
     if (mode === 'slow') await delay(3000)
     if (mode === 'error') return fail(500, 'Internal Server Error')
@@ -539,6 +541,11 @@ function conversationStatusJson(topic: DbTopic) {
 // ---------- 路由 ----------
 
 export const handlers = [
+  // ===== 健康檢查（前端在「系統更新中」時每 15 秒打一次）=====
+  route(null, 'get', '/health', () =>
+    HttpResponse.json({ status: 'ok', database: 'ok', redis: 'ok' }),
+  ),
+
   // ===== 登入、註冊、帳號 =====
   route('auth', 'post', '/auth/register', async ({ request }) => {
     const data = await body<{ account_id: string; password: string; name: string }>(request)

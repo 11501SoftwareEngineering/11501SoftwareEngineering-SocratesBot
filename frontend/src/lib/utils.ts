@@ -31,6 +31,8 @@ export function cn(...inputs: ClassValue[]) {
 // 後端新增錯誤訊息時，把英文原文加進來，再到語言檔加上翻譯。
 // 用 [英文原文, key] 的清單建 Map（不用物件屬性，避免 SonarCloud 把含 password 的屬性誤判成寫死的密碼）
 const API_ERROR_KEYS = new Map<string, string>([
+  // 系統更新中（nginx 在後端暫時不在時回 503 maintenance；畫面上方另有橫幅）
+  ['maintenance', 'maintenance'],
   ['Invalid account or password', 'invalidLogin'],
   ['Account already exists', 'accountExists'],
   ['Account name reserved', 'accountReserved'],

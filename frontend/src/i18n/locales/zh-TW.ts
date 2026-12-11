@@ -23,6 +23,9 @@ export default {
     processing: '處理中…',
     loading: '載入中…',
     reload: '重新載入',
+    maintenanceNotice: '系統更新中，稍後會自動恢復。',
+    newVersionNotice: '有新版本，重新整理即可使用。',
+    newVersionReload: '重新整理',
     search: '搜尋',
     clearSearch: '清除搜尋',
     copied: '已複製',
@@ -101,6 +104,7 @@ export default {
     removeFailed: '移除失敗，請稍後再試',
     regenerateFailed: '重新產生失敗，請稍後再試',
     api: {
+      maintenance: '系統更新中，請稍後再試',
       invalidLogin: '帳號或密碼錯誤',
       accountExists: '這個帳號已經有人使用',
       accountReserved: '這個帳號名稱不能使用',

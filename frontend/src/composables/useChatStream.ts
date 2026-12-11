@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { fetchEventSource } from '@microsoft/fetch-event-source'
 import { API_BASE_URL, apiClient } from '@/api/client'
+import { isMaintenanceResponse, reportMaintenance } from '@/api/serviceStatus'
 import type { DialogueStatus, LifecycleFields } from '@/api/sessions'
 
 /** done 事件（docs/API功能規格.md v0.2「發送回答並串流接收 AI 回覆」） */
@@ -122,6 +123,7 @@ async function openStream(
         async onopen(response) {
           if (response.ok) return
           const data = await response.json().catch(() => ({}))
+          if (isMaintenanceResponse(response.status, data)) reportMaintenance()
           throw new StreamError(response.status, data)
         },
         onmessage(event) {
