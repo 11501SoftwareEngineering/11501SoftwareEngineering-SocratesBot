@@ -201,8 +201,14 @@ const studentName = computed(() => authStore.user?.name ?? t('common.student'))
                 :from="message.sender"
                 :name="message.sender === 'student' ? studentName : undefined"
                 :pending="message.pending"
+                :pending-label="
+                  message.progress ? t(`chat.progress.${message.progress}`) : undefined
+                "
                 >{{ message.content }}
-                <template v-if="message.sender === 'ai' && !message.pending" #after>
+                <template
+                  v-if="message.sender === 'ai' && !message.pending && !message.streaming"
+                  #after
+                >
                   <SpeakButton :id="message.message_id" :text="message.content" />
                 </template>
               </ChatBubble>

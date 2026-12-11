@@ -310,3 +310,179 @@ async def test_opening_has_own_schema_key_and_task_limits():
     )
     assert result["opening_message"] == "What would change your view?"
     assert limits_for("inquiry_opening").timeout_s == 45
+
+
+def _stream(*chunks: dict | str) -> httpx.Response:
+    """An OpenRouter-style SSE body: keep-alive comment, chunks, then [DONE]."""
+    lines = [": OPENROUTER PROCESSING", ""]
+    for chunk in chunks:
+        lines += [f"data: {chunk if isinstance(chunk, str) else json.dumps(chunk)}", ""]
+    lines += ["data: [DONE]", ""]
+    return httpx.Response(
+        200,
+        headers={"content-type": "text/event-stream"},
+        content="\n".join(lines).encode(),
+    )
+
+
+def _delta(content: str, finish_reason: str | None = None) -> dict:
+    return {
+        "id": "gen-stream-1",
+        "model": "gpt-test",
+        "choices": [
+            {"index": 0, "delta": {"content": content}, "finish_reason": finish_reason}
+        ],
+    }
+
+
+def _split_json(value: dict, size: int = 5) -> list[dict]:
+    raw = json.dumps(value)
+    return [_delta(raw[i : i + size]) for i in range(0, len(raw), size)]
+
+
+async def _stream_object(handler, pieces: list[str]) -> dict:
+    async def collect(piece: str) -> None:
+        pieces.append(piece)
+
+    return await _client(handler).stream_object(
+        name="dialogue_planning",
+        schema={"type": "object"},
+        instructions="Reply",
+        material=DIALOGUE,
+        on_content=collect,
+    )
+
+
+async def test_stream_object_forwards_pieces_and_returns_the_parsed_object(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    reply = {"method": "present_counterexample", "content": "What if 中文\nchanged?"}
+    seen: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content)
+        usage = {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 4}}
+        return _stream(*_split_json(reply), _delta("", finish_reason="stop"), usage)
+
+    pieces: list[str] = []
+    parsed = await _stream_object(handler, pieces)
+
+    assert parsed == reply
+    assert len(pieces) > 1
+    assert "".join(pieces) == json.dumps(reply)
+    assert seen["body"]["stream"] is True
+    assert seen["body"]["stream_options"] == {"include_usage": True}
+
+
+async def test_stream_object_usage_reaches_the_usage_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import ai_usage
+
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    finished: list[dict] = []
+
+    async def begin(*_args):
+        return "event-1"
+
+    async def finish(_event_id, response):
+        finished.append(ai_usage.usage_fields(response))
+
+    monkeypatch.setattr(ai_usage, "begin", begin)
+    monkeypatch.setattr(ai_usage, "finish", finish)
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        usage = {
+            "choices": [],
+            "usage": {"prompt_tokens": 3, "completion_tokens": 4, "total_tokens": 7},
+        }
+        return _stream(*_split_json({"content": "ok"}), usage)
+
+    await _stream_object(handler, [])
+
+    assert finished == [
+        {"http_status": 200, "input_tokens": 3, "output_tokens": 4, "total_tokens": 7}
+    ]
+
+
+async def test_stream_object_retries_429_before_any_content(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return httpx.Response(
+                429, headers={"Retry-After": "0"}, json={"error": {"message": "busy"}}
+            )
+        return _stream(*_split_json({"content": "after retry"}))
+
+    pieces: list[str] = []
+    assert await _stream_object(handler, pieces) == {"content": "after retry"}
+    assert calls == 2
+    assert "".join(pieces) == json.dumps({"content": "after retry"})
+
+
+@pytest.mark.parametrize(
+    ("chunks", "reason"),
+    [
+        (
+            [_delta('{"content":"cut'), _delta("", finish_reason="length")],
+            "output_truncated",
+        ),
+        (
+            [
+                _delta('{"content":"half'),
+                {
+                    "error": {"code": 502, "message": DIALOGUE},
+                    "choices": [{"delta": {}, "finish_reason": "error"}],
+                },
+            ],
+            "provider_error",
+        ),
+        ([_delta('{"content":"x"}'), "not json"], "invalid_stream_chunk"),
+        ([_delta('{"content":"never closed')], "invalid_output_json"),
+    ],
+)
+async def test_stream_object_failures_raise_model_call_error(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    chunks: list,
+    reason: str,
+) -> None:
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    caplog.set_level(logging.DEBUG)
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return _stream(*chunks)
+
+    with pytest.raises(ModelCallError) as caught:
+        await _stream_object(handler, [])
+
+    assert caught.value.reason == reason
+    assert DIALOGUE not in caplog.text
+
+
+async def test_stream_object_error_status_does_not_stream(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(502, json={"error": {"message": DIALOGUE}})
+
+    pieces: list[str] = []
+    with pytest.raises(ModelCallError) as caught:
+        await _stream_object(handler, pieces)
+
+    assert caught.value.status_code == 502
+    assert pieces == []

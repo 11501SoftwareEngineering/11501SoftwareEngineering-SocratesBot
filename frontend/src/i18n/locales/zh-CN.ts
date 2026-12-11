@@ -431,6 +431,12 @@ export default {
     closed: '老师已经结束这个活动的作答',
     abandoned: '你已经放弃这次探究，不能再回答',
     thinking: '导鱿正在思考',
+    thinkingSeconds: '{n} 秒',
+    progress: {
+      understanding: '正在理解你的回答',
+      analyzing: '正在分析',
+      planning: '正在想下一个问题',
+    },
     placeholder: '输入回答...',
     inputLabel: '输入回答',
     send: '送出',

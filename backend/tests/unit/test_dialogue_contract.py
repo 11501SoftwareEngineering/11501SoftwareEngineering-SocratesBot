@@ -6,9 +6,10 @@ from uuid import uuid4
 import pytest
 from fastapi.encoders import jsonable_encoder
 
-from app.api.v1.routes.student_sessions import _sse
 from app.main import app
 from app.schemas.dialogue import StreamDone, StreamDoneEvent
+from app.services.dialogue import done_event
+from app.services.reply_stream import text_event
 
 
 def decode_events(wire: str) -> list[tuple[str, str]]:
@@ -48,7 +49,7 @@ def test_sse_preserves_text_and_has_one_terminal_event(text):
         is_completed=False,
         awaiting_end_consent=True,
     )
-    events = decode_events("".join(_sse(done)))
+    events = decode_events(text_event(done.text) + done_event(done))
     assert events[0] == ("message", text.replace("\r\n", "\n").replace("\r", "\n"))
     assert len(events) == 2 and events[1][0] == "done"
     assert json.loads(events[1][1]) == StreamDoneEvent.model_validate(
@@ -66,8 +67,11 @@ def test_openapi_matches_sse_transport_and_terminal_payload():
     assert event_schema == jsonable_encoder(
         StreamDoneEvent.model_json_schema(), exclude_none=True
     )
+    assert set(response["x-sse-events"]) == {"progress", "message", "done", "error"}
     events = decode_events(response["content"]["text/event-stream"]["example"])
-    StreamDoneEvent.model_validate(json.loads(events[1][1]))
+    names = [name for name, _ in events]
+    assert names == ["progress"] * 3 + ["message"] * 2 + ["done"]
+    StreamDoneEvent.model_validate(json.loads(events[-1][1]))
 
 
 @pytest.mark.parametrize(

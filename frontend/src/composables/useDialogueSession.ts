@@ -11,16 +11,23 @@ import {
   type EndingReason,
   type SessionMessage,
 } from '@/api/sessions'
-import { useChatStream } from '@/composables/useChatStream'
+import { useChatStream, type ReplyStage, type StreamDone } from '@/composables/useChatStream'
 import { playEndingTransition } from '@/composables/useEndingTransition'
 import { prefersReducedMotion } from '@/composables/useTactile'
+import { createTypewriter, type Typewriter } from '@/composables/useTypewriter'
 import { useCourseTopics } from '@/composables/useCourse'
 import { getApiErrorMessage } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
 
-/** 畫面上的訊息：AI 回覆串流還沒收到第一段時 pending 是 true */
+/**
+ * 畫面上的訊息：
+ * - pending：AI 回覆還沒有文字（顯示「…」），progress 是後端回報的階段（正在理解你的回答／正在分析／正在想下一個問題）
+ * - streaming：已經開始出現文字、還沒打完（文字還在增加）
+ */
 export interface DisplayMessage extends SessionMessage {
   pending?: boolean
+  progress?: ReplyStage
+  streaming?: boolean
 }
 
 /** 減少動態效果時：結束分隔線停留多久再跳到報告頁 */
@@ -98,6 +105,12 @@ export function useDialogueSession(options: {
 
   // 2. 歷史訊息
   const { isStreaming, streamMessage } = useChatStream()
+  /** 串流已經結束，但打字機還在把字顯示出來 */
+  const typing = ref(false)
+  /** 回覆還沒結束（串流中或還在打字）：不能送出、不重新讀訊息、先不跳出達成目標視窗 */
+  const replying = computed(() => isStreaming.value || typing.value)
+  let typer: Typewriter | undefined
+  onBeforeUnmount(() => typer?.stop())
   /**
    * 開場訊息翻譯失敗（502／503／逾時）時，學生按「載入原文」→ 改用老師的原文，不再卡在錯誤畫面。
    * 學生換語言時重設，讓後端再翻譯一次。
@@ -117,7 +130,7 @@ export function useDialogueSession(options: {
       showingOriginal.value = original
       return data
     },
-    enabled: () => !!sessionId.value && !isStreaming.value,
+    enabled: () => !!sessionId.value && !replying.value,
     retry: false,
     // 串流進行中不要被重新整理的資料蓋掉
     refetchOnWindowFocus: false,
@@ -237,7 +250,7 @@ export function useDialogueSession(options: {
   let pendingRequest: { text: string; id: string } | null = null
 
   async function send(text: string) {
-    if (!sessionId.value || isStreaming.value) return
+    if (!sessionId.value || replying.value) return
     options.onBeforeSend?.()
     sendError.value = ''
     draft.value = ''
@@ -257,31 +270,57 @@ export function useDialogueSession(options: {
       content: '',
       created_at: now,
       pending: true,
+      streaming: true,
     })
     // 拿 reactive 版本的物件來改，畫面才會跟著更新
     const reply = messages.value[messages.value.length - 1] as DisplayMessage
+    // 收到的文字交給打字機，照穩定的速度一個字一個字顯示（減少動態效果時收到就顯示）
+    const writer = createTypewriter(
+      (shown) => {
+        reply.content = shown
+      },
+      { instant: prefersReducedMotion() },
+    )
+    typer = writer
+    typing.value = true
 
+    // 用物件裝：TypeScript 不會把 callback 裡的賦值算進流程分析，直接用變數會被當成永遠是 undefined
+    const result: { done?: StreamDone } = {}
     try {
       await streamMessage(sessionId.value, text, requestId, {
+        onProgress: (stage) => {
+          reply.progress = stage
+        },
         onChunk: (chunk) => {
           reply.pending = false
-          reply.content += chunk
+          reply.progress = undefined
+          writer.push(chunk)
         },
         onDone: (done) => {
-          reply.message_id = done.message_id
-          usedTurns.value = done.completed_turns
-          if (done.session_status) status.value = done.session_status
-          else if (done.is_completed) status.value = 'completed'
-          endingReason.value = done.ending_reason ?? null
-          awaitingConsent.value = status.value === 'open' && done.awaiting_end_consent
-          canFinishEarly.value = !!done.can_finish_early
-          if (done.goal_reached !== undefined) goalReached.value = done.goal_reached
+          result.done = done
         },
       })
+      // 字全部打完才算這則回覆結束：朗讀按鈕、結束分隔線、達成目標視窗都等打字機
+      await writer.drain()
+      // 回覆打完才套用這一回合的結果：回合數、是否詢問結束都跟著文字一起更新
+      if (result.done) {
+        const done = result.done
+        reply.message_id = done.message_id
+        usedTurns.value = done.completed_turns
+        if (done.session_status) status.value = done.session_status
+        else if (done.is_completed) status.value = 'completed'
+        endingReason.value = done.ending_reason ?? null
+        awaitingConsent.value = status.value === 'open' && done.awaiting_end_consent
+        canFinishEarly.value = !!done.can_finish_early
+        if (done.goal_reached !== undefined) goalReached.value = done.goal_reached
+      }
       reply.pending = false
+      reply.progress = undefined
+      reply.streaming = false
       pendingRequest = null
       if (finished.value) markFinished()
     } catch (err) {
+      writer.stop()
       // 斷線或失敗：用後端的紀錄校準
       // - 回合數增加：回覆其實已經存好了
       // - 狀態變了：例如老師結束了對話（ended，回合數不變），或對話被關閉 → 照後端的狀態，不能再回答
@@ -304,6 +343,8 @@ export function useDialogueSession(options: {
       messages.value = messages.value.filter((m) => !m.message_id.endsWith(`-${stamp}`))
       draft.value = text
       sendError.value = getApiErrorMessage(err, t('chat.noReply'))
+    } finally {
+      typing.value = false
     }
   }
 
@@ -338,9 +379,9 @@ export function useDialogueSession(options: {
     consentOpen.value = true
   }
   watch(
-    [awaitingConsent, isStreaming, consentDeclined],
-    ([awaiting, streaming, declined]) => {
-      if (awaiting && !streaming && !declined) openConsent()
+    [awaitingConsent, replying, consentDeclined],
+    ([awaiting, busy, declined]) => {
+      if (awaiting && !busy && !declined) openConsent()
     },
     { immediate: true },
   )
@@ -438,7 +479,8 @@ export function useDialogueSession(options: {
     // 送出
     draft,
     sendError,
-    isStreaming,
+    /** 回覆還沒結束（串流中或還在打字） */
+    isStreaming: replying,
     send,
     // 達成目標視窗
     consentOpen,

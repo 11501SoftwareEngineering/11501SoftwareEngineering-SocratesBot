@@ -444,9 +444,13 @@ version: 0.2
 - 呼叫方式: POST /sessions/{sessionId}/messages/stream
 - 授權: 本人
 - 輸入資料: `content`（最多 6000 字元，不可空白）, `request_id`
-- 成功回應: 串流事件
-    - 未命名事件（標準事件類型 `message`）: 整段回覆文字，多個 data 行以 LF 接合；不是每個網路 chunk 一個事件。模型與交易完成後才開始 SSE
-    - `done` 事件: `message_id`, `completed_turns`, `is_completed`, `awaiting_end_consent`, `session_status`, `goal_reached`, `report_eligible`, `ending_reason`, `can_finish_early`
+- 成功回應: 串流事件（回覆邊生成邊送出）
+    - `progress` 事件（零到多個，在文字之前）: 等待期間的進度，data 為 `{"stage": "understanding" | "analyzing" | "planning"}`，依序是「理解回答」→「分析」→「想下一個問題」。只用來顯示等待狀態，不影響回覆內容；缺少某個階段（例如離題或要求補理由時沒有 analyzing）是正常的，前端忽略不認得的 stage
+    - 未命名事件（標準事件類型 `message`）: 回覆的下一段文字。每個事件的多個 data 行以 LF 接合，再把所有事件依序接起來就是整段回覆；一個事件不等於一個網路 chunk，也不保證一個字一個事件。判斷有效性與進度分析的模型呼叫先完成，產生回覆文字的那次呼叫才邊生成邊送
+    - `done` 事件（最後一個）: 回覆已驗證並存好。`message_id`, `completed_turns`, `is_completed`, `awaiting_end_consent`, `session_status`, `goal_reached`, `report_eligible`, `ending_reason`, `can_finish_early`
+    - `error` 事件（最後一個）: 串流開始後才失敗（可能還沒送出任何文字），例如模型呼叫失敗、輸出驗證失敗、超過上下文預算、生成期間狀態已變更。data 為 `{"status": 409, "detail": "Dialogue changed while replying"}`，status/detail 與原本的 JSON 錯誤相同。這一回合沒有存：前端丟掉這則回覆，重新讀取歷史訊息，用同一個 `request_id` 重送
+    - 回覆離題時是固定的說明文字，整段放在一個事件
+    - 學生中途斷線時，後端仍會把這一回合產生完並存好；之後用同一個 `request_id` 重送會重播已存的回覆
 - 錯誤:
     - 訊息內容為空或超過上限 (422)
     - 查無此對話或非本人 (404)
@@ -454,7 +458,7 @@ version: 0.2
     - 同一 Session 有其他請求進行中，或生成期間狀態已變更 (409)
     - 超過上下文預算 (413)
     - AI 服務失敗或 tokenizer 不支援 (502／503)
-    - SSE 開始前的錯誤為 JSON HTTP 回應，先檢查 status/content-type
+    - 不需要呼叫模型的檢查（404、400、409 忙碌中、422、課程 key 無法讀取的 503）仍是 JSON HTTP 回應，先檢查 status/content-type；串流一開始（HTTP 200）之後，包含 413、502、503 模型錯誤與 409 狀態已變更，都改成 `error` 事件，status/detail 與 JSON 錯誤相同
 
 ### 結束或繼續對話
 - 功能說明: 達成探究目標時學生同意結束或選擇繼續；或退出探究（outcome 標記 `abandoned`，不列完成、不產生報告）
