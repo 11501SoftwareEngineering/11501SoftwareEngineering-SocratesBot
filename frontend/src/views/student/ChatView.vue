@@ -285,9 +285,7 @@ async function handleSend(text: string) {
     // 斷線或失敗：用後端的紀錄校準
     // - 回合數增加：回覆其實已經存好了
     // - 狀態變了：例如老師結束了對話（ended，回合數不變），或對話被關閉 → 照後端的狀態，不能再回答
-    const fresh = await sessionsApi
-      .messages(id, { original: showOriginal.value })
-      .catch(() => null)
+    const fresh = await sessionsApi.messages(id, { original: showOriginal.value }).catch(() => null)
     if (
       fresh &&
       (fresh.completed_turns > usedTurns.value || fresh.session_status !== status.value)
