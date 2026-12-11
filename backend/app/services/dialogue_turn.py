@@ -296,12 +296,22 @@ def brief_of(topic: Topic) -> dict[str, Any]:
     }
 
 
-def planning_material(topic: Topic, transcript: str) -> str:
+def dialogue_language(topic: Topic, language: str | None = None) -> str:
+    """The language the tutor replies in.
+
+    The student's own preferred language wins; without one, fall back to the
+    activity's content language and then the configured default.
+    """
+    return language or topic.content_language or settings.DEFAULT_LANGUAGE_CODE
+
+
+def planning_material(
+    topic: Topic, transcript: str, language: str | None = None
+) -> str:
     return json.dumps(
         {
             "approvedInquiryBrief": brief_of(topic),
-            "interfaceLanguage": topic.content_language
-            or settings.DEFAULT_LANGUAGE_CODE,
+            "interfaceLanguage": dialogue_language(topic, language),
             "dialogueRecord": transcript,
         },
         ensure_ascii=False,
@@ -345,9 +355,13 @@ async def run_turn(
     validity_model: str,
     api_key: str | None = None,
     previous_answers: list[ReasonAnswer] | None = None,
+    language: str | None = None,
 ) -> TurnResult:
-    """Run validity, status, and the appropriate reply task."""
-    language = topic.content_language or settings.DEFAULT_LANGUAGE_CODE
+    """Run validity, status, and the appropriate reply task.
+
+    ``language`` is the student's preferred language; None uses the topic's.
+    """
+    language = dialogue_language(topic, language)
     answer_material = {
         "interfaceLanguage": language,
         "question": question,
@@ -447,7 +461,7 @@ async def run_turn(
         name="dialogue_planning",
         schema=PLANNING_SCHEMA,
         instructions=prompts.dialogue.instructions,
-        material=planning_material(topic, transcript_material),
+        material=planning_material(topic, transcript_material, language),
         model=model_id,
         max_tokens=prompts.dialogue.max_output_tokens,
         api_key=api_key,
@@ -493,6 +507,7 @@ async def catch_up_progress(
     messages: list[DialogueMessage],
     model_id: str,
     api_key: str | None = None,
+    language: str | None = None,
 ) -> dict[str, Any]:
     """Build the starting progress for a session that began before progress existed.
 
@@ -500,7 +515,7 @@ async def catch_up_progress(
     on its first turn after this change, so older dialogues can become ready on
     the same terms as new ones.
     """
-    language = topic.content_language or settings.DEFAULT_LANGUAGE_CODE
+    language = dialogue_language(topic, language)
     ai_diagnostics.emit(
         "progress_catch_up_started",
         task="dialogue_status",

@@ -408,6 +408,13 @@ export default {
     title: 'Forschung - {title}',
     noReply: 'SocratesBot hat nicht geantwortet. Bitte erneut senden.',
     loadError: 'Dialog konnte nicht geöffnet werden',
+    translationFailed:
+      'Die Eröffnungsnachricht konnte gerade nicht übersetzt werden. Bitte erneut versuchen oder den Originaltext der Lehrkraft anzeigen.',
+    translationRetry: 'Erneut übersetzen',
+    translationRetrying: 'Wird übersetzt…',
+    showOriginal: 'Original anzeigen',
+    showingOriginal:
+      'Die Übersetzung ist gerade nicht verfügbar. Angezeigt wird der Originaltext der Lehrkraft.',
     log: 'Dialogverlauf',
     goalReachedTitle: 'Ihr Begleiter ist zufrieden!',
     goalReachedDescription:

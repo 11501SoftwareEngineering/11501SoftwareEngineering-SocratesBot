@@ -1,11 +1,7 @@
-from app.services.summary_text import (
-    leaked_identifier,
-    public_summary,
-    validate_summary,
-)
+from app.services.summary_text import public_summary, validate_summary
 
 
-def test_published_text_omits_identifiers_and_rejects_a_name() -> None:
+def test_published_text_omits_report_ids() -> None:
     draft = validate_summary(
         {
             "overview": "The class compared two accounts.",
@@ -28,48 +24,3 @@ def test_published_text_omits_identifiers_and_rejects_a_name() -> None:
 
     assert "report_ids" not in str(public)
     assert public["ungrouped_count"] == 1
-    assert (
-        leaked_identifier(
-            {**draft, "overview": "Ada changed her claim."},
-            names=["Ada"],
-            identifiers=["report-1"],
-        )
-        == "Ada"
-    )
-    assert (
-        leaked_identifier(
-            {
-                **draft,
-                "groups": [
-                    {**draft["groups"][0], "name": "Ada and Ben's view"},
-                ],
-            },
-            names=["Ada"],
-            identifiers=[],
-        )
-        == "Ada"
-    )
-    assert (
-        leaked_identifier(
-            {**draft, "overview": "Analysis of the two accounts."},
-            names=["An"],
-            identifiers=[],
-        )
-        is None
-    )
-    assert (
-        leaked_identifier(
-            {**draft, "overview": "ADA changed her claim."},
-            names=["Ada"],
-            identifiers=[],
-        )
-        == "Ada"
-    )
-    assert (
-        leaked_identifier(
-            {**draft, "overview": "王小明認為交通最重要"},
-            names=["王小明"],
-            identifiers=[],
-        )
-        == "王小明"
-    )

@@ -101,10 +101,32 @@ class CourseMemberListItem(BaseModel):
     account_id: str = Field(examples=["alice"])
     name: str = Field(examples=["Alice"])
     role: CourseRole = Field(examples=[CourseRole.STUDENT])
-    joined_at: datetime = Field(examples=[_EXAMPLE_JOINED_AT])
+    joined_at: datetime | None = Field(
+        examples=[_EXAMPLE_JOINED_AT],
+        description="Null for teachers",
+    )
     permissions: list[TaPermission] = Field(
         default_factory=list,
-        description="TA permissions; empty for students",
+        description="TA permissions; empty when the caller is a student",
+    )
+
+
+class CourseBlacklistAddRequest(BaseModel):
+    user_id: UUID = Field(examples=[_EXAMPLE_USER_ID])
+
+
+class CourseBlacklistItem(BaseModel):
+    course_id: UUID = Field(examples=[_EXAMPLE_COURSE_ID])
+    course_name: str = Field(examples=["Software Engineering"])
+    user_id: UUID = Field(examples=[_EXAMPLE_USER_ID])
+    account_id: str = Field(examples=["alice"])
+    name: str = Field(examples=["Alice"])
+    blocked_at: datetime = Field(examples=[_EXAMPLE_JOINED_AT])
+    blocked_by: UUID | None = Field(
+        examples=[None],
+        description=(
+            "Teacher who blacklisted the student; null once that account is deleted"
+        ),
     )
 
 

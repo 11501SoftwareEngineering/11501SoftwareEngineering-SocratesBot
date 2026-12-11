@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +15,7 @@ from app.api.openapi_responses import (
     DIALOGUE_READ_RESPONSES,
     DIALOGUE_STREAM_RESPONSES,
 )
+from app.crud import user as user_crud
 from app.schemas.dialogue import (
     DialogueHistoryResponse,
     EndDialogueRequest,
@@ -45,18 +46,32 @@ def _sse(done: StreamDone) -> Iterator[str]:
 @router.get(
     "/sessions/{sessionId}/messages",
     response_model=DialogueHistoryResponse,
-    responses=DIALOGUE_READ_RESPONSES,
+    responses={
+        **DIALOGUE_READ_RESPONSES,
+        502: {"description": "Opening translation failed"},
+        503: {"description": "Opening translation temporarily unavailable"},
+    },
 )
 async def read_dialogue_messages(
     sessionId: UUID,
     current_user: ActiveUser,
     db: Annotated[AsyncSession, Depends(get_db)],
+    original: Annotated[
+        bool,
+        Query(
+            description=(
+                "Skip the opening translation and return the teacher's original text. "
+                "Fallback for students when the translation returns 502/503."
+            )
+        ),
+    ] = False,
 ) -> DialogueHistoryResponse:
     """Return this student's messages for the dialogue."""
     return await dialogue_service.read_history(
         db,
         user_id=current_user.id,
         session_id=sessionId,
+        language=None if original else user_crud.preferred_language_code(current_user),
     )
 
 
@@ -86,6 +101,7 @@ async def stream_dialogue_reply(
         session_id=sessionId,
         content=payload.content,
         request_id=payload.request_id,
+        language=user_crud.preferred_language_code(current_user),
     )
     return StreamingResponse(_sse(done), media_type="text/event-stream")
 
