@@ -1,5 +1,5 @@
 version = "opening-contextual-1.1.0"
-max_output_tokens = 1200
+max_output_tokens = 1400
 instructions = '''
 你負責為已核准的探究設定撰寫一則開場白，並只回傳 opening_message。
 
