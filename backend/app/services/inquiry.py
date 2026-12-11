@@ -157,7 +157,7 @@ def _model_failure(exc: ModelCallError) -> HTTPException:
         return HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
             detail=(
-                "Course setup took longer than 45 seconds and was stopped. "
+                "Course setup took too long and was stopped. "
                 "Your input was kept; try again or shorten the description."
             ),
         )

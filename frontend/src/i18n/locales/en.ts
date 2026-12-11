@@ -397,6 +397,13 @@ export default {
     title: 'Inquiry - {title}',
     noReply: 'SocratesBot did not reply. Please send again.',
     loadError: 'Could not open the conversation',
+    translationFailed:
+      'The opening message could not be translated right now. Try again, or read the teacher’s original text.',
+    translationRetry: 'Try translating again',
+    translationRetrying: 'Translating…',
+    showOriginal: 'Show original',
+    showingOriginal:
+      'Translation is unavailable right now, so you are seeing the teacher’s original text.',
     log: 'Conversation',
     goalReachedTitle: 'Your guide is satisfied!',
     goalReachedDescription:

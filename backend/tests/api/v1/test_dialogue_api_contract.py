@@ -160,3 +160,63 @@ def test_setup_serializes_missing_values_as_omitted(
     assert response.status_code == 200
     assert response.json()["setup"] == {"exclusions": "unspecified"}
     assert "model_id" not in response.json()
+
+
+def test_stream_uses_the_students_preferred_language(
+    auth_client, store, course_route_db, monkeypatch
+):
+    bearer, _ = _login(auth_client, store, "lang-student", UserRole.USER)
+    headers = {"Authorization": bearer}
+    send = AsyncMock(side_effect=HTTPException(404, "Session not found"))
+    monkeypatch.setattr(dialogue, "send_reply", send)
+    path = f"/api/v1/sessions/{uuid4()}/messages/stream"
+    body = {"content": "A reason", "request_id": str(uuid4())}
+
+    auth_client.post(path, headers=headers, json=body)
+    assert send.call_args.kwargs["language"] == "zh-TW"
+
+    patched = auth_client.patch(
+        "/api/v1/users/me/preferences",
+        headers=headers,
+        json={"preferred_language": "en"},
+    )
+    assert patched.status_code == 200
+    auth_client.post(path, headers=headers, json=body)
+    assert send.call_args.kwargs["language"] == "en"
+
+    read = AsyncMock(side_effect=HTTPException(404, "Session not found"))
+    monkeypatch.setattr(dialogue, "read_history", read)
+    history_path = f"/api/v1/sessions/{uuid4()}/messages"
+    auth_client.get(history_path, headers=headers)
+    assert read.call_args.kwargs["language"] == "en"
+    patched = auth_client.patch(
+        "/api/v1/users/me/preferences",
+        headers=headers,
+        json={"preferred_language": "es"},
+    )
+    assert patched.status_code == 200
+    auth_client.get(history_path, headers=headers)
+    assert read.call_args.kwargs["language"] == "es"
+
+
+def test_history_original_skips_opening_translation(
+    auth_client, store, course_route_db, monkeypatch
+):
+    """Students can fall back to the original opening when translation fails."""
+    bearer, _ = _login(auth_client, store, "original-student", UserRole.USER)
+    headers = {"Authorization": bearer}
+    patched = auth_client.patch(
+        "/api/v1/users/me/preferences",
+        headers=headers,
+        json={"preferred_language": "en"},
+    )
+    assert patched.status_code == 200
+    read = AsyncMock(side_effect=HTTPException(404, "Session not found"))
+    monkeypatch.setattr(dialogue, "read_history", read)
+    history_path = f"/api/v1/sessions/{uuid4()}/messages"
+
+    auth_client.get(history_path, headers=headers, params={"original": "true"})
+    assert read.call_args.kwargs["language"] is None
+
+    auth_client.get(history_path, headers=headers, params={"original": "false"})
+    assert read.call_args.kwargs["language"] == "en"
