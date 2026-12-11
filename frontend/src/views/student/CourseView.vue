@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * 學生：課程頁（探究活動列表）。對應 Figma「P06_Student_Course」（node 171:257）。
- * API：GET /courses/{courseId}（課程描述）、GET /courses/{courseId}/topics
+ * 標題右邊顯示「授課教師：○○」（#310）
+ * API：GET /courses/{courseId}（課程描述、授課教師）、GET /courses/{courseId}/topics
  *
  * 活動卡片的狀態和連結：
  *   還沒開始 → 尚未開始、「開始探究 →」
@@ -91,7 +92,16 @@ function cardFor(topic: TopicListItem) {
       :title="course?.name ?? data?.name ?? t('common.course')"
       :breadcrumbs="[{ label: t('common.myCourses'), to: { name: 'StudentCourses' } }]"
       :description="course?.description"
-    />
+      align-baseline
+    >
+      <!-- #310：學生看得到授課老師（跟老師課程頁的課程代碼放在同一個位置）。
+           照 Figma 和標題的字底部（基線）對齊。 -->
+      <template v-if="course?.teacher_name" #after-title>
+        <span class="text-header text-foreground">{{
+          t('courses.teacherLine', { name: course.teacher_name })
+        }}</span>
+      </template>
+    </PageTitle>
 
     <section class="mt-4 flex flex-col gap-2">
       <SectionHeading :title="t('activity.title')" :count="data?.topics.length ?? 0" />

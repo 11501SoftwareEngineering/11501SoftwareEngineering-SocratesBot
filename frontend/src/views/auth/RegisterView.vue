@@ -64,7 +64,7 @@ function handleSubmit() {
 <template>
   <AuthCard>
     <!-- Figma「P03_Register」：Logo 210px；標籤寬 165px -->
-    <AppLogo :size="210" class="mx-auto" />
+    <AppLogo :size="210" no-background class="mx-auto" />
 
     <form class="mt-5 flex flex-col gap-3" novalidate @submit.prevent="handleSubmit">
       <FormField
