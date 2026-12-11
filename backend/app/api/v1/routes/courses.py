@@ -8,6 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import ActiveUser, TeacherUser, UserAccount, get_db
 from app.api.openapi_responses import (
+    COURSE_BLACKLIST_ADD_RESPONSES,
+    COURSE_BLACKLIST_LIST_RESPONSES,
+    COURSE_BLACKLIST_REMOVE_RESPONSES,
     COURSE_CREATE_RESPONSES,
     COURSE_DELETE_RESPONSES,
     COURSE_GET_RESPONSES,
@@ -23,6 +26,8 @@ from app.api.openapi_responses import (
 )
 from app.core.enums import CourseRole
 from app.schemas.course import (
+    CourseBlacklistAddRequest,
+    CourseBlacklistItem,
     CourseCreateRequest,
     CourseCreateResponse,
     CourseDetailResponse,
@@ -69,8 +74,8 @@ async def create_course(
     return await courses_service.create_course(db, current_user, payload)
 
 
-# Fixed-path routes are declared before ``/{courseId}`` so ``join`` is not
-# captured as a course id.
+# Fixed-path routes are declared before ``/{courseId}`` so ``join`` and
+# ``blacklist`` are not captured as a course id.
 @router.post(
     "/join",
     response_model=CourseJoinResponse,
@@ -82,6 +87,23 @@ async def join_course(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> CourseJoinResponse:
     return await courses_service.join_course(db, current_user, payload)
+
+
+@router.get(
+    "/blacklist",
+    response_model=list[CourseBlacklistItem],
+    responses=COURSE_BLACKLIST_LIST_RESPONSES,
+)
+async def list_blacklist(
+    current_user: TeacherUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    course_id: Annotated[
+        UUID | None,
+        Query(description="Only list this course; omit for all your courses"),
+    ] = None,
+) -> list[CourseBlacklistItem]:
+    """Blacklisted students in the courses you teach, newest first."""
+    return await courses_service.list_course_blacklist(db, current_user, course_id)
 
 
 @router.get(
@@ -149,11 +171,11 @@ async def list_members(
     current_user: ActiveUser,
     db: Annotated[AsyncSession, Depends(get_db)],
     role: Annotated[
-        Literal["student", "ta"] | None,
-        Query(description="`student` or `ta`; omit for both"),
+        Literal["teacher", "ta", "student"] | None,
+        Query(description="`teacher`, `ta` or `student`; omit for all three"),
     ] = None,
 ) -> list[CourseMemberListItem]:
-    """List students and/or TAs; an invalid ``role`` is rejected with 422."""
+    """List the teacher, TAs and students; an invalid ``role`` is rejected with 422."""
     return await courses_service.list_course_members(
         db, current_user, courseId, CourseRole(role) if role else None
     )
@@ -172,6 +194,36 @@ async def remove_student(
 ) -> None:
     """Remove a student from the course (204). Idempotent if already removed."""
     await courses_service.remove_course_student(db, current_user, courseId, userId)
+
+
+@router.post(
+    "/{courseId}/blacklist",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=COURSE_BLACKLIST_ADD_RESPONSES,
+)
+async def add_to_blacklist(
+    courseId: UUID,
+    payload: CourseBlacklistAddRequest,
+    current_user: ActiveUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """Blacklist a student, removing them if still in the course (204). Idempotent."""
+    await courses_service.add_course_blacklist(db, current_user, courseId, payload)
+
+
+@router.delete(
+    "/{courseId}/blacklist/{userId}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=COURSE_BLACKLIST_REMOVE_RESPONSES,
+)
+async def remove_from_blacklist(
+    courseId: UUID,
+    userId: UUID,
+    current_user: ActiveUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """Lift a student's blacklist (204). Idempotent if not blacklisted."""
+    await courses_service.remove_course_blacklist(db, current_user, courseId, userId)
 
 
 @router.post(
