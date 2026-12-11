@@ -5,15 +5,8 @@ SHELL := /bin/bash
 .NOTPARALLEL:
 export COMPOSE_IGNORE_ORPHANS := 1
 
-ifeq ($(CLOUDFLARE_TUNNEL_TOKEN)$(wildcard prod/.env),)
-CLOUDFLARE_TUNNEL_TOKEN := $(shell docker inspect socrates-cloudflared --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^TUNNEL_TOKEN=//p')
-ifneq ($(CLOUDFLARE_TUNNEL_TOKEN),)
-export CLOUDFLARE_TUNNEL_TOKEN
-endif
-endif
-
 .PHONY: deploy
-deploy: prod-check tunnel-check db-prod frontend-prod-build backend-prod-deploy monitoring-prod tunnel-prod nginx-prod prod-status
+deploy: prod-check db-prod frontend-prod-build backend-prod-deploy monitoring-prod nginx-prod prod-status
 
 .PHONY: prod-check
 prod-check: prod/db_default_user_password.txt ../backend/.env prod/monitoring.env
@@ -34,22 +27,11 @@ prod-check: prod/db_default_user_password.txt ../backend/.env prod/monitoring.en
 	elif [ ! -f ../backend/config.yaml ]; then echo "[warn] backend/config.yaml 不存在，SUPER_ADMIN_ACCOUNTS 將為空" >&2; fi; \
 	if [ $${#errors[@]} -gt 0 ]; then printf '[error] %s\n' "$${errors[@]}" >&2; exit 1; fi
 
-.PHONY: tunnel-check
-tunnel-check:
-	@token="$${CLOUDFLARE_TUNNEL_TOKEN:-$$(sed -n 's/^[[:space:]]*CLOUDFLARE_TUNNEL_TOKEN[[:space:]]*=[[:space:]]*//p' prod/.env 2>/dev/null | tail -n 1 | tr -d "\"'\r" || true)}"; \
-	case "$${token}" in \
-	  eyJ*) ;; \
-	  "") echo "[error] 沒有 CLOUDFLARE_TUNNEL_TOKEN：找不到 socrates-cloudflared 容器，請照 devops/prod/README.md 的第一次部署方式帶入" >&2; exit 1;; \
-	  *) echo "[error] CLOUDFLARE_TUNNEL_TOKEN 要用 connector token（eyJ 開頭），不是 tunnel ID" >&2; exit 1;; \
-	esac
-
-# cloudflared 只斷開不刪除：tunnel token 留在它的容器設定裡，中途失敗也能重跑
 .PHONY: network-check
 network-check:
 	@subnet="$$(docker network inspect db-network-prod --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null || true)"; \
 	if [ -n "$${subnet}" ] && [ "$${subnet}" != 10.200.200.0/24 ]; then \
 	  echo "==> db-network-prod 網段是 $${subnet}，移除掛在上面的容器並以 10.200.200.0/24 重建（volume 保留）"; \
-	  docker network disconnect -f db-network-prod socrates-cloudflared 2>/dev/null || true; \
 	  ids="$$(docker ps -aq --filter network=db-network-prod)"; \
 	  if [ -n "$${ids}" ]; then docker rm -f $${ids}; fi; \
 	  docker network rm db-network-prod; \
@@ -68,7 +50,7 @@ db-prod: prod-check network-check redis-volume-fix
 	docker compose -f prod/docker-compose.db.yml up -d --wait --wait-timeout 120
 
 .PHONY: db-prod-down
-db-prod-down: tunnel-prod-down nginx-prod-down monitoring-prod-down backend-prod-down
+db-prod-down: nginx-prod-down monitoring-prod-down backend-prod-down
 	docker compose -f prod/docker-compose.db.yml down
 
 .PHONY: db-dev
@@ -117,15 +99,6 @@ nginx-prod: frontend-dist frontend-built-check
 .PHONY: nginx-prod-down
 nginx-prod-down:
 	docker compose -f prod/docker-compose.nginx.yml down
-
-.PHONY: tunnel-prod
-tunnel-prod: tunnel-check
-	docker compose -f prod/docker-compose.tunnel.yml up -d --force-recreate
-
-# down 不需要 token，避免 :? 擋住
-.PHONY: tunnel-prod-down
-tunnel-prod-down:
-	CLOUDFLARE_TUNNEL_TOKEN=unused docker compose -f prod/docker-compose.tunnel.yml down
 
 .PHONY: prod-status
 prod-status:

@@ -15,24 +15,17 @@ git pull
 sudo make -C devops deploy
 ```
 
-第一次部署（還沒有 `socrates-cloudflared` 容器）需要用 `sudo -E` 帶入 tunnel 的 connector token（`eyJ` 開頭，不是 tunnel ID），之後 `deploy` 會沿用容器裡的 token。看到「貼上 tunnel token：」後貼上 token（顯示為 `*`）再按 Enter，token 不會留在 shell history 或指令列：
-
-```
-cd ~/11501SoftwareEngineering-SocratesBot && CLOUDFLARE_TUNNEL_TOKEN="$(systemd-ask-password '貼上 tunnel token：')" && export CLOUDFLARE_TUNNEL_TOKEN && sudo -E make -C devops deploy
-```
-
 `deploy` 依序執行：
 
-1. `prod-check`、`tunnel-check`：檢查 sudo、`backend/.env`（`APP_ENV`、DB 密碼一致、JWT/Teacher 金鑰）與 tunnel token，問題一次列出
+1. `prod-check`：檢查 sudo、`backend/.env`（`APP_ENV`、DB 密碼一致、JWT/Teacher 金鑰），問題一次列出
 2. `db-prod`：`db-network-prod` 網段不是 `10.200.200.0/24` 就重建、Redis volume 擁有者改為 999，啟動 PostgreSQL / Redis 並等待 healthy
 3. `frontend-prod-build`：`frontend/dist` 改為 uid 1000 所有，build 並輸出
 4. `backend-prod-deploy`：build 映像 → 容器內 `alembic upgrade head` → 重建並等待 healthy → nginx 在跑就 reload，重新解析 backend
 5. `monitoring-prod`：更新監控用的 DB 角色權限（`monitoring-db-roles`），啟動 Grafana、Prometheus 與 exporters
-6. `tunnel-prod`：重建 Cloudflare Tunnel
-7. `nginx-prod`：重建 nginx（重新解析 backend、套用新的 `nginx.conf`）
-8. `prod-status`：列出容器，檢查首頁與 nginx → backend → PostgreSQL/Redis，且沒有容器在 Restarting
+6. `nginx-prod`：重建 nginx（重新解析 backend、套用新的 `nginx.conf`）
+7. `prod-status`：列出容器，檢查首頁與 nginx → backend → PostgreSQL/Redis，且沒有容器在 Restarting
 
-每一步都可以單獨執行，例如只更新前端：`sudo make -C devops frontend-prod-build`。`sudo make -C devops db-prod-down` 會依序停掉 tunnel → nginx → 監控 → backend → db；tunnel 容器刪掉後，下次部署要照第一次部署的方式帶入 token。
+每一步都可以單獨執行，例如只更新前端：`sudo make -C devops frontend-prod-build`。`sudo make -C devops db-prod-down` 會依序停掉 nginx → 監控 → backend → db。
 
 注意：
 
@@ -86,7 +79,7 @@ sudo make -C devops db-prod
 sudo docker run --rm -v prod_redis_data_prod:/data alpine chown -R 999:999 /data
 ```
 
-4. If `db-network-prod` already exists with a different subnet, stop the stack (`sudo make -C devops db-prod-down`), then bring it back up with `sudo make -C devops db-prod`. Restart nginx and the tunnel afterwards.
+4. If `db-network-prod` already exists with a different subnet, stop the stack (`sudo make -C devops db-prod-down`), then bring it back up with `sudo make -C devops db-prod`. Restart nginx afterwards.
 
 ### Backend:
 1. At `/backend/.env`, followed by `/backend/.env.example`
