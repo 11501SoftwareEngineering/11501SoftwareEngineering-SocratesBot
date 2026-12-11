@@ -30,13 +30,16 @@ export { default as Button } from './Button.vue'
  * 但按鈕外面是白色卡片，透明度一降低，白色會透出來，顏色反而變「淺」，跟 Figma 想要的「變暗」剛好相反。
  * 所以改成 hover:brightness-[0.8]，維持底色不透明，用亮度往下壓 20%，跟 Figma 疊 20% 黑色的效果一致。
  *
+ * 按下手感：Button.vue 掛了 v-press（按下縮到 0.92、放開彈回），它用行內 transform 動畫，
+ * 所以這裡不能用 transition-all，否則 CSS 過渡會跟動畫打架、手感變鈍。
+ *
  * 邊框說明（這也是修正過的地方）：
  * Figma 查證後只有 Large 尺寸的實心按鈕才有 #EBE9E1 邊框，Small 尺寸完全沒有邊框。
  * 原本 border-border 是直接寫在 variant 裡、跟尺寸無關，導致 Small 按鈕也跟著長出邊框。
  * 改成 data-[size=lg]:border-border，只有在 size="lg" 時才會有邊框，Small 維持無邊框。
  */
 export const buttonVariants = cva(
-  'focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 aria-invalid:border-destructive rounded-lg bg-clip-padding font-heading font-medium focus-visible:ring-[3px] aria-invalid:ring-[3px] inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_img]:pointer-events-none [&_img]:shrink-0 [&_svg:not([class*=size-])]:size-6',
+  'focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 aria-invalid:border-destructive rounded-lg bg-clip-padding font-heading font-medium focus-visible:ring-[3px] aria-invalid:ring-[3px] inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-[color,background-color,border-color,box-shadow,filter,opacity] outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_img]:pointer-events-none [&_img]:shrink-0 [&_svg:not([class*=size-])]:size-6',
   {
     variants: {
       variant: {

@@ -10,6 +10,10 @@
  *   <ChatBubble from="ai" pending />   AI 還在回覆（串流中）時顯示「…」動畫
  *   <ChatBubble from="ai">…<template #after><SpeakButton :text="…" /></template></ChatBubble>
  *                                      泡泡下面的操作（Figma 對話紀錄的喇叭圖示）
+ *
+ * - 滑過泡泡會輕輕浮起（微微上移＋柔和陰影）；使用者設定減少動態效果時只留陰影，沒有過渡
+ * - 頭像列和泡泡本體分別有 data-chat-head、data-chat-bubble，對話頁的新訊息進場動畫靠它們找元素
+ *   （ChatBubble 本身不做進場動畫，報告頁的對話紀錄也用它，所以不會動）
  */
 import { computed } from 'vue'
 import logoIconUrl from '@/assets/brand/logo-icon.svg'
@@ -39,7 +43,12 @@ const displayName = computed(
     class="flex w-full max-w-[750px] flex-col gap-2"
     :class="isAi ? 'items-start self-start' : 'items-end self-end'"
   >
-    <div class="flex items-center gap-2" :class="!isAi && 'flex-row-reverse'">
+    <div
+      data-chat-head
+      :data-chat-from="from"
+      class="flex items-center gap-2"
+      :class="!isAi && 'flex-row-reverse'"
+    >
       <span
         class="flex size-8 shrink-0 items-center justify-center rounded-full border bg-card"
         :class="isAi ? 'border-secondary' : 'border-muted-foreground'"
@@ -51,7 +60,8 @@ const displayName = computed(
     </div>
 
     <div
-      class="w-full px-4 py-2.5 text-body whitespace-pre-line text-foreground [overflow-wrap:anywhere]"
+      data-chat-bubble
+      class="w-full px-4 py-2.5 text-body whitespace-pre-line text-foreground transition-[box-shadow,translate] duration-200 [overflow-wrap:anywhere] hover:shadow-lift hover:[translate:0_-1px] motion-reduce:transition-none"
       :class="isAi ? 'rounded-2xl rounded-tl bg-border' : 'rounded-2xl rounded-tr bg-primary/80'"
     >
       <span

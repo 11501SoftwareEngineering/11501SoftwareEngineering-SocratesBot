@@ -7,7 +7,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { coursesApi, type CourseTopics } from '@/api/courses'
 import { sessionsApi, type SessionMessages } from '@/api/sessions'
 import type { StreamDone } from '@/composables/useChatStream'
-import { ENDING_DELAY_MS, useDialogueSession } from '../useDialogueSession'
+import { ENDING_DELAY_MS, TRANSITION_AT_MS, useDialogueSession } from '../useDialogueSession'
 
 const { streamMessage } = vi.hoisted(() => ({
   streamMessage:
@@ -20,6 +20,11 @@ const { streamMessage } = vi.hoisted(() => ({
       ) => Promise<void>
     >(),
 }))
+
+const { playEndingTransition } = vi.hoisted(() => ({
+  playEndingTransition: vi.fn<(onCovered: () => void) => void>(),
+}))
+vi.mock('@/composables/useEndingTransition', () => ({ playEndingTransition }))
 
 vi.mock('@/composables/useChatStream', async () => {
   const { ref } = await import('vue')
@@ -238,7 +243,8 @@ describe('useDialogueSession', () => {
     expect(dialogue.sendError.value).toBe('')
   })
 
-  it('回合用完：顯示結束分隔線，3 秒後跳到個人報告頁', async () => {
+  /** 送出最後一個回答，後端回覆回合用完（ended）；計時器換成假的，由測試自己推進 */
+  async function answerLastTurn() {
     await setup()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     streamMessage.mockImplementation(async (_s, _c, _r, handlers) => {
@@ -248,6 +254,10 @@ describe('useDialogueSession', () => {
       )
     })
     await dialogue.send('最後一個回答')
+  }
+
+  it('回合用完：顯示結束分隔線，3 秒後跳到個人報告頁', async () => {
+    await answerLastTurn()
     expect(dialogue.finished.value).toBe(true)
     expect(dialogue.ending.value).toBe(true)
     expect(dialogue.endingText.value).toContain('回合')
@@ -260,6 +270,25 @@ describe('useDialogueSession', () => {
     expect(router.currentRoute.value.params).toMatchObject({ sessionId: 's1', tab: 'personal' })
   })
 
+  it('有動畫時：結束分隔線停一下後播轉場，畫面蓋滿才換到報告頁', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn<(query: string) => { matches: boolean }>(() => ({ matches: false })),
+    )
+    await answerLastTurn()
+    expect(dialogue.ending.value).toBe(true)
+    vi.advanceTimersByTime(TRANSITION_AT_MS - 1)
+    expect(playEndingTransition).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(playEndingTransition).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.name).toBe('StudentChat')
+
+    playEndingTransition.mock.calls[0]![0]()
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('StudentReport')
+    vi.unstubAllGlobals()
+  })
+
   it('打開已經結束的對話：直接到報告頁', async () => {
     vi.mocked(sessionsApi.messages).mockResolvedValue(
       history({ session_status: 'completed', ending_reason: 'goal_reached' }),
@@ -267,6 +296,7 @@ describe('useDialogueSession', () => {
     await setup()
     expect(dialogue.ending.value).toBe(false)
     expect(router.currentRoute.value.name).toBe('StudentReport')
+    expect(playEndingTransition).not.toHaveBeenCalled()
   })
 
   it('達成目標：跳出視窗；關掉視窗等於繼續，之後不再自動跳出', async () => {

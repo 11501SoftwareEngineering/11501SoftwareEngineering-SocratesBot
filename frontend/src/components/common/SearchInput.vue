@@ -7,13 +7,15 @@
  * 用法：
  *   <SearchInput v-model="keyword" label="搜尋老師" />
  *
- * - 按 ⊗ 或 Esc 會清空，焦點留在輸入框
+ * - 按 ⊗ 或 Esc 會清空，焦點留在輸入框；⊗ 按下有縮放回彈手感（v-press）
+ * - 輸入中外框微微浮起並出現陰影
  * - label 給螢幕報讀器用（畫面上不顯示），placeholder 不能取代 label
  */
 import type { HTMLAttributes } from 'vue'
 import { ref } from 'vue'
 import { CloseRingIcon, SearchIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
+import { vPress } from '@/composables/useTactile'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -41,8 +43,9 @@ function handleClear() {
   <div
     :class="
       cn(
-        'flex h-9 w-full items-center gap-1 rounded-2xl border border-border bg-card p-2 shadow-elevated transition-colors',
+        'flex h-9 w-full items-center gap-1 rounded-2xl border border-border bg-card p-2 shadow-elevated transition-[color,background-color,border-color,box-shadow,transform] duration-200',
         'hover:border-muted-foreground focus-within:border-muted-foreground focus-within:ring-[3px] focus-within:ring-ring/50',
+        'focus-within:shadow-lift motion-safe:focus-within:-translate-y-0.5',
         disabled && 'pointer-events-none opacity-50',
         props.class,
       )
@@ -60,6 +63,7 @@ function handleClear() {
       @keydown.esc="handleClear"
     />
     <button
+      v-press
       type="button"
       :aria-label="t('common.clearSearch')"
       :disabled="disabled || !keyword"
