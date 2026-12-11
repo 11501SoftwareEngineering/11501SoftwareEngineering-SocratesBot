@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -24,7 +25,7 @@ _NOT_COMPLETED = "Dialogue is not report-eligible"
 
 
 async def read_student_report(
-    db: AsyncSession, *, user_id: UUID, session_id: UUID
+    db: AsyncSession, *, user_id: UUID, session_id: UUID, language: str | None = None
 ) -> dict:
     """Return the caller's report after the dialogue is completed or ended.
 
@@ -46,11 +47,11 @@ async def read_student_report(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Report not found"
         )
-    return await _payload(db, session, attempts)
+    return await _payload(db, session, attempts, language=language)
 
 
 async def start_student_report(
-    db: AsyncSession, *, user_id: UUID, session_id: UUID
+    db: AsyncSession, *, user_id: UUID, session_id: UUID, language: str | None = None
 ) -> dict:
     """Start the caller's report, or return the attempt already stored.
 
@@ -65,7 +66,7 @@ async def start_student_report(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Session not found"
         )
-    return await _start(db, session)
+    return await _start(db, session, language=language)
 
 
 async def start_teacher_retry(
@@ -88,7 +89,12 @@ async def start_teacher_retry(
 
 
 async def read_teaching_reports(
-    db: AsyncSession, *, teacher: User, topic_id: UUID
+    db: AsyncSession,
+    *,
+    teacher: User,
+    topic_id: UUID,
+    session_id: UUID | None = None,
+    language: str | None = None,
 ) -> dict:
     """Return ready reports for this topic, with the student's name.
 
@@ -98,6 +104,8 @@ async def read_teaching_reports(
     """
     topic = await _instructor_topic(db, teacher, topic_id)
     dialogues = await report_crud.topic_dialogues(db, topic.id)
+    if session_id is not None and not any(s.id == session_id for s, _ in dialogues):
+        raise HTTPException(404, "Session not found")
     attempts = await report_crud.list_for_sessions(
         db, [session.id for session, _name in dialogues]
     )
@@ -128,7 +136,15 @@ async def read_teaching_reports(
         if not ready:
             continue
         ready_count += 1
-        body = await _payload(db, session, rows)
+        if session_id is not None and session.id != session_id:
+            continue
+        body = await _payload(
+            db,
+            session,
+            rows,
+            language=language if session_id is not None else None,
+            localize_opening=session_id is not None,
+        )
         reports.append({**body, "student_display_name": name})
     return {
         "ended_count": sum(s.outcome == "ended" for s, _ in dialogues),
@@ -152,7 +168,11 @@ def _still_running(attempt: ReportAttempt) -> bool:
 
 
 async def _start(
-    db: AsyncSession, session: Session, *, compatibility_topic: Topic | None = None
+    db: AsyncSession,
+    session: Session,
+    *,
+    compatibility_topic: Topic | None = None,
+    language: str | None = None,
 ) -> dict:
     await db.execute(select(Session).where(Session.id == session.id).with_for_update())
     attempts = await report_crud.list_for_session(db, session.id)
@@ -192,11 +212,16 @@ async def _start(
         await db.commit()
         report_runner.schedule(created.id)
         attempts = await report_crud.list_for_session(db, session.id)
-    return await _payload(db, session, attempts)
+    return await _payload(db, session, attempts, language=language)
 
 
 async def _payload(
-    db: AsyncSession, session: Session, attempts: list[ReportAttempt]
+    db: AsyncSession,
+    session: Session,
+    attempts: list[ReportAttempt],
+    *,
+    language: str | None = None,
+    localize_opening: bool = False,
 ) -> dict:
     ready = [
         row
@@ -206,6 +231,31 @@ async def _payload(
     body = ready[-1].result_json if ready else None
     report_id = str(ready[-1].id) if ready else None
     turns = await report_crud.student_turn_count(db, session.id)
+    if body is not None and language:
+        from app.services.report_translation import translated_report
+
+        topic = await db.get(Topic, session.topic_id)
+        if topic is None:
+            raise HTTPException(404, "Topic not found")
+        body = await translated_report(db, ready[-1], topic, body, language)
+        if localize_opening:
+            from app.services.opening_translation import translated_opening
+
+            opening = (getattr(topic, "opening_message", None) or "").strip()
+            for entry in body.get("timeline") or []:
+                if (
+                    entry.get("turn") == 1
+                    and opening
+                    and entry.get("question", "").strip() == opening
+                ):
+                    text = await translated_opening(
+                        db, session, topic, entry["question"], language
+                    )
+                    body = deepcopy(body)
+                    for item in body["timeline"]:
+                        if item.get("turn") == 1:
+                            item["question"] = text
+                    break
     return student_report(
         status=attempts[-1].status,
         body=body,

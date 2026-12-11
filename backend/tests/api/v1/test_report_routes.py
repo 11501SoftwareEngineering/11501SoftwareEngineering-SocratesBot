@@ -26,6 +26,38 @@ READY = {
 }
 
 
+def test_student_get_and_post_use_preferred_language_without_regenerating(
+    auth_client, store, course_route_db, monkeypatch
+):
+    from app.services import report_translation
+
+    bearer, student = _login(auth_client, store, "report-language", UserRole.USER)
+    memory = _Memory()
+    memory.session.user_id = student.id
+    memory.add_attempt("ready", dict(READY))
+    _install(monkeypatch, course_route_db, memory)
+    translate = AsyncMock(return_value={**READY, "viewpoint_summary": "English report"})
+    monkeypatch.setattr(report_translation, "translated_report", translate)
+    headers = {"Authorization": bearer}
+    for language in ("en", "es"):
+        preference = auth_client.patch(
+            "/api/v1/users/me/preferences",
+            headers=headers,
+            json={"preferred_language": language},
+        )
+        assert preference.status_code == 200
+        for method in (auth_client.get, auth_client.post):
+            response = method(
+                f"/api/v1/sessions/{memory.session.id}/report", headers=headers
+            )
+            assert response.status_code == 200
+            assert translate.call_args.args[-1] == language
+            assert response.json()["report"]["viewpoint_summary"] == "English report"
+    assert not memory.reports_scheduled
+    assert len(memory.attempts) == 1
+    assert memory.attempts[0].result_json == READY
+
+
 def _login(client: TestClient, store: FakeStore, account: str, role: UserRole):
     user = seed_user(store, account_id=account, role=role, name="Ada")
     response = client.post(
@@ -34,6 +66,102 @@ def _login(client: TestClient, store: FakeStore, account: str, role: UserRole):
     )
     assert response.status_code == 200
     return bearer_from(response), user
+
+
+def test_teacher_selected_report_uses_teacher_language_and_cached_opening(
+    auth_client, store, course_route_db, monkeypatch
+):
+    from copy import deepcopy
+
+    from app.services import opening_translation, report_translation
+
+    bearer, teacher = _login(auth_client, store, "viewing-teacher", UserRole.TEACHER)
+    memory = _Memory()
+    memory.instructor_id = teacher.id
+    memory.topic.opening_message = "Original opening"
+    original = {
+        **READY,
+        "timeline": [
+            {
+                "turn": 1,
+                "question": "Original opening",
+                "evidence": "學生原話",
+                "viewpoint_before": "",
+                "viewpoint_after": "",
+                "change_type": "",
+                "attribution": "none",
+            }
+        ],
+    }
+    memory.add_attempt("ready", deepcopy(original))
+    _install(monkeypatch, course_route_db, memory)
+    translate = AsyncMock(
+        return_value={
+            **deepcopy(original),
+            "viewpoint_summary": "Translated explanation",
+        }
+    )
+    opening = AsyncMock(return_value="Translated opening")
+    monkeypatch.setattr(report_translation, "translated_report", translate)
+    monkeypatch.setattr(opening_translation, "translated_opening", opening)
+    headers = {"Authorization": bearer}
+    path = f"/api/v1/topics/{memory.topic.id}/reports"
+    for language in ("en", "es"):
+        assert (
+            auth_client.patch(
+                "/api/v1/users/me/preferences",
+                headers=headers,
+                json={"preferred_language": language},
+            ).status_code
+            == 200
+        )
+        response = auth_client.get(
+            path, params={"session_id": str(memory.session.id)}, headers=headers
+        )
+        assert response.status_code == 200
+        body = response.json()["reports"][0]["report"]
+        assert body["viewpoint_summary"] == "Translated explanation"
+        assert body["timeline"][0]["question"] == "Translated opening"
+        assert body["timeline"][0]["evidence"] == "學生原話"
+        assert translate.call_args.args[-1] == language
+        assert opening.call_args.args[-1] == language
+        assert memory.attempts[0].result_json == original
+    translate.reset_mock()
+    opening.reset_mock()
+    # Opening the class table alone must not translate every student's report.
+    assert auth_client.get(path, headers=headers).status_code == 200
+    translate.assert_not_awaited()
+    opening.assert_not_awaited()
+    assert not memory.reports_scheduled
+
+
+def test_teacher_report_detail_checks_instructor_and_topic_before_translation(
+    auth_client, store, course_route_db, monkeypatch
+):
+    from app.services import report_translation
+
+    bearer, teacher = _login(auth_client, store, "report-instructor", UserRole.TEACHER)
+    outsider_bearer, _ = _login(auth_client, store, "other-teacher", UserRole.TEACHER)
+    student_bearer, _ = _login(auth_client, store, "other-student", UserRole.USER)
+    memory = _Memory()
+    memory.instructor_id = teacher.id
+    memory.add_attempt("ready", dict(READY))
+    _install(monkeypatch, course_route_db, memory)
+    translate = AsyncMock()
+    monkeypatch.setattr(report_translation, "translated_report", translate)
+    path = f"/api/v1/topics/{memory.topic.id}/reports"
+    for token in (outsider_bearer, student_bearer):
+        response = auth_client.get(
+            path,
+            params={"session_id": str(memory.session.id)},
+            headers={"Authorization": token},
+        )
+        assert response.status_code == 403
+    response = auth_client.get(
+        path, params={"session_id": str(uuid4())}, headers={"Authorization": bearer}
+    )
+    assert response.status_code == 404
+    translate.assert_not_awaited()
 
 
 class _Memory:

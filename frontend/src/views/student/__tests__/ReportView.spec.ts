@@ -192,6 +192,44 @@ describe('student ReportView（P08）', () => {
     expect(view.text()).toContain('要看情況。')
   })
 
+  it('Q1 沿用對話已翻譯的開場，保留學生原話、後續問題與報告原始快取', async () => {
+    const translatedOpening = 'Would you tell a kind lie? Why?'
+    const originalQuestion = report.timeline![0]!.question
+    const withTwoTurns: PersonalReport = {
+      ...report,
+      timeline: [
+        report.timeline![0]!,
+        { ...report.timeline![0]!, turn: 2, question: 'Later question' },
+      ],
+    }
+    vi.mocked(sessionsApi.startReport).mockResolvedValue({
+      report_status: 'ready',
+      report: withTwoTurns,
+    })
+    vi.mocked(sessionsApi.messages).mockResolvedValue({
+      messages: [{ ...messages[0]!, content: translatedOpening }, ...messages.slice(1)],
+      session_status: 'completed',
+      max_turns: 5,
+      completed_turns: 2,
+      goal_reached: true,
+      awaiting_end_consent: false,
+    })
+    const view = await open('/student/courses/course-1/sessions/s1/result/personal')
+    expect(view.text()).toContain(translatedOpening)
+    expect(view.text()).not.toContain(originalQuestion)
+    expect(view.text()).toContain('Later question')
+    await view.get('button[aria-expanded="false"]').trigger('click')
+    expect(view.text()).toContain('要看情況。')
+    expect(withTwoTurns.timeline![0]!.question).toBe(originalQuestion)
+  })
+
+  it('對話紀錄載入失敗時仍可閱讀原本的報告與開場', async () => {
+    vi.mocked(sessionsApi.messages).mockRejectedValue(new Error('History unavailable'))
+    const view = await open('/student/courses/course-1/sessions/s1/result/personal')
+    expect(view.text()).toContain(report.timeline![0]!.question)
+    expect(view.text()).toContain(report.viewpoint_summary!)
+  })
+
   it('報告還在產生時顯示整理中', async () => {
     vi.mocked(sessionsApi.startReport).mockResolvedValue({
       report_status: 'processing',

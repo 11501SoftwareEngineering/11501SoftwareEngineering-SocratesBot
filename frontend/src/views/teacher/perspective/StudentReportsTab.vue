@@ -8,8 +8,11 @@ import ViewpointTag from '@/components/common/ViewpointTag.vue'
  * API：GET /topics/{topicId}/reports；觀點 tag 是摘要（GET /topics/{topicId}/summary）的 groups，用 report_ids 對應報告
  */
 import { computed, ref, watch } from 'vue'
+import { useQuery } from '@tanstack/vue-query'
+import { summariesApi, summaryKeys } from '@/api/summaries'
 import type { ReportGroup, TeachingReport, TopicReports } from '@/api/summaries'
 import SearchInput from '@/components/common/SearchInput.vue'
+import QueryState from '@/components/common/QueryState.vue'
 import { CloseRingIcon, FileIcon } from '@/components/icons'
 import PersonalReport from '@/components/report/PersonalReport.vue'
 import { groupColor } from '@/components/report/colors'
@@ -44,6 +47,16 @@ const { keyword, results } = useSearch(
 watch(group, () => (keyword.value = ''))
 
 const selected = ref<TeachingReport | null>(null)
+const detail = useQuery({
+  queryKey: computed(() => [
+    ...summaryKeys.reports(selected.value?.topic_id ?? ''),
+    selected.value?.session_id ?? '',
+  ]),
+  queryFn: () => summariesApi.reports(selected.value!.topic_id, selected.value!.session_id),
+  enabled: () => !!selected.value,
+  retry: false,
+})
+const selectedReport = computed(() => detail.data.value?.reports[0])
 const open = computed({
   get: () => !!selected.value,
   set: (value: boolean) => {
@@ -143,7 +156,20 @@ const open = computed({
         <DialogTitle class="sr-only">{{
           t('perspective.reportTitle', { name: selected?.student_display_name ?? '' })
         }}</DialogTitle>
-        <PersonalReport v-if="selected" :report="selected" :name="selected.student_display_name" />
+        <QueryState
+          :loading="detail.isPending.value || detail.isFetching.value"
+          :error="detail.error.value"
+          :empty="!selectedReport"
+          :error-text="t('report.personalError')"
+          :empty-text="t('perspective.noReports')"
+          @retry="detail.refetch()"
+        >
+          <PersonalReport
+            v-if="selectedReport"
+            :report="selectedReport"
+            :name="selectedReport.student_display_name"
+          />
+        </QueryState>
       </DialogScrollContent>
     </Dialog>
   </div>

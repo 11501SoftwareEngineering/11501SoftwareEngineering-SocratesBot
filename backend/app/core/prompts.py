@@ -22,6 +22,7 @@ class PromptStage(StrEnum):
     ASK_FOR_REASON = "ask_for_reason"
     STATUS = "status"
     PERSONAL_REPORT = "personal_report"
+    REPORT_TRANSLATION = "report_translation"
     CLASS_SUMMARY = "class_summary"
     DIALOGUE_CONTEXT_SUMMARY = "dialogue_context_summary"
 

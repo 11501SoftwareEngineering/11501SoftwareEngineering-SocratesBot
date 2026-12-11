@@ -187,6 +187,8 @@ DESIGN_SCHEMA_NAME = "inquiry_setup"
 
 
 def limits_for(name: str) -> TaskLimits:
+    if name == "personal_report_translation":
+        return TaskLimits(timeout_s=45.0, max_tokens=6400, low_reasoning=True)
     if name == "dialogue_opening_translation":
         return TaskLimits(timeout_s=45.0, max_tokens=2400, low_reasoning=True)
     if name == "inquiry_opening":

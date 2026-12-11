@@ -142,8 +142,12 @@ export const summaryKeys = {
 }
 
 export const summariesApi = {
-  async reports(topicId: string): Promise<TopicReports> {
-    const res = await apiClient.get<TopicReportsResponse>(`/topics/${enc(topicId)}/reports`)
+  async reports(topicId: string, sessionId?: string): Promise<TopicReports> {
+    const res = await apiClient.get<TopicReportsResponse>(`/topics/${enc(topicId)}/reports`, {
+      params: sessionId ? { session_id: sessionId } : undefined,
+      // A selected report can translate its explanation and then its opening.
+      timeout: sessionId ? 120_000 : 15_000,
+    })
     const { reports, ...counts } = res.data
     return {
       ...counts,

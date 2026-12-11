@@ -55,6 +55,19 @@ const messages = useQuery({
 const messageText = computed(() =>
   Object.fromEntries((messages.data.value?.messages ?? []).map((m) => [m.message_id, m.content])),
 )
+/** Q1 uses the localized conversation opening without mutating the report cache. */
+const displayReport = computed(() => {
+  const report = data.value?.report
+  const opening = messages.data.value?.messages[0]
+  if (!report || opening?.sender !== 'ai' || !opening.content.trim()) return report
+  return {
+    ...report,
+    timeline:
+      report.timeline?.map((entry) =>
+        entry.turn === 1 ? { ...entry, question: opening.content } : entry,
+      ) ?? null,
+  }
+})
 
 /** 重新載入也不會好的錯誤：沒權限、找不到對話、對話還沒完成 */
 const BLOCKED_STATUSES = [401, 403, 404, 409]
@@ -89,8 +102,8 @@ const retry = useMutation({
     </template>
     <div :class="[cardClass, 'px-5 py-6 sm:px-10']">
       <PersonalReport
-        v-if="data?.report_status === 'ready' && data.report"
-        :report="data.report"
+        v-if="data?.report_status === 'ready' && displayReport"
+        :report="displayReport"
         :name="authStore.user?.name ?? t('report.me')"
         :message-text="messageText"
       />
