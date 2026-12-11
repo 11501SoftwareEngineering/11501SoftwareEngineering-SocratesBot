@@ -77,6 +77,7 @@ export default {
     adminCourses: 'Courses',
     adminCourse: 'Course',
     adminAi: 'AI usage & events',
+    adminGrafana: 'Monitoring',
     teacherCourses: 'My courses',
     aiSettings: 'AI usage & keys',
     course: 'Course',
@@ -280,6 +281,7 @@ export default {
     nav: 'Admin menu',
     openMenu: 'Open admin menu',
     closeMenu: 'Close admin menu',
+    opensInNewTab: ' (opens in a new tab)',
     columns: {
       account: 'Account',
       name: 'Name',

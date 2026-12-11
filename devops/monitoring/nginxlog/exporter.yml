@@ -1,0 +1,29 @@
+# prometheus-nginxlog-exporter: nginx sends a short access log line per
+# request over syslog (UDP, see "access_log syslog:" in nginx.conf) and this
+# turns it into Prometheus counters. Nothing is written to disk.
+#
+# Needed for what never reaches the backend, mainly nginx's own 429s
+# (limit_req). Metrics: nginx_http_response_count_total{method,status,route,by}
+# and nginx_http_response_time_seconds_hist{method,status,route,by}.
+listen:
+  address: 0.0.0.0
+  port: 4040
+
+namespaces:
+  - name: nginx
+    source:
+      syslog:
+        listen_address: udp://0.0.0.0:5531
+        format: rfc3164
+        tags: [nginx]
+    # Must match log_format "metrics" in nginx.conf
+    format: '"$request" $status $body_bytes_sent $request_time $metrics_route $metrics_by'
+    relabel_configs:
+      # login | sse | api | grafana | static (map $uri $metrics_route in nginx.conf)
+      - target_label: route
+        from: metrics_route
+      # nginx: answered by nginx itself (limit_req 429, static files);
+      # upstream: passed on from the backend / Grafana
+      - target_label: by
+        from: metrics_by
+    histogram_buckets: [0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30]

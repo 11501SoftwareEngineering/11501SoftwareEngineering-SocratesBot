@@ -1,0 +1,127 @@
+# Dev monitoring: Grafana + Prometheus + exporters + an nginx routed like prod.
+# Start the DB first (make -C devops db-dev), then:
+#   make -C devops monitoring-dev
+# and log in at http://localhost:8080/grafana/ as grafana-admin.
+# Passwords: dev/monitoring.env (copy prod/monitoring.env.example).
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  # The backend runs on the host; Linux needs this mapping, Docker Desktop has it
+  extra_hosts:
+    - host.docker.internal:host-gateway
+  networks:
+    - monitoring-dev
+    - db-network-dev
+
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: squicrates-monitoring-nginx-dev
+    ports:
+      - 127.0.0.1:8080:80
+    volumes:
+      - ./nginx.monitoring.conf:/etc/nginx/nginx.conf:ro
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    networks:
+      - monitoring-dev
+
+  grafana:
+    <<: *hardening
+    image: grafana/grafana-oss:13.0.2
+    container_name: squicrates-grafana-dev
+    tmpfs:
+      - /tmp
+    environment:
+      GF_SERVER_ROOT_URL: http://localhost:8080/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Viewer
+      GF_USERS_DEFAULT_LANGUAGE: zh-Hant
+      GF_DATE_FORMATS_DEFAULT_TIMEZONE: Asia/Taipei
+      GF_SECURITY_ADMIN_USER: grafana-admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in dev/monitoring.env}
+      GF_SECURITY_ALLOW_EMBEDDING: "false"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Read-only image: no background plugin installs (none are needed)
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      # Grafana 的預設首頁幾乎是空的：直接開 AI 呼叫監控
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana-dashboards/ai-usage.json
+      MONITORING_PG_HOST: squicrates-postgres-dev:5432
+      MONITORING_PG_DB: ${POSTGRES_DB:?set in backend/.env}
+      MONITORING_PROMETHEUS_URL: http://squicrates-prometheus-dev:9090
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?set in dev/monitoring.env}
+    volumes:
+      - grafana_data_dev:/var/lib/grafana
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana-dashboards:ro
+
+  prometheus:
+    <<: *hardening
+    image: prom/prometheus:v3.16.0
+    container_name: squicrates-prometheus-dev
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - 127.0.0.1:9090:9090
+    volumes:
+      - ../monitoring/prometheus/prometheus.dev.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data_dev:/prometheus
+
+  blackbox:
+    <<: *hardening
+    image: prom/blackbox-exporter:v0.29.1
+    container_name: squicrates-blackbox-dev
+    volumes:
+      - ../monitoring/blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+
+  postgres-exporter:
+    <<: *hardening
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    container_name: squicrates-postgres-exporter-dev
+    environment:
+      DATA_SOURCE_URI: squicrates-postgres-dev:5432/${POSTGRES_DB}?sslmode=disable
+      DATA_SOURCE_USER: postgres_exporter
+      DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD:?set in dev/monitoring.env}
+
+  nginxlog-exporter:
+    <<: *hardening
+    image: quay.io/martinhelmich/prometheus-nginxlog-exporter:v1.11.0
+    container_name: squicrates-nginxlog-exporter-dev
+    command: ["-config-file", "/etc/nginxlog-exporter.yml"]
+    volumes:
+      - ../monitoring/nginxlog/exporter.yml:/etc/nginxlog-exporter.yml:ro
+    networks:
+      monitoring-dev:
+        ipv4_address: 10.201.0.251
+
+  redis-exporter:
+    <<: *hardening
+    image: oliver006/redis_exporter:v1.99.0
+    container_name: squicrates-redis-exporter-dev
+    environment:
+      REDIS_ADDR: redis://squicrates-redis-dev:6379
+
+volumes:
+  grafana_data_dev:
+  prometheus_data_dev:
+
+networks:
+  monitoring-dev:
+    ipam:
+      config:
+        - subnet: 10.201.0.0/24
+  db-network-dev:
+    external: true
+    name: dev_db-network-dev
