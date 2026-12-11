@@ -6,7 +6,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 import { coursesApi, type CourseTopics } from '@/api/courses'
 import { sessionsApi, type SessionMessages } from '@/api/sessions'
-import type { StreamDone } from '@/composables/useChatStream'
+import type { StreamDone, StreamHandlers } from '@/composables/useChatStream'
 import { ENDING_DELAY_MS, TRANSITION_AT_MS, useDialogueSession } from '../useDialogueSession'
 
 const { streamMessage } = vi.hoisted(() => ({
@@ -16,7 +16,7 @@ const { streamMessage } = vi.hoisted(() => ({
         sessionId: string,
         content: string,
         requestId: string,
-        handlers: { onChunk: (chunk: string) => void; onDone?: (done: StreamDone) => void },
+        handlers: StreamHandlers,
       ) => Promise<void>
     >(),
 }))
@@ -212,8 +212,11 @@ describe('useDialogueSession', () => {
 
   it('送出：先顯示自己的回答，AI 回覆逐段接上，回合數照 done 更新', async () => {
     await setup()
+    let midStream: unknown
     streamMessage.mockImplementation(async (_s, _c, _r, handlers) => {
       handlers.onChunk('那如果')
+      // 還在串流：文字已經出現，但還沒收完（朗讀按鈕先不顯示）
+      midStream = { ...dialogue.messages.value[2] }
       handlers.onChunk('不害怕呢？')
       handlers.onDone?.(done({ completed_turns: 1 }))
     })
@@ -221,11 +224,79 @@ describe('useDialogueSession', () => {
     await dialogue.send('不怕危險')
     expect(onBeforeSend).toHaveBeenCalledOnce()
     expect(dialogue.draft.value).toBe('')
+    expect(midStream).toMatchObject({ content: '那如果', pending: false, streaming: true })
     const [, mine, reply] = dialogue.messages.value
     expect(mine).toMatchObject({ sender: 'student', content: '不怕危險' })
-    expect(reply).toMatchObject({ sender: 'ai', content: '那如果不害怕呢？', pending: false })
+    expect(reply).toMatchObject({
+      sender: 'ai',
+      content: '那如果不害怕呢？',
+      pending: false,
+      streaming: false,
+    })
     expect(reply!.message_id).toBe('m-reply')
     expect(dialogue.remaining.value).toBe(4)
+  })
+
+  it('還沒有文字時顯示後端回報的階段，出現文字後就拿掉', async () => {
+    await setup()
+    const seen: unknown[] = []
+    streamMessage.mockImplementation(async (_s, _c, _r, handlers) => {
+      const reply = () => {
+        const { pending, progress, content } = dialogue.messages.value[2]!
+        return { pending, progress, content }
+      }
+      seen.push(reply())
+      handlers.onProgress?.('understanding')
+      seen.push(reply())
+      handlers.onProgress?.('planning')
+      seen.push(reply())
+      handlers.onChunk('那如果')
+      seen.push(reply())
+      handlers.onDone?.(done({ completed_turns: 1 }))
+    })
+    await dialogue.send('不怕危險')
+    expect(seen).toMatchObject([
+      { pending: true, progress: undefined },
+      { pending: true, progress: 'understanding' },
+      { pending: true, progress: 'planning' },
+      { pending: false, progress: undefined, content: '那如果' },
+    ])
+  })
+
+  it('有動畫時：文字一個字一個字打出來，打完才算回覆結束', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn<(query: string) => { matches: boolean }>(() => ({ matches: false })),
+    )
+    await setup()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const full = '如果複製品和原主同時存在，你會怎麼區分他們？'
+    streamMessage.mockImplementation(async (_s, _c, _r, handlers) => {
+      handlers.onChunk(full)
+      handlers.onDone?.(done({ completed_turns: 1, awaiting_end_consent: true }))
+    })
+    const sending = dialogue.send('不怕危險')
+    await flushPromises()
+    const reply = dialogue.messages.value[2]!
+    // 這一回合的結果（回合數）也等字打完才更新
+    expect(dialogue.remaining.value).not.toBe(4)
+    // 串流已經結束，但字還沒打完：還算回覆中，達成目標視窗先不跳出
+    expect(reply.content.length).toBeGreaterThan(0)
+    expect(reply.content.length).toBeLessThan(full.length)
+    expect(full.startsWith(reply.content)).toBe(true)
+    expect(reply.streaming).toBe(true)
+    expect(dialogue.isStreaming.value).toBe(true)
+    expect(dialogue.consentOpen.value).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(5000)
+    await sending
+    expect(reply.content).toBe(full)
+    expect(reply.streaming).toBe(false)
+    expect(dialogue.isStreaming.value).toBe(false)
+    expect(dialogue.remaining.value).toBe(4)
+    await flushPromises()
+    expect(dialogue.consentOpen.value).toBe(true)
+    vi.unstubAllGlobals()
   })
 
   it('送出失敗：拿掉這一輪、文字放回輸入框，重送用同一個 request_id', async () => {

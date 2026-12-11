@@ -1277,6 +1277,11 @@ export const handlers = [
     const speed = scenarios.typingSpeed
     const stream = new ReadableStream({
       async start(controller) {
+        // 跟真後端一樣：先回報進行到哪個階段（畫面在「…」旁邊顯示），再邊生成邊送文字
+        for (const stage of ['understanding', 'analyzing', 'planning']) {
+          controller.enqueue(encoder.encode(`event: progress\ndata: {"stage":"${stage}"}\n\n`))
+          await sleep(speed * 20)
+        }
         for (let i = 0; i < reply.length; i += 2) {
           controller.enqueue(encoder.encode(`data: ${reply.slice(i, i + 2)}\n\n`))
           await sleep(speed * 2)

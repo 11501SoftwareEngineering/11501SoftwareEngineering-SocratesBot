@@ -1,5 +1,6 @@
 """Real ASGI routes and lifecycle services with in-memory persistence boundaries."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -135,6 +136,109 @@ def test_actual_stream_response_and_committed_replay(
     assert response.headers["content-type"].startswith("text/event-stream")
     assert decode_events(response.text)[0] == ("message", "first\nlast\n")
     inference.assert_not_awaited()
+
+
+def _streaming_dialogue(monkeypatch, ask):
+    """A dialogue whose reply task runs ``ask`` with a fresh mocked DB session."""
+    from tests.unit.test_dialogue_streaming import _Sessions
+
+    session = SimpleNamespace(id=uuid4(), outcome="open")
+    topic = SimpleNamespace(stage="conversation", max_turns=10, course_id=uuid4())
+    monkeypatch.setattr(
+        message_crud,
+        "load_owned_dialogue",
+        AsyncMock(return_value=(session, topic, [])),
+    )
+    monkeypatch.setattr(dialogue, "course_api_key", AsyncMock(return_value="key"))
+    monkeypatch.setattr(dialogue, "AsyncSessionLocal", _Sessions())
+    monkeypatch.setattr(dialogue, "_ask_and_store", ask)
+    return session
+
+
+def test_stream_sends_reply_pieces_then_done(
+    auth_client, store, course_route_db, monkeypatch
+):
+    from app.schemas.dialogue import StreamDone
+
+    bearer, _ = _login(auth_client, store, "streamer", UserRole.USER)
+    message_id = uuid4()
+
+    async def ask(db, client, *, on_text, **_):
+        for piece in ["What if ", "the rule\n", "\nchanged?"]:
+            await on_text(piece)
+        return StreamDone(
+            message_id=message_id,
+            text="What if the rule\n\nchanged?",
+            completed_turns=1,
+            is_completed=False,
+            awaiting_end_consent=False,
+        )
+
+    session = _streaming_dialogue(monkeypatch, ask)
+    response = auth_client.post(
+        f"/api/v1/sessions/{session.id}/messages/stream",
+        headers={"Authorization": bearer},
+        json={"content": "A reason", "request_id": str(uuid4())},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["x-accel-buffering"] == "no"
+    events = decode_events(response.text)
+    assert "".join(data for name, data in events if name == "message") == (
+        "What if the rule\n\nchanged?"
+    )
+    assert events[-1][0] == "done"
+    assert json.loads(events[-1][1])["message_id"] == str(message_id)
+    assert session.id not in dialogue._BUSY
+
+
+def test_stream_failure_after_text_is_an_sse_error_event(
+    auth_client, store, course_route_db, monkeypatch
+):
+    bearer, _ = _login(auth_client, store, "stream-fail", UserRole.USER)
+
+    async def ask(db, client, *, on_text, **_):
+        await on_text("Half a reply")
+        raise HTTPException(502, "Model call failed")
+
+    session = _streaming_dialogue(monkeypatch, ask)
+    response = auth_client.post(
+        f"/api/v1/sessions/{session.id}/messages/stream",
+        headers={"Authorization": bearer},
+        json={"content": "A reason", "request_id": str(uuid4())},
+    )
+
+    assert response.status_code == 200
+    events = decode_events(response.text)
+    assert events[-1][0] == "error"
+    assert json.loads(events[-1][1]) == {"status": 502, "detail": "Model call failed"}
+    assert session.id not in dialogue._BUSY
+
+
+def test_stream_model_failure_is_an_sse_error_after_progress(
+    auth_client, store, course_route_db, monkeypatch
+):
+    bearer, _ = _login(auth_client, store, "stream-model-fail", UserRole.USER)
+
+    async def ask(db, client, **_):
+        raise HTTPException(413, "Latest message exceeds the dialogue context budget")
+
+    session = _streaming_dialogue(monkeypatch, ask)
+    response = auth_client.post(
+        f"/api/v1/sessions/{session.id}/messages/stream",
+        headers={"Authorization": bearer},
+        json={"content": "A reason", "request_id": str(uuid4())},
+    )
+
+    assert response.status_code == 200
+    events = decode_events(response.text)
+    assert events[0] == ("progress", '{"stage": "understanding"}')
+    assert events[-1][0] == "error"
+    assert json.loads(events[-1][1]) == {
+        "status": 413,
+        "detail": "Latest message exceeds the dialogue context budget",
+    }
 
 
 def test_setup_serializes_missing_values_as_omitted(

@@ -119,3 +119,36 @@
     }
   }
 }
+
+/*
+ * 等待回覆時的步驟文字（ChatBubble 的 pending-label）：白色的光澤從左到右慢慢掃過文字，不位移、不跳動。
+ * 底色用輔助文字色，亮部用卡片白（--card）。泡泡底色是米灰，所以白色掃過去看得出來；若改成米灰（--border）會跟泡泡同色、等於消失。
+ * 使用者設定減少動態效果時不掃動，只留一般的文字顏色。
+ */
+.shimmer-text {
+  color: hsl(var(--muted-foreground));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shimmer-text {
+    background-image: linear-gradient(
+      100deg,
+      hsl(var(--muted-foreground)) 38%,
+      hsl(var(--card)) 50%,
+      hsl(var(--muted-foreground)) 62%
+    );
+    background-size: 250% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    animation: shimmer-sweep 2.4s linear infinite;
+  }
+}
+@keyframes shimmer-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}

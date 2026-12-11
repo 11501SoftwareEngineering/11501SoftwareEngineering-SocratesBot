@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -18,6 +19,8 @@ from app.services import ai_diagnostics, ai_usage
 from app.services.key_pool import cooldown_seconds, server_key_pool
 
 logger = logging.getLogger("app.model")
+# Receives each raw piece of the model's JSON output while it streams.
+ContentSink = Callable[[str], Awaitable[None]]
 # A provider can ask for a long pause. This request does not wait past two seconds.
 _MAX_RETRY_SECONDS = 2.0
 # httpx debug logs can print the Authorization header.
@@ -246,6 +249,21 @@ class ModelClient(Protocol):
     ) -> dict: ...
 
 
+class StreamingModelClient(ModelClient, Protocol):
+    async def stream_object(
+        self,
+        *,
+        name: str,
+        schema: dict[str, Any],
+        instructions: str,
+        material: str,
+        on_content: ContentSink,
+        model: str | None = None,
+        api_key: str | None = None,
+        max_tokens: int | None = None,
+    ) -> dict: ...
+
+
 class OpenAIChatClient:
     def __init__(self, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self._transport = transport
@@ -330,6 +348,35 @@ class OpenAIChatClient:
             max_tokens=max_tokens,
         )
 
+    async def stream_object(
+        self,
+        *,
+        name: str,
+        schema: dict[str, Any],
+        instructions: str,
+        material: str,
+        on_content: ContentSink,
+        model: str | None = None,
+        api_key: str | None = None,
+        max_tokens: int | None = None,
+    ) -> dict:
+        """Like ``complete_object``, but streams the provider's output.
+
+        ``on_content`` receives each raw piece of the JSON text as it arrives.
+        The return value, validation, retries, key rotation and usage records are
+        the same as ``complete_object``: the pieces are only an early preview.
+        """
+        return await self._post(
+            name=name,
+            schema=schema,
+            instructions=instructions,
+            material=material,
+            model=model,
+            api_key=api_key,
+            max_tokens=max_tokens,
+            on_content=on_content,
+        )
+
     async def complete_reply(
         self,
         *,
@@ -364,6 +411,7 @@ class OpenAIChatClient:
         model: str | None = None,
         api_key: str | None = None,
         max_tokens: int | None = None,
+        on_content: ContentSink | None = None,
     ) -> dict:
         limits = limits_for(name)
         model_id = model or settings.OPENAI_MODEL
@@ -394,6 +442,10 @@ class OpenAIChatClient:
         }
         if limits.low_reasoning and model_id in REASONING_MODELS:
             payload["reasoning"] = {"effort": "low"}
+        if on_content is not None:
+            payload["stream"] = True
+            # Usage (tokens, cost) arrives in the last chunk for AI usage records.
+            payload["stream_options"] = {"include_usage": True}
         ai_diagnostics.call_started(name, model_id, payload, instructions)
         headers = {"Authorization": f"Bearer {key}"}
         try:
@@ -404,6 +456,7 @@ class OpenAIChatClient:
                     limits.timeout_s,
                     usage_key=api_key,
                     usage_task=name,
+                    on_content=on_content,
                 )
         except TimeoutError:
             logger.info("model provider timed out")
@@ -411,6 +464,8 @@ class OpenAIChatClient:
         if response.status_code >= 400:
             logger.info("model provider status %s", response.status_code)
             raise ModelCallError(response.status_code) from None
+        if on_content is not None:
+            _raise_stream_error(response)
         parsed = _parse_completion(response)
         ai_diagnostics.emit("json_parsed")
         return parsed
@@ -423,6 +478,7 @@ class OpenAIChatClient:
         *,
         usage_key: str | None = None,
         usage_task: str = "dialogue_reply",
+        on_content: ContentSink | None = None,
     ) -> httpx.Response:
         pool = (
             server_key_pool()
@@ -437,12 +493,12 @@ class OpenAIChatClient:
         )
         if pool is not None:
             return await self._send_pool(
-                payload, timeout_s, usage_key, usage_task, pool
+                payload, timeout_s, usage_key, usage_task, pool, on_content
             )
         response: httpx.Response | None = None
         for attempt in (1, 2):
             response = await self._send_one(
-                payload, headers, timeout_s, usage_key, usage_task, attempt
+                payload, headers, timeout_s, usage_key, usage_task, attempt, on_content
             )
             delay = _retry_delay(response)
             if (
@@ -461,7 +517,14 @@ class OpenAIChatClient:
         return response
 
     async def _send_one(
-        self, payload, headers, timeout_s, usage_key, usage_task, attempt
+        self,
+        payload,
+        headers,
+        timeout_s,
+        usage_key,
+        usage_task,
+        attempt,
+        on_content=None,
     ):
         try:
             event_id = await ai_usage.begin(usage_key, usage_task, payload["model"])
@@ -479,11 +542,15 @@ class OpenAIChatClient:
             async with httpx.AsyncClient(
                 transport=self._transport, timeout=timeout_s
             ) as client:
-                current_response = await client.post(
-                    f"{settings.OPENAI_BASE_URL.rstrip('/')}/chat/completions",
-                    headers=headers,
-                    json=payload,
-                )
+                url = f"{settings.OPENAI_BASE_URL.rstrip('/')}/chat/completions"
+                if on_content is None:
+                    current_response = await client.post(
+                        url, headers=headers, json=payload
+                    )
+                else:
+                    current_response = await _post_streaming(
+                        client, url, headers, payload, on_content
+                    )
                 response = current_response
                 ai_diagnostics.response_received(
                     response,
@@ -500,7 +567,9 @@ class OpenAIChatClient:
         assert current_response is not None
         return current_response
 
-    async def _send_pool(self, payload, timeout_s, usage_key, usage_task, pool):
+    async def _send_pool(
+        self, payload, timeout_s, usage_key, usage_task, pool, on_content=None
+    ):
         attempted = set()
         response = None
         for attempt in range(1, min(len(pool), 3) + 1):
@@ -517,6 +586,7 @@ class OpenAIChatClient:
                 usage_key,
                 usage_task,
                 attempt,
+                on_content,
             )
             if response.status_code not in {429, 402}:
                 return response
@@ -535,6 +605,99 @@ class OpenAIChatClient:
             return response
         ai_diagnostics.emit("server_key_pool_exhausted")
         raise ModelCallError(503, reason="no_healthy_server_key")
+
+
+async def _post_streaming(
+    client: httpx.AsyncClient,
+    url: str,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    on_content: ContentSink,
+) -> httpx.Response:
+    """POST with ``stream: true``; return a response shaped like a normal completion.
+
+    An error status is read in full and returned as-is, so retries and key
+    rotation see the same response as without streaming.
+    """
+    async with client.stream("POST", url, headers=headers, json=payload) as streamed:
+        if streamed.status_code >= 400:
+            await streamed.aread()
+            return streamed
+        return await _collect_stream(streamed, on_content)
+
+
+async def _collect_stream(
+    response: httpx.Response, on_content: ContentSink
+) -> httpx.Response:
+    """Read OpenAI-style ``chat.completion.chunk`` events into one completion.
+
+    Each content delta is passed to ``on_content`` as soon as it arrives. The
+    result carries the joined content, the last finish reason, the provider's
+    usage and any error object, so the rest of the client (validation, AI usage
+    records, diagnostics) handles it exactly like a non-streamed response.
+    """
+    content: list[str] = []
+    refusal: list[str] = []
+    body: dict[str, Any] = {}
+    finish_reason = None
+    async for line in response.aiter_lines():
+        # Blank lines separate events; ":" lines are keep-alive comments.
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        try:
+            chunk = json.loads(data)
+        except ValueError:
+            raise ModelCallError(
+                response.status_code, reason="invalid_stream_chunk"
+            ) from None
+        if not isinstance(chunk, dict):
+            raise ModelCallError(response.status_code, reason="invalid_stream_chunk")
+        for key in ("id", "model", "usage", "error"):
+            if chunk.get(key) is not None:
+                body[key] = chunk[key]
+        choices = chunk.get("choices")
+        choice = (
+            choices[0]
+            if isinstance(choices, list) and choices and isinstance(choices[0], dict)
+            else {}
+        )
+        if choice.get("finish_reason") is not None:
+            finish_reason = choice["finish_reason"]
+        delta = choice.get("delta")
+        if not isinstance(delta, dict):
+            continue
+        if isinstance(delta.get("refusal"), str):
+            refusal.append(delta["refusal"])
+        piece = delta.get("content")
+        if isinstance(piece, str) and piece:
+            content.append(piece)
+            await on_content(piece)
+    body["choices"] = [
+        {
+            "index": 0,
+            "message": {
+                "role": "assistant",
+                "content": "".join(content),
+                "refusal": "".join(refusal) or None,
+            },
+            "finish_reason": finish_reason,
+        }
+    ]
+    return httpx.Response(response.status_code, json=body, request=response.request)
+
+
+def _raise_stream_error(response: httpx.Response) -> None:
+    """A provider can report a failure inside a 200 stream instead of a status."""
+    error = response.json().get("error")
+    if not error:
+        return
+    code = error.get("code") if isinstance(error, dict) else None
+    status = code if type(code) is int and 400 <= code <= 599 else None
+    logger.info("model provider stream error %s", status)
+    raise ModelCallError(status, reason="provider_error")
 
 
 def _retry_delay(response: httpx.Response) -> float | None:

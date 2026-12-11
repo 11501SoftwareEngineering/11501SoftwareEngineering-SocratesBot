@@ -709,21 +709,45 @@ DIALOGUE_READ_RESPONSES = {
 DIALOGUE_STREAM_RESPONSES = {
     **DIALOGUE_READ_RESPONSES,
     200: {
-        "description": "One unnamed text event followed by a named done event. Errors before SSE starts are JSON. CR/CRLF in text normalize to LF.",
+        "description": "Named progress events report the stage while the answer is analysed; unnamed text events stream the reply as the model writes it; the stream ends with a named done event (reply saved) or error event (generation failed, nothing saved). Only checks that need no model call (session, closed/capped, busy) fail as JSON. CR/CRLF in text normalize to LF.",
         "content": {
             "text/event-stream": {
                 "schema": {"type": "string"},
-                "example": 'data: What supports that view?\n\nevent: done\ndata: {"message_id":"44444444-4444-4444-4444-444444444444","completed_turns":1,"is_completed":false,"awaiting_end_consent":false}\n\n',
+                "example": 'event: progress\ndata: {"stage": "understanding"}\n\nevent: progress\ndata: {"stage": "analyzing"}\n\nevent: progress\ndata: {"stage": "planning"}\n\ndata: What supports \n\ndata: that view?\n\nevent: done\ndata: {"message_id":"44444444-4444-4444-4444-444444444444","completed_turns":1,"is_completed":false,"awaiting_end_consent":false}\n\n',
             }
         },
         "x-sse-events": {
             "message": {
-                "description": "Unnamed event; join data lines with LF to recover reply text.",
+                "description": "Unnamed event holding the next piece of the reply. Join each event's data lines with LF, then append the events in order to recover the reply text.",
                 "schema": {"type": "string"},
             },
+            "progress": {
+                "description": "Stage reached before any reply text: understanding (reading the answer), analyzing (progress analysis, only for a valid answer with reasons), planning (writing the reply). Stages only move forward and may be skipped; an off-topic answer goes straight from understanding to its text.",
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "stage": {
+                            "type": "string",
+                            "enum": ["understanding", "analyzing", "planning"],
+                        }
+                    },
+                    "required": ["stage"],
+                },
+            },
             "done": {
-                "description": "Terminal event whose data is JSON; not a second reply.",
+                "description": "Terminal event after the reply is saved; data is JSON, not a second reply.",
                 "schema": StreamDoneEvent.model_json_schema(),
+            },
+            "error": {
+                "description": "Terminal event when generation fails after the stream started (model or output failure 502/503, context budget 413, dialogue changed or ended meanwhile 409/400). Nothing was saved: discard any partial reply, reload history, and retry with the same request_id. status/detail match the JSON error the request would otherwise have returned.",
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "status": {"type": "integer", "example": 502},
+                        "detail": {"type": "string", "example": "Model call failed"},
+                    },
+                    "required": ["status", "detail"],
+                },
             },
         },
     },
@@ -732,7 +756,7 @@ DIALOGUE_STREAM_RESPONSES = {
         {"closed": "Dialogue is not accepting replies", "cap": "Turn cap reached"},
     ),
     409: json_detail_examples(
-        "Reply conflicts with concurrent state",
+        "Reply conflicts with concurrent state. busy is a JSON response; changed and ended_during_reply arrive as the SSE error event",
         {
             "busy": "Another reply is in progress",
             "changed": "Dialogue changed while replying",
@@ -740,12 +764,15 @@ DIALOGUE_STREAM_RESPONSES = {
         },
     ),
     413: json_detail_example(
-        "Context cannot fit the configured token budget; detail explains the limit",
+        "Context cannot fit the configured token budget; detail explains the limit. Arrives as the SSE error event",
         "Latest message exceeds the dialogue context budget",
     ),
-    502: json_detail_example("Provider or model output failure", "Model call failed"),
+    502: json_detail_example(
+        "Provider or model output failure. Arrives as the SSE error event",
+        "Model call failed",
+    ),
     503: json_detail_examples(
-        "Provider unavailable or unsupported tokenizer",
+        "Provider unavailable or unsupported tokenizer (SSE error event), or the course AI key cannot be used (JSON)",
         {
             "provider": "Model call failed",
             "tokenizer": "Configured model tokenizer is not supported",

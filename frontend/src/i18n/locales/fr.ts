@@ -444,6 +444,12 @@ export default {
     closed: 'L’enseignant a clôturé les réponses à cette activité',
     abandoned: 'Vous avez abandonné cette enquête : vous ne pouvez plus répondre',
     thinking: 'SocratesBot réfléchit',
+    thinkingSeconds: '{n} s',
+    progress: {
+      understanding: 'Lecture de votre réponse',
+      analyzing: 'Analyse en cours',
+      planning: 'Réflexion sur la prochaine question',
+    },
     placeholder: 'Saisissez votre réponse...',
     inputLabel: 'Votre réponse',
     send: 'Envoyer',

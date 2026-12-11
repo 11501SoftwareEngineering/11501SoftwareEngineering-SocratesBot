@@ -436,6 +436,13 @@ export default {
     closed: '老師已經結束這個活動的作答',
     abandoned: '你已經放棄這次探究，不能再回答',
     thinking: '導魷正在思考',
+    thinkingSeconds: '{n} 秒',
+    // 回覆的進度（還沒有文字時顯示在「…」旁邊）
+    progress: {
+      understanding: '正在理解你的回答',
+      analyzing: '正在分析',
+      planning: '正在想下一個問題',
+    },
     placeholder: '輸入回答...',
     inputLabel: '輸入回答',
     send: '送出',

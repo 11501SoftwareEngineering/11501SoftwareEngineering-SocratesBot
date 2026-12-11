@@ -1,7 +1,5 @@
 """Dialogue history, reply, and end. Creating a session stays on the topic routes."""
 
-import json
-from collections.abc import Iterator
 from typing import Annotated
 from uuid import UUID
 
@@ -20,27 +18,14 @@ from app.schemas.dialogue import (
     DialogueHistoryResponse,
     EndDialogueRequest,
     EndDialogueResponse,
-    StreamDone,
-    StreamDoneEvent,
     StreamMessageRequest,
 )
 from app.services import dialogue as dialogue_service
 from app.services.model_client import OpenAIChatClient
 
 router = APIRouter(tags=["dialogue"])
-
-
-def _sse(done: StreamDone) -> Iterator[str]:
-    # SSE uses CR/LF framing, not Python's broader Unicode splitlines rules.
-    # Keep trailing empty lines so the decoded text retains its final newline.
-    lines = done.text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    for line in lines:
-        yield f"data: {line}\n"
-    yield "\n"
-    payload = json.dumps(
-        StreamDoneEvent.model_validate(done.model_dump()).model_dump(mode="json")
-    )
-    yield f"event: done\ndata: {payload}\n\n"
+# Proxies must pass each event on at once instead of buffering the response.
+_SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 
 @router.get(
@@ -86,15 +71,20 @@ async def stream_dialogue_reply(
     current_user: ActiveUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> StreamingResponse:
-    """Return one unnamed text event, then a named `done` JSON event.
+    """Stream progress, then the reply as it is written, then one terminal event.
 
-    Inference and persistence finish before the SSE response starts; this is not
-    token-by-token provider streaming. Failures before that point are JSON HTTP
-    errors. Retry the same logical submission with the same request_id/content:
-    a committed reply is replayed without another model call. A request_id is not
-    a guarantee of exactly-once provider billing after an ambiguous failure.
+    Checks that need no model call (session, ownership, closed/capped, busy)
+    fail as JSON HTTP errors. Otherwise the stream starts at once: named
+    `progress` events (`{"stage": "understanding" | "analyzing" | "planning"}`),
+    unnamed text events (join their data, in order, to get the reply), and
+    finally `done` (lifecycle JSON, sent after the reply is saved) or `error`
+    (`{"status", "detail"}` with the status the JSON error would have had;
+    nothing saved). Retry the same logical submission with the same
+    request_id/content: a committed reply is replayed without another model
+    call. A request_id is not a guarantee of exactly-once provider billing after
+    an ambiguous failure.
     """
-    done = await dialogue_service.send_reply(
+    frames = await dialogue_service.send_reply(
         db,
         OpenAIChatClient(),
         user_id=current_user.id,
@@ -103,7 +93,9 @@ async def stream_dialogue_reply(
         request_id=payload.request_id,
         language=user_crud.preferred_language_code(current_user),
     )
-    return StreamingResponse(_sse(done), media_type="text/event-stream")
+    return StreamingResponse(
+        frames, media_type="text/event-stream", headers=_SSE_HEADERS
+    )
 
 
 @router.post(

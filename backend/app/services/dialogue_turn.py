@@ -8,12 +8,19 @@ A turn makes up to three model calls:
 3. valid: status analysis followed by the ordinary planning reply.
 
 Readiness is decided by the server from the progress snapshot, not by the model.
+
+When the caller passes ``on_reply_text``, the call that writes the visible reply
+(planning or ask-for-reason) streams, and the reply's characters are passed on
+as they arrive. Validity and status still finish before that call starts.
+``on_progress`` hears which stage the turn has reached, so the student sees more
+than a waiting indicator before the first character.
 """
 
 from __future__ import annotations
 
 import json
 import tomllib
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal, TypedDict
@@ -34,10 +41,18 @@ from app.services.dialogue_progress import (
     validate_progress,
 )
 from app.services.model_client import ModelCallError, ModelClient
+from app.services.reply_stream import JsonFieldReader
 from app.services.token_budget import (
     ContextWindowExceeded,
     estimate_total_request_tokens,
 )
+
+# Receives the visible reply text piece by piece while it is generated.
+ReplyTextSink = Callable[[str], Awaitable[None]]
+# What the student sees while waiting: reading the answer (validity and context),
+# analysing progress (status), then writing the next question (the reply call).
+ProgressStage = Literal["understanding", "analyzing", "planning"]
+ProgressSink = Callable[[ProgressStage], Awaitable[None]]
 
 _QUESTION_MARKS = ("?", "\uff1f")
 _MESSAGES_PATH = Path(__file__).resolve().parents[1] / "core" / "dialogue_messages.toml"
@@ -318,7 +333,7 @@ def planning_material(
     )
 
 
-async def _bounded_object(client: ModelClient, **kwargs) -> dict:
+def _check_budget(kwargs: dict[str, Any]) -> None:
     estimate = estimate_total_request_tokens(
         model_id=kwargs["model"],
         instructions=kwargs["instructions"],
@@ -330,7 +345,43 @@ async def _bounded_object(client: ModelClient, **kwargs) -> dict:
         raise ContextWindowExceeded(
             f"{kwargs['name']} exceeds the dialogue context budget"
         )
+
+
+async def _bounded_object(client: ModelClient, **kwargs) -> dict:
+    _check_budget(kwargs)
     return await client.complete_object(**kwargs)
+
+
+async def _bounded_reply(
+    client: ModelClient,
+    *,
+    field: str,
+    on_reply_text: ReplyTextSink | None,
+    **kwargs,
+) -> dict:
+    """The call that writes the visible reply; ``field`` holds the reply text.
+
+    With ``on_reply_text`` and a client that can stream, the text of ``field`` is
+    passed on while the model writes it. Otherwise this is ``_bounded_object``.
+    The returned object is validated by the caller exactly as before.
+    """
+    stream_object = getattr(client, "stream_object", None)
+    if on_reply_text is None or stream_object is None:
+        return await _bounded_object(client, **kwargs)
+    _check_budget(kwargs)
+    reader = JsonFieldReader(field)
+
+    async def forward(raw: str) -> None:
+        text = reader.feed(raw)
+        if text:
+            await on_reply_text(text)
+
+    return await stream_object(on_content=forward, **kwargs)
+
+
+async def _report(on_progress: ProgressSink | None, stage: ProgressStage) -> None:
+    if on_progress is not None:
+        await on_progress(stage)
 
 
 def _parse[T: BaseModel](model: type[T], raw: dict[str, Any]) -> T:
@@ -356,10 +407,17 @@ async def run_turn(
     api_key: str | None = None,
     previous_answers: list[ReasonAnswer] | None = None,
     language: str | None = None,
+    on_reply_text: ReplyTextSink | None = None,
+    on_progress: ProgressSink | None = None,
 ) -> TurnResult:
     """Run validity, status, and the appropriate reply task.
 
     ``language`` is the student's preferred language; None uses the topic's.
+    ``on_reply_text`` receives the reply as it streams. It is not called for an
+    off-topic answer, whose fixed explanation is only in the result.
+    ``on_progress`` hears ``analyzing`` before the status call and ``planning``
+    before the reply call; the caller reports ``understanding`` itself, since
+    work before this function (context building) belongs to that stage.
     """
     language = dialogue_language(topic, language)
     answer_material = {
@@ -395,8 +453,11 @@ async def run_turn(
         )
 
     if validity.validity == "no_reason":
-        hint_raw = await _bounded_object(
+        await _report(on_progress, "planning")
+        hint_raw = await _bounded_reply(
             client,
+            field="hint",
+            on_reply_text=on_reply_text,
             name="dialogue_ask_for_reason",
             schema=ASK_FOR_REASON_SCHEMA,
             instructions=prompts.ask_for_reason.instructions,
@@ -423,6 +484,7 @@ async def run_turn(
             },
         )
 
+    await _report(on_progress, "analyzing")
     status_raw = await _bounded_object(
         client,
         name="dialogue_status",
@@ -456,8 +518,11 @@ async def run_turn(
         )
         raise ModelCallError(200, reason="invalid_progress_evidence")
 
-    planning_raw = await _bounded_object(
+    await _report(on_progress, "planning")
+    planning_raw = await _bounded_reply(
         client,
+        field="content",
+        on_reply_text=on_reply_text,
         name="dialogue_planning",
         schema=PLANNING_SCHEMA,
         instructions=prompts.dialogue.instructions,

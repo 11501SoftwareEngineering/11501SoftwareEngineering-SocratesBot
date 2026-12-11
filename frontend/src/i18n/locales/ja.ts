@@ -439,6 +439,12 @@ export default {
     closed: '先生がこのアクティビティの回答を締め切りました',
     abandoned: 'この探究は放棄したため、もう回答できません',
     thinking: 'SocratesBot が考えています',
+    thinkingSeconds: '{n} 秒',
+    progress: {
+      understanding: '回答を読み取っています',
+      analyzing: '分析しています',
+      planning: '次の質問を考えています',
+    },
     placeholder: '回答を入力...',
     inputLabel: '回答',
     send: '送信',

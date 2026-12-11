@@ -440,6 +440,12 @@ export default {
     closed: '선생님이 이 활동의 답변을 마감했습니다',
     abandoned: '이 탐구를 포기해서 더 이상 답할 수 없습니다',
     thinking: 'SocratesBot이 생각하고 있습니다',
+    thinkingSeconds: '{n}초',
+    progress: {
+      understanding: '답변을 이해하고 있습니다',
+      analyzing: '분석하고 있습니다',
+      planning: '다음 질문을 생각하고 있습니다',
+    },
     placeholder: '답변 입력...',
     inputLabel: '답변',
     send: '보내기',

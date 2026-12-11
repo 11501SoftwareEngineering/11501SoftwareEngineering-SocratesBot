@@ -77,22 +77,35 @@ POST `/sessions/{sessionId}/messages/stream` takes:
 {"content":"I think access matters because people need to get to work.","request_id":"11111111-1111-4111-8111-111111111111"}
 ```
 
-Use authenticated POST streaming (for example, `fetch` with a stream reader); native `EventSource` does not send this POST body. Inference and persistence finish **before** the SSE response begins. Successful content type is `text/event-stream`; this is not progressive provider token streaming. Parse SSE event boundaries, not individual network chunks.
+Use authenticated POST streaming (for example, `fetch` with a stream reader); native `EventSource` does not send this POST body. Successful content type is `text/event-stream`. The stream opens right after the cheap preflight checks, before any model call. Named `progress` events (`data: {"stage": "understanding" | "analyzing" | "planning"}`) tell the client what the backend is doing while it waits; they carry no reply text and a stage may be skipped (an off-topic reply has only `understanding`, a reason request has `understanding` then `planning`). Clients ignore unknown stages. The reply streams **while the model writes it**: validity and status analysis finish first, then the call that writes the visible reply (planning or ask-for-reason) streams from the provider, and the backend forwards the text of its reply field as it arrives. Persistence happens after the reply is complete and validated, before `done`. Parse SSE event boundaries, not individual network chunks.
 
 ```text
-data: What would change your view?
-data: Consider who pays for the service.
+event: progress
+data: {"stage":"understanding"}
+
+event: progress
+data: {"stage":"analyzing"}
+
+event: progress
+data: {"stage":"planning"}
+
+data: What would change
+
+data:  your view?
+data: Consider who pays
+
+data:  for the service.
 
 event: done
 data: {"message_id":"44444444-4444-4444-4444-444444444444","completed_turns":3,"is_completed":false,"awaiting_end_consent":true,"session_status":"open","goal_reached":true,"report_eligible":false,"ending_reason":null,"can_finish_early":true}
 
 ```
 
-The first event is unnamed (standard event type `message`), containing the whole visible reply. Join its data lines with LF; CR/CRLF input normalizes to LF. The final named `done` event contains JSON with four required fields. OpenAPI documents the stream as a string and exposes each event schema in the `x-sse-events` response extension; it is not a JSON HTTP response. No SSE `id:` or Last-Event-ID resumption is provided.
+Unnamed events (standard event type `message`) each carry the next piece of the visible reply. Join each event's data lines with LF, then append the events in order; CR/CRLF input normalizes to LF. No event starts with a line break, because common SSE parsers drop leading empty data lines; line breaks travel at the end of the previous piece instead. An off-topic explanation is fixed text and arrives as one event. The stream ends with exactly one named event: `done` (JSON with four required fields; the reply is saved) or `error` (see below). OpenAPI documents the stream as a string and exposes each event schema in the `x-sse-events` response extension; it is not a JSON HTTP response. No SSE `id:` or Last-Event-ID resumption is provided.
 
 `awaiting_end_consent=true` asks the client to offer an ending choice. It does not make the session completed or report-eligible. A new reply currently has `is_completed=false`; replay of an older committed reply can reflect a now-completed session. Replayed count/flags reflect current session state, while text/message ID identify the stored reply.
 
-Errors before SSE starts are ordinary JSON responses: 400 closed/capped, 404 missing/other owner, 409 busy/stale/ended during generation, 413 context-budget rejection, 422 request validation, 502 model/output failure, or 503 availability/tokenizer configuration failure, plus authentication errors. Check HTTP status/content type before parsing events.
+The HTTP status is decided before any model call. Only checks that need no model call are ordinary JSON responses: 400 closed/capped, 404 missing/other owner, 409 busy, 422 request validation, 503 unreadable course key, plus authentication errors. Check HTTP status/content type before parsing events. Every failure after the stream opens (413 context-budget rejection, 502 model/output failure, 503 tokenizer/model availability, 409 stale/ended during generation, 400 cap reached during generation, 500 unexpected), even one before any reply text or progress event, ends the stream with `event: error` and data `{"status": <int>, "detail": "<same detail as the JSON error>"}`. Nothing was saved for that turn: discard the partial reply, reload history and retry with the same request ID and content. If the student disconnects mid-reply, the backend still finishes and saves the turn, so a retry with the same request ID replays it (409 busy until it is saved).
 
 Stage 2 response evidence must occur after examination evidence. If this ordering is the only progress validation issue, the server defers the response milestone (`met=false`, `evidenceExchange=null`, empty summary), preserves other progress, and continues planning without an extra model call. A proposed `ready` becomes `continue`; no goal is awarded. The same rule applies to legacy progress catch-up. The server logs `response_milestone_deferred` without student content. It never moves evidence to a different turn, and unrelated schema/evidence errors still fail validation.
 
@@ -123,13 +136,16 @@ sequenceDiagram
     participant Model as OpenRouter
     loop while open and below cap
         Student->>API: POST messages/stream with request_id
-        API->>Model: Evaluate and generate reply
+        API->>Model: Evaluate (validity, status)
+        API->>Model: Generate reply (streamed)
+        Model-->>API: Reply JSON pieces
+        API-->>Student: SSE progress events, then text pieces as they arrive
         API->>DB: Lock session, validate cutoff, store exchange
         alt final allowed answer
             API->>DB: Set ended / turn_limit and insert pending report atomically
         end
         API->>DB: Commit
-        API-->>Student: SSE text + done with outcome/report_eligible
+        API-->>Student: SSE done with outcome/report_eligible (or error, nothing saved)
     end
     opt student ends before cap
         Student->>API: POST end action complete or finish
@@ -303,7 +319,7 @@ No direct frontend-to-model integration is needed. Frontend submits answers to t
 |---|---|
 | POST `/topics/{topicId}/sessions` | Reuses this student's existing session without reopening it. A new session is refused with409 while a summary attempt has an active lease. Existing sessions remain retrievable. New entry after topic stage `summary` returns400; setup is hidden with404. |
 | GET `/sessions/{sessionId}/messages` | Includes historical `goal_reached` and separate `current_progress`. Also exposes `report_eligible`, `ending_reason`, `can_finish_early`. Current milestones may regress without erasing previously earned completion eligibility. |
-| POST `/sessions/{sessionId}/messages/stream` | Request remains `content` (nonblank, at most6000 characters) and `request_id`. One unnamed SSE text event precedes named `done`; inference finishes before SSE begins. `done` includes lifecycle fields below. |
+| POST `/sessions/{sessionId}/messages/stream` | Request remains `content` (nonblank, at most6000 characters) and `request_id`. Named `progress` events report the stage while waiting, unnamed SSE text events stream the reply while the model writes it, then named `done` (saved) or `error` (failed after the stream opened, nothing saved). `done` includes lifecycle fields below. |
 
 The complete `done` payload has `message_id`, `completed_turns`, `is_completed`, `awaiting_end_consent`, `session_status`, `goal_reached`, `report_eligible`, `ending_reason`, `can_finish_early`. `current_progress` is available from history, not part of the SSE done schema. Reply text is in the unnamed event, not a JSON `text` field in done.
 
@@ -317,7 +333,7 @@ The complete `done` payload has `message_id`, `completed_turns`, `is_completed`,
 | `can_finish_early` | Server-computed eligibility for explicit early finish; do not count the opening as a student answer. |
 | `ending_reason` | `goal_reached`, `student_requested_stop`, `turn_limit`, or null when no such ending applies. |
 
-Pre-stream errors are ordinary JSON, not SSE:400 closed/capped or invalid topic phase;404 missing/non-owned session;409 busy/stale state;413 context budget;422 bad request;502 model/output failure;503 unavailable service/tokenizer. For ambiguous network failures, reload history and retry the same logical answer using the same request ID and content. Committed answers replay; a new answer needs a new ID. This does not promise exactly-once provider billing across workers or failures.
+Checks that need no model call are ordinary JSON, not SSE:400 closed/capped or invalid topic phase;404 missing/non-owned session;409 busy;422 bad request;503 unreadable course key. Model-related failures (413 context budget, 502 model/output failure, 503 tokenizer/availability, 409 state changed) are a terminal `error` event with the same status/detail, since the stream opens first. For ambiguous network failures, reload history and retry the same logical answer using the same request ID and content. Committed answers replay; a new answer needs a new ID. This does not promise exactly-once provider billing across workers or failures.
 
 ### 3. Ending: actions, outcomes and automatic reporting
 
