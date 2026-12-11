@@ -1,13 +1,11 @@
-"""Integration: soft-leave blocks invite rejoin; teacher roster add can re-enroll."""
+"""Integration: a student who left or was removed rejoins with the invite code."""
 
 from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import UTC, datetime
 
 import pytest
-from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal, engine
@@ -23,7 +21,7 @@ from app.services.course_invites import generate_invite_code
 
 
 @pytest.mark.integration
-def test_soft_leave_blocks_invite_rejoin_but_crud_can_reenroll() -> None:
+def test_left_or_removed_student_rejoins_with_invite() -> None:
     async def _run() -> None:
         await engine.dispose()
         await run_migrations()
@@ -60,41 +58,50 @@ def test_soft_leave_blocks_invite_rejoin_but_crud_can_reenroll() -> None:
             student_row = await user_crud.get_user_by_id(db, student.id)
             assert student_row is not None
 
-            await courses_service.leave_course(db, student_row, course.id)
-            membership = await db.scalar(
-                select(CourseMembership).where(
-                    CourseMembership.course_id == course.id,
-                    CourseMembership.user_id == student.id,
+            async def membership() -> CourseMembership:
+                row = await db.scalar(
+                    select(CourseMembership)
+                    .where(
+                        CourseMembership.course_id == course.id,
+                        CourseMembership.user_id == student.id,
+                    )
+                    .execution_options(populate_existing=True)
                 )
-            )
-            assert membership is not None
-            assert membership.left_at is not None
-            assert (
-                await session_crud.is_course_member(
+                assert row is not None
+                return row
+
+            async def is_member() -> bool:
+                return await session_crud.is_course_member(
                     db, user_id=student.id, course_id=course.id
                 )
-                is False
-            )
 
-            with pytest.raises(HTTPException) as exc_info:
-                await courses_service.join_course(
-                    db,
-                    student_row,
-                    CourseJoinRequest(invite_code=invite),
+            async def rejoin() -> None:
+                joined = await courses_service.join_course(
+                    db, student_row, CourseJoinRequest(invite_code=invite)
                 )
-            assert exc_info.value.status_code == 400
-            assert exc_info.value.detail == "Cannot rejoin after leaving this course"
+                assert joined.message == "Joined course"
 
-            # No teacher "add student" API any more; the CRUD re-enroll helper
-            # still clears ``left_at`` and is what a future re-add flow reuses.
-            await course_crud.add_student_membership(
-                db, course_id=course.id, user_id=student.id
+            first = await membership()
+            first_id, first_joined_at = first.id, first.joined_at
+
+            await courses_service.leave_course(db, student_row, course.id)
+            assert (await membership()).left_at is not None
+            assert await is_member() is False
+
+            await rejoin()
+            rejoined = await membership()
+            assert rejoined.id == first_id
+            assert rejoined.left_at is None
+            assert rejoined.joined_at > first_joined_at
+            assert await is_member() is True
+
+            await courses_service.remove_course_student(
+                db, teacher, course.id, student.id
             )
-            active = await course_crud.get_student_membership(
-                db, course_id=course.id, user_id=student.id
-            )
-            assert active is not None
-            assert active.left_at is None
-            assert active.joined_at.replace(tzinfo=UTC) <= datetime.now(UTC)
+            assert await is_member() is False
+
+            await rejoin()
+            assert (await membership()).left_at is None
+            assert await is_member() is True
 
     asyncio.run(_run())
