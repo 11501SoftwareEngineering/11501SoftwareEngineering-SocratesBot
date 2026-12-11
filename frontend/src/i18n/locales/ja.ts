@@ -174,6 +174,8 @@ export default {
   announcements: {
     title: 'お知らせ',
     empty: 'お知らせはまだありません',
+    goToCourses: 'マイコースへ移動',
+    goToTeachers: '教師の管理へ移動',
     welcome: {
       title: 'SocratesBot へようこそ',
       content:
