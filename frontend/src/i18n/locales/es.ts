@@ -399,6 +399,13 @@ export default {
     title: 'Indagación - {title}',
     noReply: 'SocratesBot no respondió. Vuelve a enviarlo.',
     loadError: 'No se pudo abrir la conversación',
+    translationFailed:
+      'No se pudo traducir el mensaje inicial en este momento. Inténtalo de nuevo o lee el texto original del docente.',
+    translationRetry: 'Intentar traducir de nuevo',
+    translationRetrying: 'Traduciendo…',
+    showOriginal: 'Ver original',
+    showingOriginal:
+      'La traducción no está disponible ahora; estás viendo el texto original del docente.',
     log: 'Conversación',
     goalReachedTitle: '¡Tu guía está satisfecho!',
     goalReachedDescription:

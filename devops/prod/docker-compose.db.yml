@@ -38,11 +38,12 @@ services:
   redis:
     image: redis:8-alpine
     container_name: squicrates-redis-prod
+    user: "999:999"
     restart: always
     volumes:
       - redis_data_prod:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
       interval: 10s
       timeout: 5s
       retries: 5

@@ -391,6 +391,11 @@ export default {
     title: '探索活动 - {title}',
     noReply: '导鱿没有回应，请再送一次',
     loadError: '无法进入对话',
+    translationFailed: '开场消息暂时翻译不出来，请再试一次，或先看老师的原文。',
+    translationRetry: '再试一次翻译',
+    translationRetrying: '翻译中…',
+    showOriginal: '载入原文',
+    showingOriginal: '翻译暂时无法使用，目前显示老师的原文。',
     log: '对话纪录',
     goalReachedTitle: '导鱿觉得心满意足',
     goalReachedDescription:
