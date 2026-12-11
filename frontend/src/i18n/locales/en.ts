@@ -670,6 +670,12 @@ export default {
     closed: 'The teacher has closed this activity',
     abandoned: "You abandoned this inquiry, so you can't answer anymore",
     thinking: 'Squicrates is thinking',
+    thinkingSeconds: '{n}s',
+    progress: {
+      understanding: 'Understanding your answer',
+      analyzing: 'Analyzing',
+      planning: 'Thinking of the next question',
+    },
     placeholder: 'Type your answer...',
     inputLabel: 'Your answer',
     send: 'Send',

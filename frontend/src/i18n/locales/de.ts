@@ -680,6 +680,12 @@ export default {
     closed: 'Die Lehrkraft hat die Antworten für diese Aktivität geschlossen',
     abandoned: 'Sie haben diese Untersuchung abgebrochen und können nicht mehr antworten',
     thinking: 'Squicrates denkt nach',
+    thinkingSeconds: '{n} s',
+    progress: {
+      understanding: 'Liest Ihre Antwort',
+      analyzing: 'Analysiert',
+      planning: 'Überlegt sich die nächste Frage',
+    },
     placeholder: 'Antwort eingeben...',
     inputLabel: 'Ihre Antwort',
     send: 'Senden',

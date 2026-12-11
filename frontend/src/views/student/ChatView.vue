@@ -99,6 +99,8 @@ const {
   topicId,
   // 送出時還在聽的話就停掉，不然辨識結果會再填回輸入框
   onBeforeSend: () => speech.cancel(),
+  // 沉浸模式的字幕（StoryDialogue）自己有打字機，這裡就不要再打一次
+  instantReply: () => immersiveActive.value,
 })
 
 // 沉浸模式：開關記在瀏覽器；螢幕是直的時候不提供，一律用聊天畫面
@@ -432,8 +434,14 @@ function lookupSelection() {
                   :from="message.sender"
                   :name="message.sender === 'student' ? studentName : undefined"
                   :pending="message.pending"
+                  :pending-label="
+                    message.progress ? t(`chat.progress.${message.progress}`) : undefined
+                  "
                   >{{ message.content }}
-                  <template v-if="message.sender === 'ai' && !message.pending" #after>
+                  <template
+                    v-if="message.sender === 'ai' && !message.pending && !message.streaming"
+                    #after
+                  >
                     <SpeakButton :id="message.message_id" :text="message.content" />
                   </template>
                 </ChatBubble>
