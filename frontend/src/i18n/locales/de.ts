@@ -85,7 +85,11 @@ export default {
   },
   errors: {
     generic: 'Etwas ist schiefgelaufen. Bitte später erneut versuchen.',
-    network: 'Server nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
+    network:
+      'Keine Verbindung zum Server. Prüfen Sie Ihre Netzwerkverbindung und versuchen Sie es erneut.',
+    timeout: 'Der Server antwortet zu langsam. Bitte später erneut versuchen.',
+    unavailable: 'Der Server ist vorübergehend nicht verfügbar. Bitte später erneut versuchen.',
+    streamTimeout: 'Die KI hat zu lange für die Antwort gebraucht. Bitte erneut senden.',
     validation: 'Einige Angaben haben ein ungültiges Format. Bitte prüfen und erneut senden.',
     saveFailed: 'Speichern fehlgeschlagen. Bitte später erneut versuchen.',
     actionFailed: 'Aktion fehlgeschlagen. Bitte später erneut versuchen.',
@@ -163,6 +167,7 @@ export default {
       finishTooEarly: 'Vor dem vorzeitigen Beenden mindestens 3-mal antworten',
       dialogueChanged: 'Der Dialog hat sich gerade geändert. Bitte neu laden.',
       server: 'Serverfehler. Bitte später erneut versuchen.',
+      generationTimeout: 'Zeitüberschreitung bei der KI-Generierung. Bitte erneut versuchen.',
     },
   },
   status: {

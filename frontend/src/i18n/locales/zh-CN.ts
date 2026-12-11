@@ -86,6 +86,9 @@ export default {
   errors: {
     generic: '发生错误，请稍后再试',
     network: '无法连接到服务器，请确认网络后再试',
+    timeout: '服务器响应太久，请稍后再试。',
+    unavailable: '服务器暂时无法使用，请稍后再试。',
+    streamTimeout: '导鱿想太久了，请再发送一次。',
     validation: '输入的数据格式不正确，请检查后再送出',
     saveFailed: '保存失败，请稍后再试',
     actionFailed: '操作失败，请稍后再试',
@@ -157,6 +160,7 @@ export default {
       finishTooEarly: '至少回答 3 次才能提前结束',
       dialogueChanged: '对话刚好有变动，请刷新',
       server: '服务器发生错误，请稍后再试',
+      generationTimeout: 'AI 生成内容超时，请再试一次。',
     },
   },
   status: {

@@ -85,7 +85,11 @@ export default {
   },
   errors: {
     generic: 'Algo salió mal. Inténtalo más tarde.',
-    network: 'No se puede conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.',
+    network:
+      'No se puede conectar con el servidor. Revisa tu conexión de red e inténtalo de nuevo.',
+    timeout: 'El servidor tardó demasiado en responder. Inténtalo más tarde.',
+    unavailable: 'El servidor no está disponible temporalmente. Inténtalo más tarde.',
+    streamTimeout: 'La IA tardó demasiado en responder. Envíalo de nuevo.',
     validation: 'Algunos datos no tienen el formato correcto. Revísalos e inténtalo de nuevo.',
     saveFailed: 'No se pudo guardar. Inténtalo más tarde.',
     actionFailed: 'Algo salió mal. Inténtalo más tarde.',
@@ -160,6 +164,7 @@ export default {
       finishTooEarly: 'Responde al menos 3 veces antes de terminar antes de tiempo',
       dialogueChanged: 'El diálogo acaba de cambiar. Recarga la página.',
       server: 'Error del servidor. Inténtalo más tarde.',
+      generationTimeout: 'La generación de la IA agotó el tiempo de espera. Inténtalo de nuevo.',
     },
   },
   status: {

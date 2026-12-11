@@ -85,7 +85,10 @@ export default {
   },
   errors: {
     generic: 'Something went wrong. Please try again later.',
-    network: 'Cannot reach the server. Check your connection and try again.',
+    network: 'Cannot connect to the server. Check your network connection and try again.',
+    timeout: 'The server took too long to respond. Please try again later.',
+    unavailable: 'The server is temporarily unavailable. Please try again later.',
+    streamTimeout: 'The AI took too long to reply. Please send it again.',
     validation: 'Some fields are not in the right format. Please check and try again.',
     saveFailed: 'Could not save. Please try again later.',
     actionFailed: 'Something went wrong. Please try again later.',
@@ -159,6 +162,7 @@ export default {
       finishTooEarly: 'Answer at least 3 times before finishing early',
       dialogueChanged: 'The dialogue just changed. Please reload.',
       server: 'Server error. Please try again later.',
+      generationTimeout: 'AI generation timed out. Please try again.',
     },
   },
   status: {
