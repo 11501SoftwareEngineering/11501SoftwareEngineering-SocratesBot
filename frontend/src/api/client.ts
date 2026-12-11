@@ -1,4 +1,5 @@
 import axios, { type AxiosRequestConfig } from 'axios'
+import { isMaintenanceResponse, reportMaintenance } from '@/api/serviceStatus'
 import { useAuthStore } from '@/stores/auth'
 
 // 後端 API 規格文件（docs/API功能規格.md）裡的路徑都是 /api/v1/... 開頭，
@@ -55,6 +56,9 @@ apiClient.interceptors.response.use(
     const url = config?.url ?? ''
     const method = (config?.method ?? 'get').toLowerCase()
     const isAuthForm = AUTH_FORM_PATHS.some((path) => url.endsWith(path))
+
+    // 後端重啟中（nginx 回 502，或 503 {"detail": "maintenance"}）：畫面上方顯示「系統更新中」
+    if (isMaintenanceResponse(status, error.response?.data)) reportMaintenance()
 
     if (status === 401 && !isAuthForm && config) {
       if (!SAFE_METHODS.includes(method) && !config._renewed) {

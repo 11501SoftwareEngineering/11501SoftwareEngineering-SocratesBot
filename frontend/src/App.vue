@@ -4,6 +4,8 @@ import { RouterView, useRoute } from 'vue-router'
 import AppFooter from '@/components/common/AppFooter.vue'
 import AppHeader from '@/components/common/AppHeader.vue'
 import ChangePasswordDialog from '@/components/common/ChangePasswordDialog.vue'
+import ServiceNotices from '@/components/common/ServiceNotices.vue'
+import { checkVersion, useAppVersion } from '@/composables/useAppVersion'
 import { usePasswordDialog } from '@/composables/usePasswordDialog'
 import { useLocaleSync } from '@/composables/useUiLanguage'
 import { updateDocumentTitle } from '@/router'
@@ -26,6 +28,13 @@ const route = useRoute()
 useLocaleSync()
 watch(locale, () => updateDocumentTitle(route))
 
+// 新版本檢查：每 5 分鐘一次，換頁時也檢查（一分鐘內最多一次）
+useAppVersion()
+watch(
+  () => route.fullPath,
+  () => void checkVersion(),
+)
+
 // 老師第一次登入要先改密碼：強制打開、不能關
 const passwordOpen = computed({
   get: () => authStore.mustChangePassword || passwordDialog.isOpen.value,
@@ -46,6 +55,7 @@ onMounted(() => {
       >{{ t('common.skipToContent') }}</a
     >
     <AppHeader />
+    <ServiceNotices />
     <main id="main" class="flex flex-1 flex-col">
       <RouterView />
     </main>

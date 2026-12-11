@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { fetchEventSource } from '@microsoft/fetch-event-source'
 import { API_BASE_URL, apiClient } from '@/api/client'
+import { isMaintenanceResponse, reportMaintenance } from '@/api/serviceStatus'
 import type { DialogueStatus, LifecycleFields } from '@/api/sessions'
 
 /** done 事件（docs/API功能規格.md v0.2「發送回答並串流接收 AI 回覆」） */
@@ -26,6 +27,17 @@ export class StreamError extends Error {
   }
 }
 
+/** 串流閒置上限：送出後或收到上一則事件後，超過這段時間都沒有新內容就中止（150 秒） */
+export const STREAM_IDLE_TIMEOUT_MS = 150_000
+
+/** 串流閒置逾時丟出的錯誤，getApiErrorMessage 會轉成「導魷想太久了」的提示 */
+export class StreamTimeoutError extends Error {
+  constructor() {
+    super(`Stream idle for ${STREAM_IDLE_TIMEOUT_MS} ms`)
+    this.name = 'StreamTimeoutError'
+  }
+}
+
 /**
  * 蘇格拉底對話串流（SSE）。
  * 對應 API: POST /sessions/{sessionId}/messages/stream，送 { content, request_id }
@@ -42,6 +54,9 @@ export class StreamError extends Error {
  * 登入續期：這個請求不是走 axios，client.ts 的自動續期管不到。
  * access token 過期時後端回 401（還沒開始串流），這裡先打一次 GET /users/me 讓 axios 換新 token，
  * 再用同一個 request_id 重送一次；續期也失敗就照 axios 的流程登出（GET /users/me 的 401 會處理）。
+ *
+ * 閒置逾時：送出請求後開始計時，每收到一則事件就重新計時；超過 STREAM_IDLE_TIMEOUT_MS 沒有新事件，
+ * 就中止請求並丟出 StreamTimeoutError（不能靜靜返回，否則畫面會一直停在「思考中」）。
  */
 export function useChatStream() {
   const isStreaming = ref(false)
@@ -78,8 +93,20 @@ async function openStream(
 ) {
   const token = localStorage.getItem('access_token')
   const controller = new AbortController()
+  let timedOut = false
+  let idleTimer: ReturnType<typeof setTimeout> | undefined
+  // 每次收到事件都重新計時；逾時就標記後中止，由下面的流程丟出 StreamTimeoutError
+  const resetIdleTimer = () => {
+    clearTimeout(idleTimer)
+    idleTimer = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, STREAM_IDLE_TIMEOUT_MS)
+  }
+  const clearIdleTimer = () => clearTimeout(idleTimer)
 
   try {
+    resetIdleTimer()
     await fetchEventSource(
       `${API_BASE_URL}/sessions/${encodeURIComponent(sessionId)}/messages/stream`,
       {
@@ -96,10 +123,13 @@ async function openStream(
         async onopen(response) {
           if (response.ok) return
           const data = await response.json().catch(() => ({}))
+          if (isMaintenanceResponse(response.status, data)) reportMaintenance()
           throw new StreamError(response.status, data)
         },
         onmessage(event) {
+          resetIdleTimer()
           if (event.event === 'done') {
+            clearIdleTimer()
             handlers.onDone?.(JSON.parse(event.data) as StreamDone)
             controller.abort()
             return
@@ -116,8 +146,14 @@ async function openStream(
         },
       },
     )
+    // fetchEventSource 被中止時是正常結束（不丟錯），所以逾時要在這裡丟
+    if (timedOut) throw new StreamTimeoutError()
   } catch (err) {
+    if (timedOut) throw new StreamTimeoutError()
+    // 收到 done 後自己中止的，不算錯誤
     if (controller.signal.aborted) return
     throw err
+  } finally {
+    clearIdleTimer()
   }
 }

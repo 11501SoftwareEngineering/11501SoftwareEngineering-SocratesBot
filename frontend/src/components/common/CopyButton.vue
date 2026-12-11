@@ -2,15 +2,22 @@
 /**
  * 複製按鈕（只有圖示）。對應 Figma 元件頁「Copy」（node 699:2194）：
  *   預設文字主色的複製圖示，滑過變文字輔色，複製完成換成 ✓（Check_ring）2 秒。
+ *   按下有縮放回彈手感（v-press），✓ 出現時轉一下彈出來。
  *
  * 用法：<CopyButton :text="course.invite_code" :label="t('course.copyCode')" :done-label="t('course.codeCopied')" />
  */
-import { ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { CheckRingIcon, CopyHoverIcon, CopyIcon } from '@/components/icons'
+import { popIcon, vPress } from '@/composables/useTactile'
 
 const props = defineProps<{ text: string; label: string; doneLabel: string }>()
 const emit = defineEmits<{ copied: [] }>()
 const copied = ref(false)
+const buttonEl = ref<HTMLButtonElement | null>(null)
+// 不另外包一層：按鈕裡只有圖示＋隱藏文字，手機上才會套到 44px 的可點範圍（main.css）
+watch(copied, (value) => {
+  if (value) void nextTick(() => popIcon(buttonEl.value?.querySelector('img, svg')))
+})
 let timer: ReturnType<typeof setTimeout> | undefined
 
 async function copy() {
@@ -28,6 +35,8 @@ async function copy() {
 
 <template>
   <button
+    ref="buttonEl"
+    v-press
     type="button"
     class="group inline-flex size-6 shrink-0 items-center justify-center rounded outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     :aria-label="copied ? doneLabel : label"

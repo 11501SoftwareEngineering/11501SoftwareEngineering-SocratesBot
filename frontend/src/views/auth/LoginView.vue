@@ -53,7 +53,7 @@ function handleSubmit() {
 <template>
   <AuthCard>
     <!-- Figma「P04_Login」：Logo 290px、上方留 20px；標籤寬 108px、整組往右 34px；欄位間距 39px -->
-    <AppLogo :size="290" class="mx-auto mt-5" />
+    <AppLogo :size="290" no-background class="mx-auto mt-5" />
 
     <p
       v-if="authStore.sessionExpired"

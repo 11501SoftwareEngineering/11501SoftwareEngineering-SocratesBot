@@ -18,6 +18,10 @@ export default {
     processing: 'Procesando…',
     loading: 'Cargando…',
     reload: 'Volver a cargar',
+    maintenanceNotice:
+      'El sistema se está actualizando. Se restablecerá automáticamente en unos momentos.',
+    newVersionNotice: 'Hay una nueva versión. Actualiza la página para usarla.',
+    newVersionReload: 'Actualizar',
     search: 'Buscar',
     clearSearch: 'Borrar búsqueda',
     copied: 'Copiado',
@@ -85,7 +89,11 @@ export default {
   },
   errors: {
     generic: 'Algo salió mal. Inténtalo más tarde.',
-    network: 'No se puede conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.',
+    network:
+      'No se puede conectar con el servidor. Revisa tu conexión de red e inténtalo de nuevo.',
+    timeout: 'El servidor tardó demasiado en responder. Inténtalo más tarde.',
+    unavailable: 'El servidor no está disponible temporalmente. Inténtalo más tarde.',
+    streamTimeout: 'La IA tardó demasiado en responder. Envíalo de nuevo.',
     validation: 'Algunos datos no tienen el formato correcto. Revísalos e inténtalo de nuevo.',
     saveFailed: 'No se pudo guardar. Inténtalo más tarde.',
     actionFailed: 'Algo salió mal. Inténtalo más tarde.',
@@ -93,6 +101,7 @@ export default {
     removeFailed: 'No se pudo quitar. Inténtalo más tarde.',
     regenerateFailed: 'No se pudo volver a generar. Inténtalo más tarde.',
     api: {
+      maintenance: 'El sistema se está actualizando. Vuelve a intentarlo en un momento.',
       invalidLogin: 'Cuenta o contraseña incorrectas',
       accountExists: 'Este nombre de cuenta ya está en uso',
       accountReserved: 'Este nombre de cuenta no se puede usar',
@@ -128,6 +137,11 @@ export default {
       adminCannotBeTa: 'Una cuenta de administrador no puede ser asistente',
       teacherCannotBeTa: 'Una cuenta de docente no puede ser asistente',
       alreadyTa: 'Esta cuenta ya es asistente de este curso',
+      blacklisted: 'Estás bloqueado en este curso. Contacta con tu docente.',
+      blacklistedTa:
+        'Esta cuenta está bloqueada en este curso. Desbloquéala primero y luego hazla asistente.',
+      onlyStudentsBlacklist: 'Solo se puede bloquear a estudiantes',
+      studentNotFound: 'No se encontró al estudiante',
       alreadyStaff: 'Esta cuenta ya es docente o asistente de este curso',
       replyInProgress: 'Tu respuesta anterior aún se está procesando. Espera un momento.',
       cannotResetAdmin: 'No se puede restablecer la contraseña de un administrador',
@@ -160,6 +174,7 @@ export default {
       finishTooEarly: 'Responde al menos 3 veces antes de terminar antes de tiempo',
       dialogueChanged: 'El diálogo acaba de cambiar. Recarga la página.',
       server: 'Error del servidor. Inténtalo más tarde.',
+      generationTimeout: 'La generación de la IA agotó el tiempo de espera. Inténtalo de nuevo.',
     },
   },
   status: {
@@ -173,6 +188,8 @@ export default {
   announcements: {
     title: 'Anuncios',
     empty: 'Todavía no hay anuncios',
+    goToCourses: 'Ir a mis cursos',
+    goToTeachers: 'Ir a la gestión de docentes',
     welcome: {
       title: 'Te damos la bienvenida a SocratesBot',
       content:
@@ -278,6 +295,7 @@ export default {
     joinSubmit: 'Unirse',
     inviteCode: 'Código del curso',
     inviteCodeLabel: 'Código del curso: {code}',
+    teacherLine: 'Docente: {name}',
     inviteRequired: 'Escribe un código de curso',
     inviteLength: 'Los códigos de curso tienen {n} caracteres. Revísalo de nuevo.',
     joinFailed: 'No se pudo unir. Inténtalo más tarde.',
@@ -327,14 +345,13 @@ export default {
     viewPerspective: 'Ver perspectivas',
     add: 'Nueva actividad',
     deleteAria: 'Eliminar {title}',
+    viewSetupAria: 'Ver configuración: {title}',
     deleteDescription:
       'Al eliminar «{title}» también se eliminan las conversaciones, los informes y el resumen de la clase. No se puede deshacer.',
   },
   course: {
     copyCode: 'Copiar código del curso',
     codeCopied: 'Código del curso copiado',
-    membersAndTas: 'Miembros y asistentes',
-    members: 'Miembros',
     tas: 'Asistentes',
     noStudents: 'Todavía no hay estudiantes',
     membersError: 'No se pudieron cargar los miembros',
@@ -354,6 +371,17 @@ export default {
     addTaTitle: '¿Añadir asistente?',
     accountLine: 'Cuenta: {account}',
     nameLine: 'Nombre: {name}',
+    memberManagement: 'Gestión de miembros',
+    studentList: 'Lista de estudiantes',
+    blacklist: 'Lista de bloqueo',
+    blacklistEmpty: 'La lista de bloqueo está vacía',
+    blacklistError: 'No se pudo cargar la lista de bloqueo',
+    unblock: 'Desbloquear',
+    unblockAria: 'Desbloquear a {name}',
+    unblockTitle: '¿Desbloquear a este estudiante?',
+    unblockDescription: 'El estudiante podrá volver a unirse al curso con el código del curso.',
+    unblockFailed: 'No se pudo desbloquear. Inténtalo más tarde.',
+    blockOnRemove: 'Bloquear también (no podrá volver a unirse con el código del curso)',
   },
   permissions: {
     view_members: 'Ver la lista de la clase',

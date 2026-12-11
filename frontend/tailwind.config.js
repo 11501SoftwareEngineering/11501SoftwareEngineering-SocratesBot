@@ -9,10 +9,16 @@ export default {
         sans: ['var(--font-sans)'],
         heading: ['var(--font-heading)'],
       },
+      // 字級在手機上縮小：寬度 768px 以上維持 Figma 的大小（設計稿刻意用大字，不要改），
+      // 375px（一般手機）縮到右邊註解的大小，中間依螢幕寬度線性變化（clamp）。
+      // Figma 只有電腦版，手機版的大小是依實際畫面調的：頁面大標題原本會折成兩三行、麵包屑和按鈕字太大。
       fontSize: {
-        'body-lg': ['18px', { lineHeight: '1.6', fontWeight: '400', letterSpacing: '0em' }],
+        'body-lg': [
+          'clamp(16px, 14.1px + 0.51vw, 18px)', // 手機 16px
+          { lineHeight: '1.6', fontWeight: '400', letterSpacing: '0em' },
+        ],
         header: [
-          '22px',
+          'clamp(18px, 14.2px + 1.02vw, 22px)', // 手機 18px
           {
             lineHeight: '22px',
             fontWeight: '500',
@@ -21,7 +27,7 @@ export default {
         ],
         // Figma 文字樣式「H1」：頁面大標題，例如「探索結果報告」
         'page-title': [
-          '40px',
+          'clamp(28px, 16.55px + 3.05vw, 40px)', // 手機 28px
           {
             lineHeight: '1.3',
             fontWeight: '700',
@@ -29,7 +35,7 @@ export default {
           },
         ],
         'h1-title': [
-          '32px',
+          'clamp(24px, 16.4px + 2.04vw, 32px)', // 手機 24px
           {
             lineHeight: '1.4',
             fontWeight: '700',
@@ -37,7 +43,7 @@ export default {
           },
         ],
         footer: [
-          '22px',
+          'clamp(18px, 14.2px + 1.02vw, 22px)', // 手機 18px
           {
             lineHeight: '22px',
             fontWeight: '500',
@@ -71,6 +77,7 @@ export default {
         ],
       },
       boxShadow: {
+        lift: '0 6px 14px -4px rgb(0 0 0 / 0.14), 0 2px 4px 0 rgb(0 0 0 / 0.06)',
         elevated: '0px 2px 3px 0px rgba(0,0,0,0.1), 0px 2px 2px -1px rgba(0,0,0,0.1)',
         input: 'inset 1.5px 1.5px 4px 0px rgba(0,0,0,0.25)',
       },

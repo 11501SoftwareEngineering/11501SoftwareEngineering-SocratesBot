@@ -18,6 +18,10 @@ export default {
     processing: 'Wird verarbeitet…',
     loading: 'Wird geladen…',
     reload: 'Neu laden',
+    maintenanceNotice:
+      'Das System wird aktualisiert und steht in Kürze automatisch wieder zur Verfügung.',
+    newVersionNotice: 'Eine neue Version ist verfügbar. Zum Verwenden bitte die Seite neu laden.',
+    newVersionReload: 'Aktualisieren',
     search: 'Suchen',
     clearSearch: 'Suche löschen',
     copied: 'Kopiert',
@@ -85,7 +89,11 @@ export default {
   },
   errors: {
     generic: 'Etwas ist schiefgelaufen. Bitte später erneut versuchen.',
-    network: 'Server nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
+    network:
+      'Keine Verbindung zum Server. Prüfen Sie Ihre Netzwerkverbindung und versuchen Sie es erneut.',
+    timeout: 'Der Server antwortet zu langsam. Bitte später erneut versuchen.',
+    unavailable: 'Der Server ist vorübergehend nicht verfügbar. Bitte später erneut versuchen.',
+    streamTimeout: 'Die KI hat zu lange für die Antwort gebraucht. Bitte erneut senden.',
     validation: 'Einige Angaben haben ein ungültiges Format. Bitte prüfen und erneut senden.',
     saveFailed: 'Speichern fehlgeschlagen. Bitte später erneut versuchen.',
     actionFailed: 'Aktion fehlgeschlagen. Bitte später erneut versuchen.',
@@ -93,6 +101,7 @@ export default {
     removeFailed: 'Entfernen fehlgeschlagen. Bitte später erneut versuchen.',
     regenerateFailed: 'Neu erzeugen fehlgeschlagen. Bitte später erneut versuchen.',
     api: {
+      maintenance: 'Das System wird gerade aktualisiert. Bitte versuche es gleich noch einmal.',
       invalidLogin: 'Benutzername oder Passwort ist falsch',
       accountExists: 'Dieser Benutzername ist bereits vergeben',
       accountReserved: 'Dieser Benutzername ist nicht verfügbar',
@@ -129,6 +138,11 @@ export default {
       adminCannotBeTa: 'Administratorkonten können keine Tutoren sein',
       teacherCannotBeTa: 'Lehrkraftkonten können keine Tutoren sein',
       alreadyTa: 'Dieses Konto ist bereits Tutor in diesem Kurs',
+      blacklisted: 'Du bist für diesen Kurs gesperrt. Bitte wende dich an deine Lehrkraft.',
+      blacklistedTa:
+        'Dieses Konto ist in diesem Kurs gesperrt. Bitte zuerst entsperren, dann zur Assistenz machen.',
+      onlyStudentsBlacklist: 'Nur Schüler/innen können gesperrt werden',
+      studentNotFound: 'Schüler/in nicht gefunden',
       alreadyStaff: 'Dieses Konto ist bereits Lehrkraft oder Tutor in diesem Kurs',
       replyInProgress: 'Ihre vorherige Antwort wird noch verarbeitet. Bitte warten.',
       cannotResetAdmin: 'Das Passwort eines Administratorkontos kann nicht zurückgesetzt werden',
@@ -163,6 +177,7 @@ export default {
       finishTooEarly: 'Vor dem vorzeitigen Beenden mindestens 3-mal antworten',
       dialogueChanged: 'Der Dialog hat sich gerade geändert. Bitte neu laden.',
       server: 'Serverfehler. Bitte später erneut versuchen.',
+      generationTimeout: 'Zeitüberschreitung bei der KI-Generierung. Bitte erneut versuchen.',
     },
   },
   status: {
@@ -176,6 +191,8 @@ export default {
   announcements: {
     title: 'Mitteilungen',
     empty: 'Noch keine Mitteilungen',
+    goToCourses: 'Zu meinen Kursen',
+    goToTeachers: 'Zur Lehrkräfteverwaltung',
     welcome: {
       title: 'Willkommen bei SocratesBot',
       content:
@@ -282,6 +299,7 @@ export default {
     joinSubmit: 'Beitreten',
     inviteCode: 'Kurscode',
     inviteCodeLabel: 'Kurscode: {code}',
+    teacherLine: 'Lehrkraft: {name}',
     inviteRequired: 'Bitte Kurscode eingeben',
     inviteLength: 'Der Kurscode hat {n} Zeichen. Bitte prüfen.',
     joinFailed: 'Beitritt fehlgeschlagen. Bitte später erneut versuchen.',
@@ -331,14 +349,13 @@ export default {
     viewPerspective: 'Sichtweisen ansehen',
     add: 'Aktivität hinzufügen',
     deleteAria: '„{title}“ löschen',
+    viewSetupAria: 'Einstellungen ansehen: {title}',
     deleteDescription:
       'Beim Löschen von „{title}“ werden auch die Dialoge und Berichte der Schüler/innen sowie die Zusammenfassung der Klasse gelöscht. Dies kann nicht rückgängig gemacht werden.',
   },
   course: {
     copyCode: 'Kurscode kopieren',
     codeCopied: 'Kurscode kopiert',
-    membersAndTas: 'Mitglieder und Assistenz',
-    members: 'Mitglieder',
     tas: 'Assistenz',
     noStudents: 'Noch keine Schüler/innen',
     membersError: 'Mitglieder konnten nicht geladen werden',
@@ -359,6 +376,17 @@ export default {
     addTaTitle: 'Diese Assistenz hinzufügen?',
     accountLine: 'Benutzername: {account}',
     nameLine: 'Name: {name}',
+    memberManagement: 'Mitgliederverwaltung',
+    studentList: 'Schülerliste',
+    blacklist: 'Sperrliste',
+    blacklistEmpty: 'Die Sperrliste ist leer',
+    blacklistError: 'Sperrliste konnte nicht geladen werden',
+    unblock: 'Entsperren',
+    unblockAria: '{name} entsperren',
+    unblockTitle: 'Sperre aufheben?',
+    unblockDescription: 'Die Person kann dem Kurs dann wieder mit dem Kurscode beitreten.',
+    unblockFailed: 'Entsperren fehlgeschlagen. Bitte später erneut versuchen.',
+    blockOnRemove: 'Auch sperren (kein erneuter Beitritt mit dem Kurscode)',
   },
   permissions: {
     view_members: 'Teilnehmerliste ansehen',
