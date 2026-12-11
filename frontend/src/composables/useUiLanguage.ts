@@ -9,6 +9,7 @@ import {
   type Locale,
 } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
+import { queryClient } from '@/queryClient'
 
 const STORAGE_KEY = 'socratesbot-ui-language'
 
@@ -56,6 +57,9 @@ export function useUiLanguage() {
     authStore.user = { ...authStore.user, preferred_language: value as UiLanguage }
     try {
       await authApi.updatePreferences(value as UiLanguage)
+      void queryClient.invalidateQueries({
+        predicate: (query) => query.queryKey[0] === 'sessions' && query.queryKey[2] === 'messages',
+      })
     } catch {
       authStore.user = { ...authStore.user, preferred_language: previous }
     }
