@@ -239,7 +239,7 @@ async def get_student_membership_row(
 async def add_student_membership(
     db: AsyncSession, *, course_id: UUID, user_id: UUID
 ) -> CourseMembership:
-    """Insert a STUDENT membership, or clear ``left_at`` (teacher re-enroll)."""
+    """Insert a STUDENT membership, or reactivate a soft-left one."""
     existing = await get_student_membership_row(
         db, course_id=course_id, user_id=user_id
     )
@@ -262,6 +262,17 @@ async def add_student_membership(
     existing.joined_at = now
     await db.flush()
     return existing
+
+
+async def list_course_teachers(db: AsyncSession, course_id: UUID) -> list[User]:
+    """Instructors of ``course_id``, by account."""
+    statement = (
+        select(User)
+        .join(CourseInstructor, CourseInstructor.teacher_id == User.id)
+        .where(CourseInstructor.course_id == course_id)
+        .order_by(User.account_id.asc())
+    )
+    return list((await db.scalars(statement)).all())
 
 
 async def list_course_members(
@@ -299,6 +310,56 @@ async def soft_delete_student_membership_by_ids(
     )
     result = await db.execute(statement)
     return (result.rowcount or 0) > 0
+
+
+async def blacklist_membership(
+    db: AsyncSession, membership: CourseMembership, *, blocked_by: UUID
+) -> None:
+    """Blacklist a membership; an active one is also soft-removed as of now."""
+    now = datetime.now(UTC)
+    if membership.left_at is None:
+        membership.left_at = now
+    membership.blocked_at = now
+    membership.blocked_by = blocked_by
+    await db.flush()
+
+
+async def unblacklist_membership_by_ids(
+    db: AsyncSession, *, course_id: UUID, user_id: UUID
+) -> bool:
+    """Lift the blacklist without re-adding the user (``left_at`` is kept)."""
+    statement = (
+        update(CourseMembership)
+        .where(
+            CourseMembership.course_id == course_id,
+            CourseMembership.user_id == user_id,
+            CourseMembership.blocked_at.is_not(None),
+        )
+        .values(blocked_at=None, blocked_by=None)
+    )
+    result = await db.execute(statement)
+    return (result.rowcount or 0) > 0
+
+
+async def list_blacklisted_members(
+    db: AsyncSession, *, teacher_id: UUID, course_id: UUID | None = None
+) -> list[tuple[Course, User, CourseMembership]]:
+    """Blacklisted memberships in the courses ``teacher_id`` teaches, newest first."""
+    statement = (
+        select(Course, User, CourseMembership)
+        .join(CourseInstructor, CourseInstructor.course_id == Course.id)
+        .join(CourseMembership, CourseMembership.course_id == Course.id)
+        .join(User, User.id == CourseMembership.user_id)
+        .where(
+            CourseInstructor.teacher_id == teacher_id,
+            CourseMembership.blocked_at.is_not(None),
+        )
+        .order_by(CourseMembership.blocked_at.desc(), User.account_id.asc())
+    )
+    if course_id is not None:
+        statement = statement.where(Course.id == course_id)
+    result = await db.execute(statement)
+    return list(result.all())
 
 
 async def get_active_membership(

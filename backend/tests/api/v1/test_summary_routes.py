@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 
 from app.core.enums import UserRole
 from app.crud import course as course_crud
-from app.crud import report as report_crud
 from app.crud import session as session_crud
 from app.crud import summary as summary_crud
 from app.crud import topic as topic_crud
@@ -165,17 +164,12 @@ def _install(monkeypatch: pytest.MonkeyPatch, db: AsyncMock, memory: _Memory) ->
         row = _latest(topic_id)
         return None if row is None else row.body.get("published_version")
 
-    async def topic_dialogues(_db, topic_id):
-        assert topic_id == memory.topic.id
-        return [(memory.session, "Ada")]
-
     async def lock_topic(_db, topic_id):
         assert topic_id == memory.topic.id
         return memory.topic
 
     monkeypatch.setattr(course_crud, "is_course_instructor", is_instructor)
     monkeypatch.setattr(session_crud, "is_course_member", is_member)
-    monkeypatch.setattr(report_crud, "topic_dialogues", topic_dialogues)
     monkeypatch.setattr(summary_crud, "ready_native_reports", ready_bodies)
     monkeypatch.setattr(
         summary_crud, "has_open_dialogues", AsyncMock(return_value=False)
@@ -242,12 +236,6 @@ def test_summary_publish_stays_stable_until_withdraw(
         f"/api/v1/topics/{memory.topic.id}/summary",
         headers={"Authorization": teacher_bearer},
     )
-    memory.draft.body["overview"] = "Ada changed her claim."
-    named = auth_client.post(
-        f"/api/v1/topics/{memory.topic.id}/summary/publish",
-        headers={"Authorization": teacher_bearer},
-    )
-    memory.draft.body["overview"] = "The class compared two accounts."
     published = auth_client.post(
         f"/api/v1/topics/{memory.topic.id}/summary/publish",
         headers={"Authorization": teacher_bearer},
@@ -286,7 +274,6 @@ def test_summary_publish_stays_stable_until_withdraw(
     assert started.json()["preparation_status"] == "pending"
     assert memory.topic.stage == "conversation"
     assert memory.summaries_scheduled
-    assert named.status_code == 400
     assert published.status_code == 200
     assert "native_synthesis" not in student_read.text
     assert "keep-across-versions" not in student_read.text

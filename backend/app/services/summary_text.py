@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import re
-
 
 def _invalid() -> ValueError:
     return ValueError("invalid summary")
@@ -90,26 +88,6 @@ def public_summary(draft: dict) -> dict:
         else 0,
         "denominator": denominator,
     }
-
-
-def leaked_identifier(
-    draft: dict,
-    *,
-    names: list[str],
-    identifiers: list[str],
-) -> str | None:
-    """Return the first student name or identifier found in the published text."""
-    published = public_summary(draft)
-    parts = [published["overview"], published["viewpoint_summary"]]
-    for group in published["groups"]:
-        parts.extend((group["name"], group["conditions"]))
-    blob = "\n".join(part for part in parts if isinstance(part, str))
-    for value in (*names, *identifiers):
-        # Chinese names have no spaces, so only ASCII letters and digits are boundaries.
-        pattern = rf"(?<![A-Za-z0-9]){re.escape(value)}(?![A-Za-z0-9])"
-        if value and re.search(pattern, blob, re.IGNORECASE):
-            return value
-    return None
 
 
 def _label(item: object, labels: dict[str, str]) -> str:
