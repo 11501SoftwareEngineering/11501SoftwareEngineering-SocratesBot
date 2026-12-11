@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { createPinia } from 'pinia'
+import { AxiosError, AxiosHeaders } from 'axios'
+import { useAuthStore } from '@/stores/auth'
 import { summariesApi, summaryKeys, type TeachingReport, type TopicReports } from '@/api/summaries'
 import StudentReportsTab from '../perspective/StudentReportsTab.vue'
 
@@ -65,10 +68,12 @@ function translated(summary: string, opening: string): TopicReports {
 describe('teacher selected report language', () => {
   let wrapper: VueWrapper
   let client: QueryClient
+  let pinia: ReturnType<typeof createPinia>
 
   beforeEach(() => {
     vi.resetAllMocks()
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    pinia = createPinia()
     vi.mocked(summariesApi.reports).mockResolvedValue(
       translated('English report', 'English opening'),
     )
@@ -76,7 +81,7 @@ describe('teacher selected report language', () => {
       attachTo: document.body,
       props: { data: rows, groups: [] },
       global: {
-        plugins: [[VueQueryPlugin, { queryClient: client }]],
+        plugins: [pinia, [VueQueryPlugin, { queryClient: client }]],
         stubs: {
           PersonalReport: {
             props: ['report', 'name'],
@@ -105,7 +110,7 @@ describe('teacher selected report language', () => {
   it('only fetches the selected authorized report and renders its translated opening', async () => {
     expect(summariesApi.reports).not.toHaveBeenCalled()
     const dialog = await openReport()
-    expect(summariesApi.reports).toHaveBeenCalledWith('t1', 's1')
+    expect(summariesApi.reports).toHaveBeenCalledWith('t1', 's1', { original: false })
     expect(dialog.textContent).toContain('English report')
     expect(dialog.textContent).toContain('English opening')
     expect(original.viewpoint_summary).toBe('原始中文報告')
@@ -127,5 +132,65 @@ describe('teacher selected report language', () => {
     const dialog = await openReport()
     expect(dialog.querySelector('[role="alert"]')).not.toBeNull()
     expect(dialog.textContent).not.toContain(original.viewpoint_summary)
+  })
+
+  it('offers translation retry and original report, with a persistent original notice and no change to preference', async () => {
+    const error = new AxiosError('Translation failed', 'ERR_BAD_RESPONSE', undefined, undefined, {
+      status: 502,
+      statusText: 'Bad Gateway',
+      headers: new AxiosHeaders(),
+      data: {},
+      config: { headers: new AxiosHeaders() },
+    })
+    vi.mocked(summariesApi.reports)
+      .mockRejectedValueOnce(error)
+      .mockImplementation(async (_topic, _session, options) =>
+        options?.original ? rows : translated('English report', 'English opening'),
+      )
+    const dialog = await openReport()
+    expect(dialog.textContent).toContain('載入原文')
+    expect(dialog.textContent).toContain('再試一次翻譯')
+    const button = [...dialog.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('載入原文'),
+    )!
+    button.click()
+    await flushPromises()
+    expect(summariesApi.reports).toHaveBeenLastCalledWith('t1', 's1', { original: true })
+    expect(dialog.textContent).toContain('目前顯示報告與開場訊息的原文')
+    expect(dialog.textContent).toContain(original.viewpoint_summary)
+    expect(dialog.textContent).toContain(original.timeline![0]!.question)
+    const retry = [...dialog.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('再試一次翻譯'),
+    )!
+    retry.click()
+    await flushPromises()
+    expect(summariesApi.reports).toHaveBeenLastCalledWith('t1', 's1', { original: false })
+    expect(dialog.textContent).toContain('English report')
+    expect(dialog.textContent).not.toContain('目前顯示報告與開場訊息的原文')
+  })
+
+  it('resets original mode when the viewing teacher changes language', async () => {
+    const auth = useAuthStore(pinia)
+    auth.user = {
+      account_id: 'teacher',
+      name: 'Teacher',
+      role: 'TEACHER',
+      roles: ['TEACHER'],
+      preferred_language: 'en',
+      must_change_password: false,
+    }
+    const error = new AxiosError('Timeout', 'ECONNABORTED')
+    vi.mocked(summariesApi.reports).mockRejectedValueOnce(error).mockResolvedValue(rows)
+    const dialog = await openReport()
+    ;[...dialog.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('載入原文'))!
+      .click()
+    await flushPromises()
+    expect(summariesApi.reports).toHaveBeenLastCalledWith('t1', 's1', { original: true })
+    vi.mocked(summariesApi.reports).mockResolvedValue(translated('Informe', 'Apertura'))
+    auth.user.preferred_language = 'es'
+    await flushPromises()
+    expect(summariesApi.reports).toHaveBeenLastCalledWith('t1', 's1', { original: false })
+    expect(dialog.textContent).toContain('Informe')
   })
 })

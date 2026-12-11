@@ -478,6 +478,10 @@ export default {
     summary: 'Resumen de la clase',
     chatError: 'No se pudo cargar la conversación',
     personalError: 'No se pudo cargar tu informe',
+    translationFailed:
+      'No se pudo traducir el informe o el mensaje inicial. Inténtalo de nuevo o lee el original.',
+    showingOriginal:
+      'Estás viendo el informe y el mensaje inicial originales. Puedes volver a intentar la traducción.',
     summaryError: 'No se pudo cargar el resumen de la clase',
     me: 'Yo',
     failedTitle: 'No se pudo generar el informe',

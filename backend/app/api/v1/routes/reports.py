@@ -34,6 +34,12 @@ async def read_student_report(
     sessionId: UUID,
     current_user: ActiveUser,
     db: Annotated[AsyncSession, Depends(get_db)],
+    original: Annotated[
+        bool,
+        Query(
+            description="Read the stored report without any translation/model calls."
+        ),
+    ] = False,
 ) -> StudentReportResponse:
     """Poll the owner's report; may translate its display but never regenerates it.
 
@@ -44,7 +50,7 @@ async def read_student_report(
         db,
         user_id=current_user.id,
         session_id=sessionId,
-        language=user_crud.preferred_language_code(current_user),
+        language=None if original else user_crud.preferred_language_code(current_user),
     )
 
 
@@ -98,6 +104,12 @@ async def read_teaching_reports(
             description="Read one student's report in the viewing teacher's language, including its opening."
         ),
     ] = None,
+    original: Annotated[
+        bool,
+        Query(
+            description="Read original report and opening without translation; authorization still applies."
+        ),
+    ] = False,
 ) -> TeachingReportsResponse:
     """List original reports, or localize one selected report after authorization.
 
@@ -108,7 +120,7 @@ async def read_teaching_reports(
         teacher=teacher,
         topic_id=topicId,
         session_id=session_id,
-        language=user_crud.preferred_language_code(teacher),
+        language=None if original else user_crud.preferred_language_code(teacher),
     )
 
 

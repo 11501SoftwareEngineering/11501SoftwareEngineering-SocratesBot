@@ -463,6 +463,8 @@ export default {
     summary: '全班摘要',
     chatError: '无法取得对话纪录',
     personalError: '无法取得个人报告',
+    translationFailed: '报告或开场消息暂时无法翻译，请重试或先加载原文。',
+    showingOriginal: '当前显示报告与开场消息的原文，你可以再次尝试翻译。',
     summaryError: '无法取得全班摘要',
     me: '我',
     failedTitle: '报告产生失败',

@@ -477,6 +477,10 @@ export default {
     summary: 'Synthèse de la classe',
     chatError: 'Impossible de charger l’historique du dialogue',
     personalError: 'Impossible de charger le rapport personnel',
+    translationFailed:
+      'Impossible de traduire le rapport ou le message initial. Réessayez ou consultez le texte original.',
+    showingOriginal:
+      'Le rapport et le message initial sont affichés dans leur langue originale. Vous pouvez réessayer la traduction.',
     summaryError: 'Impossible de charger la synthèse de la classe',
     me: 'Moi',
     failedTitle: 'Le rapport n’a pas pu être créé',

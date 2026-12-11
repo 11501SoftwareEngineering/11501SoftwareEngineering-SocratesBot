@@ -474,6 +474,10 @@ export default {
     summary: 'Class summary',
     chatError: 'Could not load the conversation',
     personalError: 'Could not load your report',
+    translationFailed:
+      'The report or opening could not be translated right now. Try again, or read the original.',
+    showingOriginal:
+      'You are viewing the original report and opening. You can try translating again.',
     summaryError: 'Could not load the class summary',
     me: 'Me',
     failedTitle: 'Report generation failed',

@@ -142,9 +142,15 @@ export const summaryKeys = {
 }
 
 export const summariesApi = {
-  async reports(topicId: string, sessionId?: string): Promise<TopicReports> {
+  async reports(
+    topicId: string,
+    sessionId?: string,
+    options: { original?: boolean } = {},
+  ): Promise<TopicReports> {
     const res = await apiClient.get<TopicReportsResponse>(`/topics/${enc(topicId)}/reports`, {
-      params: sessionId ? { session_id: sessionId } : undefined,
+      params: sessionId
+        ? { session_id: sessionId, ...(options.original ? { original: true } : {}) }
+        : undefined,
       // A selected report can translate its explanation and then its opening.
       timeout: sessionId ? 120_000 : 15_000,
     })

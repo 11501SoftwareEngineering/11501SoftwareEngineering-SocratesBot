@@ -15,6 +15,8 @@ import SearchInput from '@/components/common/SearchInput.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import { CloseRingIcon, FileIcon } from '@/components/icons'
 import PersonalReport from '@/components/report/PersonalReport.vue'
+import ReportTranslationNotice from '@/components/report/ReportTranslationNotice.vue'
+import { useReportTranslationFallback } from '@/composables/useReportTranslationFallback'
 import { groupColor } from '@/components/report/colors'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogScrollContent, DialogTitle } from '@/components/ui/dialog'
@@ -47,16 +49,29 @@ const { keyword, results } = useSearch(
 watch(group, () => (keyword.value = ''))
 
 const selected = ref<TeachingReport | null>(null)
+const { showOriginal, translationError } = useReportTranslationFallback(
+  () => selected.value?.session_id ?? '',
+)
 const detail = useQuery({
   queryKey: computed(() => [
     ...summaryKeys.reports(selected.value?.topic_id ?? ''),
     selected.value?.session_id ?? '',
+    showOriginal.value ? 'original' : 'translated',
   ]),
-  queryFn: () => summariesApi.reports(selected.value!.topic_id, selected.value!.session_id),
+  queryFn: () =>
+    summariesApi.reports(selected.value!.topic_id, selected.value!.session_id, {
+      original: showOriginal.value,
+    }),
   enabled: () => !!selected.value,
   retry: false,
 })
 const selectedReport = computed(() => detail.data.value?.reports[0])
+const translationFailed = computed(() => translationError(detail.error.value))
+function retryTranslation() {
+  const switching = showOriginal.value
+  showOriginal.value = false
+  if (!switching) void detail.refetch()
+}
 const open = computed({
   get: () => !!selected.value,
   set: (value: boolean) => {
@@ -158,14 +173,21 @@ const open = computed({
         }}</DialogTitle>
         <QueryState
           :loading="detail.isPending.value || detail.isFetching.value"
-          :error="detail.error.value"
-          :empty="!selectedReport"
+          :error="translationFailed ? null : detail.error.value"
+          :empty="!selectedReport && !translationFailed"
           :error-text="t('report.personalError')"
           :empty-text="t('perspective.noReports')"
           @retry="detail.refetch()"
         >
+          <ReportTranslationNotice
+            :failed="translationFailed"
+            :original="showOriginal && !!selectedReport"
+            :busy="detail.isFetching.value"
+            @retry="retryTranslation"
+            @original="showOriginal = true"
+          />
           <PersonalReport
-            v-if="selectedReport"
+            v-if="selectedReport && !translationFailed"
             :report="selectedReport"
             :name="selectedReport.student_display_name"
           />

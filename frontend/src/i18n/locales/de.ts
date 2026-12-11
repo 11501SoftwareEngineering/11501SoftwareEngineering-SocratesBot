@@ -483,6 +483,10 @@ export default {
     summary: 'Klassenzusammenfassung',
     chatError: 'Dialogverlauf konnte nicht geladen werden',
     personalError: 'Persönlicher Bericht konnte nicht geladen werden',
+    translationFailed:
+      'Der Bericht oder die Eröffnungsnachricht konnte nicht übersetzt werden. Versuche es erneut oder lies das Original.',
+    showingOriginal:
+      'Bericht und Eröffnungsnachricht werden im Original angezeigt. Du kannst die Übersetzung erneut versuchen.',
     summaryError: 'Klassenzusammenfassung konnte nicht geladen werden',
     me: 'Ich',
     failedTitle: 'Bericht konnte nicht erstellt werden',

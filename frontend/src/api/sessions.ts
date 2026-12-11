@@ -166,8 +166,9 @@ export const sessionsApi = {
    * 查詢本人個人報告的進度（只看、不會觸發產生）。
    * 對話結束時後端會自動開始產生；舊資料可能還沒有報告（回 404），所以報告頁先 startReport 再用這個輪詢。
    */
-  async report(sessionId: string) {
+  async report(sessionId: string, options: { original?: boolean } = {}) {
     const res = await apiClient.get<ReportResponse>(`/sessions/${enc(sessionId)}/report`, {
+      params: options.original ? { original: true } : undefined,
       timeout: 60_000,
     })
     return res.data

@@ -239,6 +239,65 @@ describe('student ReportView（P08）', () => {
     expect(view.text()).toContain('導魷正在整理你的報告')
   })
 
+  it('報告翻譯失敗可載入原文並顯示提示，再翻譯只 GET 讀取、不重新 POST 產生報告', async () => {
+    const error = new AxiosError('Translation failed', 'ERR_BAD_RESPONSE', undefined, undefined, {
+      status: 502,
+      statusText: 'Bad Gateway',
+      headers: new AxiosHeaders(),
+      data: {},
+      config: { headers: new AxiosHeaders() },
+    })
+    vi.mocked(sessionsApi.startReport).mockRejectedValueOnce(error)
+    vi.mocked(sessionsApi.report).mockImplementation(async (_id, options) => ({
+      report_status: 'ready',
+      report: options?.original ? report : { ...report, viewpoint_summary: 'English explanation' },
+    }))
+    const view = await open('/student/courses/course-1/sessions/s1/result/personal')
+    expect(view.text()).toContain('再試一次翻譯')
+    expect(view.text()).toContain('載入原文')
+    await view
+      .findAll('button')
+      .find((b) => b.text().includes('載入原文'))!
+      .trigger('click')
+    await flushPromises()
+    expect(sessionsApi.report).toHaveBeenLastCalledWith('s1', { original: true })
+    expect(sessionsApi.messages).toHaveBeenLastCalledWith('s1', { original: true })
+    expect(view.text()).toContain('目前顯示報告與開場訊息的原文')
+    expect(view.text()).toContain(report.viewpoint_summary!)
+    await view
+      .findAll('button')
+      .find((b) => b.text().includes('再試一次翻譯'))!
+      .trigger('click')
+    await flushPromises()
+    expect(sessionsApi.report).toHaveBeenLastCalledWith('s1', { original: false })
+    expect(view.text()).toContain('English explanation')
+    expect(view.text()).not.toContain('目前顯示報告與開場訊息的原文')
+    expect(sessionsApi.startReport).toHaveBeenCalledTimes(1)
+  })
+
+  it('報告已翻譯但 Q1 翻譯逾時時，也提供原文備援', async () => {
+    vi.mocked(sessionsApi.messages)
+      .mockRejectedValueOnce(new AxiosError('Timeout', 'ECONNABORTED'))
+      .mockResolvedValue({
+        messages,
+        session_status: 'completed',
+        max_turns: 5,
+        completed_turns: 1,
+        goal_reached: true,
+        awaiting_end_consent: false,
+      })
+    const view = await open('/student/courses/course-1/sessions/s1/result/personal')
+    expect(view.text()).toContain('載入原文')
+    await view
+      .findAll('button')
+      .find((b) => b.text().includes('載入原文'))!
+      .trigger('click')
+    await flushPromises()
+    expect(sessionsApi.report).toHaveBeenLastCalledWith('s1', { original: true })
+    expect(sessionsApi.messages).toHaveBeenLastCalledWith('s1', { original: true })
+    expect(view.text()).toContain(report.timeline![0]!.question)
+  })
+
   it('進個人報告先 POST 開始產生（結束對話不會自動產生），不是只用 GET 查', async () => {
     await open('/student/courses/course-1/sessions/s1/result/personal')
     expect(sessionsApi.startReport).toHaveBeenCalledTimes(1)
