@@ -9,7 +9,10 @@ import StudentReportsTab from '../perspective/StudentReportsTab.vue'
 
 vi.mock('@/api/summaries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/summaries')>()
-  return { ...actual, summariesApi: { ...actual.summariesApi, reports: vi.fn() } }
+  return {
+    ...actual,
+    summariesApi: { ...actual.summariesApi, reports: vi.fn<typeof actual.summariesApi.reports>() },
+  }
 })
 
 const original: TeachingReport = {
