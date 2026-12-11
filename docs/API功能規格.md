@@ -671,43 +671,115 @@ version: 0.2
 
 ## 管理員
 
-### 取得老師帳號列表
-- 功能說明: 取得所有老師帳號名單
-- 呼叫方式: GET /admin/teachers
+### 取得全系統 AI 用量
+- 功能說明: 本月（UTC）所有老師的 AI 呼叫彙總，以及每位老師的用量（依花費由高到低）。包含系統 key 與老師自有 key 的呼叫，每次呼叫計入課程建立老師；任何一筆用量不明時，該項總和為 null（不會顯示成 0）
+- 呼叫方式: GET /admin/ai/usage
 - 輸入資料: 無
-- 成功回應: 老師清單[`id`, `account_id`, `name`, `created_at`]
+- 成功回應: `month`, `updated_at`, `request_count`, `total_tokens`, `cost_usd`, `failed_count`（已結束但不是 2xx 的呼叫，含逾時與連線失敗）, `teacher_count`, `teachers`[`teacher`[`id`, `account_id`, `name`], `request_count`, `total_tokens`, `cost_usd`, `failed_count`]
 - 錯誤:
     - 非管理員 (403)
 
-### 建立老師帳號
-- 功能說明: 管理員新增老師帳號；系統產生一次性初始密碼，並將 `must_change_password` 設為 true
-- 呼叫方式: POST /admin/teachers
-- 輸入資料: `account_id`, `name`（不含密碼；規則同註冊）
+### 取得帳號列表
+- 功能說明: 分頁列出某一類帳號，新建立的在前。設定檔超級管理員只出現在 `ADMIN`，不會出現在 `USER`／`TEACHER`
+- 呼叫方式: GET /admin/users?role=&q=&page=&page_size=
+- 輸入資料: `role`（`USER`（預設）／`TEACHER`／`ADMIN`）, `q`（選填，比對帳號或姓名，最長 128）, `page`（預設 1）, `page_size`（預設 20，最大 100）
+- 成功回應: `items`[`id`, `account_id`, `name`, `role`, `is_super_admin`, `must_change_password`, `course_count`（目前加入中的課程數加授課數）, `created_at`], `total`, `page`, `page_size`, `counts`（`USER`／`TEACHER`／`ADMIN` 各自符合 `q` 的人數）
+- 錯誤:
+    - 非管理員 (403)
+    - `role`、`q` 或分頁參數無效 (422)
+
+### 建立帳號
+- 功能說明: 管理員新增學生或老師帳號；系統產生一次性初始密碼，並將 `must_change_password` 設為 true
+- 呼叫方式: POST /admin/users
+- 輸入資料: `account_id`（1–64 字）, `name`（去除前後空白後 1–128 字）, `role`（`USER`（學生）／`TEACHER`）；不含密碼
 - 成功回應: `account_id`, `name`, `role`, `password`（一次性初始密碼）, `message`
 - 錯誤:
-    - 帳號或姓名未填寫或格式無效 (422)
+    - 帳號、姓名未填寫或格式無效，或 `role` 不是 `USER`／`TEACHER` (422)
     - 非管理員 (403)
     - 帳號已存在或為保留帳號名稱 (400)
 
-### 刪除老師帳號
-- 功能說明: 管理員刪除指定老師帳號，連帶刪除其課程（有其他授課老師的課程保留）
-- 呼叫方式: DELETE /admin/teachers/{teacherId}
+### 取得帳號詳情
+- 功能說明: 單一帳號資料與其課程（含已退出的課程）
+- 呼叫方式: GET /admin/users/{userId}
 - 輸入資料: 無
-- 成功回應: HTTP 204
+- 成功回應: 帳號列表欄位，加上 `courses`[`course_id`, `course_name`, `course_role`（`TEACHER`／`STUDENT`／`TA`）, `joined_at`, `left_at`]
 - 錯誤:
     - 非管理員 (403)
-    - 查無此老師帳號 (404)
-    - 目標帳號為設定檔超級管理員，不可刪除 (403)
+    - 查無此帳號 (404)
 
-### 重設老師初始密碼
-- 功能說明: 管理員重設老師初始密碼，要求下次登入修改。
-- 呼叫方式: POST /admin/teachers/{teacherId}/reset-password
+### 修改帳號姓名
+- 功能說明: 修改學生或老師的姓名
+- 呼叫方式: PATCH /admin/users/{userId}
+- 輸入資料: `name`（去除前後空白後 1–128 字）
+- 成功回應: 帳號列表的單筆欄位
+- 錯誤:
+    - 姓名空白或過長 (422)
+    - 非管理員 (403)
+    - 查無此帳號 (404)
+    - 目標帳號為設定檔超級管理員，不可修改 (403)
+
+### 重設帳號密碼
+- 功能說明: 重設學生或老師的密碼，要求下次登入修改，並登出該帳號所有裝置
+- 呼叫方式: POST /admin/users/{userId}/reset-password
 - 輸入資料: 無
 - 成功回應: `password`（一次性初始密碼）, `message`
 - 錯誤:
     - 非管理員 (403)
-    - 查無此老師帳號 (404)
+    - 查無此帳號 (404)
     - 目標帳號為設定檔超級管理員，不可重設 (403)
+
+### 刪除帳號
+- 功能說明: 刪除學生或老師帳號
+    - 學生：連帶刪除他的對話、報告與課程成員資格（含助教權限）
+    - 老師：連帶刪除他建立的課程（有其他授課老師的課程保留）
+    - 他在別人課程中建立的探究活動（例如當助教時）不會刪除，改由該課程的建立者擁有
+- 呼叫方式: DELETE /admin/users/{userId}
+- 輸入資料: 無
+- 成功回應: HTTP 204
+- 錯誤:
+    - 非管理員 (403)
+    - 查無此帳號 (404)
+    - 目標帳號為設定檔超級管理員，不可刪除 (403)
+
+### 取得課程列表
+- 功能說明: 分頁列出所有課程，新建立的在前
+- 呼叫方式: GET /admin/courses?q=&page=&page_size=
+- 輸入資料: `q`（選填，比對課程名稱，最長 128）, `page`, `page_size`（同帳號列表）
+- 成功回應: `items`[`id`, `name`, `creator`, `instructors`, `student_count`（目前在課程中的學生）, `topic_count`, `created_at`], `total`, `page`, `page_size`；`creator`／`instructors` 為 [`id`, `account_id`, `name`]
+- 錯誤:
+    - 非管理員 (403)
+    - `q` 或分頁參數無效 (422)
+
+### 取得課程詳情
+- 功能說明: 單一課程資料、成員與題目
+- 呼叫方式: GET /admin/courses/{courseId}
+- 輸入資料: 無
+- 成功回應: 課程列表欄位，加上 `description`, `invitation_code`, `members`（目前在課程中的學生和助教，已退出的不列出）[`user`, `role`, `joined_at`], `topics`[`id`, `title`, `stage`, `session_count`, `created_at`]
+- 錯誤:
+    - 非管理員 (403)
+    - 查無此課程 (404)
+
+### 將成員退出課程
+- 功能說明: 將目前在課程中的學生或助教退出，效果和老師移除成員相同
+    - 學生：保留成員紀錄並記下退出時間，對話不刪除；之後不會出現在課程詳情的成員裡（帳號詳情的課程仍看得到退出日期）
+    - 助教：移除助教權限，刪除他在這門課的對話，之後同樣記為已退出
+    - 兩者都不能再用邀請碼加入，老師可以再把他加回來
+- 呼叫方式: DELETE /admin/courses/{courseId}/members/{userId}
+- 輸入資料: 無
+- 成功回應: HTTP 204
+- 錯誤:
+    - 非管理員 (403)
+    - 查無此課程 (404, `Course not found`)
+    - 不是目前在課程中的成員（含已退出）(404, `Member not found`)
+
+### 刪除課程
+- 功能說明: 刪除任一課程，連帶刪除探究活動、對話、報告與成員
+- 呼叫方式: DELETE /admin/courses/{courseId}
+- 輸入資料: 無
+- 成功回應: HTTP 204
+- 錯誤:
+    - 非管理員 (403)
+    - 查無此課程 (404)
 
 ## 模型與語言設定補充（Chunk02）
 

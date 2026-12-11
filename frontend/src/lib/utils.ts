@@ -144,6 +144,12 @@ export function getApiErrorMessage(error: unknown, fallback?: string): string {
   return fallback ?? translate('errors.generic')
 }
 /** 日期顯示成 YYYY-MM-DD（台北時區） */
+/** 網址上的 ?page=：只接受 1 以上的整數，其他（2.5、Infinity、abc、沒有）都是第 1 頁 */
+export function parsePage(value: unknown): number {
+  const page = Number(value)
+  return Number.isInteger(page) && page >= 1 ? page : 1
+}
+
 export function formatDate(value: string | null | undefined) {
   if (!value) return ''
   const date = new Date(value)

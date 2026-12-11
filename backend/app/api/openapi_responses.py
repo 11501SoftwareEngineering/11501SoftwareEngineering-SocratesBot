@@ -82,9 +82,9 @@ REGISTER_RESPONSES: dict[int | str, dict[str, Any]] = {
     ),
 }
 
-TEACHER_CREATE_RESPONSES: dict[int | str, dict[str, Any]] = {
+ADMIN_USER_CREATE_RESPONSES: dict[int | str, dict[str, Any]] = {
     400: json_detail_examples(
-        "Teacher create rejected",
+        "Account create rejected",
         {
             "account_already_exists": _ACCOUNT_ALREADY_EXISTS_DETAIL,
             "account_name_reserved": _ACCOUNT_NAME_RESERVED_DETAIL,
@@ -106,19 +106,58 @@ TEACHER_CREATE_RESPONSES: dict[int | str, dict[str, Any]] = {
     ),
 }
 
-TEACHER_PASSWORD_RESET_RESPONSES: dict[int | str, dict[str, Any]] = {
+ADMIN_USER_DELETE_RESPONSES: dict[int | str, dict[str, Any]] = {
     401: json_detail_example(
         AUTH_UNAUTHORIZED_DETAIL,
         AUTH_UNAUTHORIZED_DETAIL,
     ),
     403: json_detail_examples(
-        "Teacher password reset forbidden",
+        "Delete forbidden",
+        {
+            "admin_privileges_required": "Admin privileges required",
+            "elevated_admin_account": "Cannot delete elevated admin account",
+        },
+    ),
+    404: json_detail_example("User not found", "User not found"),
+}
+
+ADMIN_COURSE_DELETE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    401: json_detail_example(
+        AUTH_UNAUTHORIZED_DETAIL,
+        AUTH_UNAUTHORIZED_DETAIL,
+    ),
+    403: json_detail_example("Admin privileges required", "Admin privileges required"),
+    404: json_detail_example("Course not found", "Course not found"),
+}
+
+ADMIN_MEMBER_REMOVE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    401: json_detail_example(
+        AUTH_UNAUTHORIZED_DETAIL,
+        AUTH_UNAUTHORIZED_DETAIL,
+    ),
+    403: json_detail_example("Admin privileges required", "Admin privileges required"),
+    404: json_detail_examples(
+        "Course or member not found",
+        {
+            "course_not_found": "Course not found",
+            "member_not_found": "Member not found",
+        },
+    ),
+}
+
+ADMIN_PASSWORD_RESET_RESPONSES: dict[int | str, dict[str, Any]] = {
+    401: json_detail_example(
+        AUTH_UNAUTHORIZED_DETAIL,
+        AUTH_UNAUTHORIZED_DETAIL,
+    ),
+    403: json_detail_examples(
+        "Password reset forbidden",
         {
             "admin_privileges_required": "Admin privileges required",
             "elevated_admin_account": "Cannot reset elevated admin account password",
         },
     ),
-    404: json_detail_example("Teacher not found", "Teacher not found"),
+    404: json_detail_example("User not found", "User not found"),
 }
 
 PASSWORD_CHANGE_RESPONSES: dict[int | str, dict[str, Any]] = {

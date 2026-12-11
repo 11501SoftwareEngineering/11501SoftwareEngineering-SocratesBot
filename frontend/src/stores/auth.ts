@@ -11,7 +11,7 @@ export type { User, UserRole } from '@/api/auth'
 export const HOME_ROUTE: Record<UserRole, string> = {
   STUDENT: 'StudentCourses',
   TEACHER: 'TeacherCourses',
-  SUPER_ADMIN: 'AdminTeachers',
+  SUPER_ADMIN: 'AdminUsers',
 }
 
 /**

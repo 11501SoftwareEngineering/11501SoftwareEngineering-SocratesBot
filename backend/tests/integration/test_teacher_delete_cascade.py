@@ -1,4 +1,4 @@
-"""Integration: teacher delete cascades; general USER delete is refused."""
+"""Integration: deleting a teacher or student cascades their account rows."""
 
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def test_delete_teacher_cascades_password_language_and_refresh() -> None:
                 == 1
             )
 
-            await user_crud.delete_teacher(db, teacher)
+            await user_crud.delete_user(db, teacher)
 
             assert await user_crud.get_user_by_id(db, teacher_id) is None
             assert (
@@ -92,50 +92,34 @@ def test_delete_teacher_cascades_password_language_and_refresh() -> None:
 
 
 @pytest.mark.integration
-def test_delete_teacher_refuses_general_user() -> None:
+def test_delete_student_cascades_password_language_and_refresh() -> None:
     async def _run() -> None:
         await engine.dispose()
         await run_migrations()
-        account = f"user-no-delete-{uuid.uuid4().hex[:10]}"
+        account = f"student-cascade-{uuid.uuid4().hex[:10]}"
 
         async with AsyncSessionLocal() as db:
-            general_user = await user_crud.create_user(
+            student = await user_crud.create_user(
                 db,
                 account_id=account,
-                name="General User",
+                name="Cascade Student",
                 password="password1",
                 role=UserRole.USER,
             )
-            user_id = general_user.id
-            await auth_crud.create_refresh_token(db, user_id)
+            student_id = student.id
+            await auth_crud.create_refresh_token(db, student_id)
 
-            with pytest.raises(ValueError, match="only TEACHER"):
-                await user_crud.delete_teacher(db, general_user)
+            await user_crud.delete_user(db, student)
 
-            assert await user_crud.get_user_by_id(db, user_id) is not None
-            assert (
-                await db.scalar(
-                    select(func.count())
-                    .select_from(UserPassword)
-                    .where(UserPassword.user_id == user_id)
+            assert await user_crud.get_user_by_id(db, student_id) is None
+            for model in (UserPassword, UserLanguage, RefreshToken):
+                assert (
+                    await db.scalar(
+                        select(func.count())
+                        .select_from(model)
+                        .where(model.user_id == student_id)
+                    )
+                    == 0
                 )
-                == 1
-            )
-            assert (
-                await db.scalar(
-                    select(func.count())
-                    .select_from(UserLanguage)
-                    .where(UserLanguage.user_id == user_id)
-                )
-                == 1
-            )
-            assert (
-                await db.scalar(
-                    select(func.count())
-                    .select_from(RefreshToken)
-                    .where(RefreshToken.user_id == user_id)
-                )
-                == 1
-            )
 
     asyncio.run(_run())

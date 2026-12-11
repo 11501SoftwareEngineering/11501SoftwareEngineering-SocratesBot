@@ -76,7 +76,7 @@ describe('AnnouncementsView', () => {
   it.each([
     ['STUDENT', '前往我的課程', 'StudentCourses'],
     ['TEACHER', '前往我的課程', 'TeacherCourses'],
-    ['SUPER_ADMIN', '前往老師管理', 'AdminTeachers'],
+    ['SUPER_ADMIN', '前往帳號管理', 'AdminUsers'],
   ] as const)('%s 登入後顯示「%s」並連到 %s', (role, label, routeName) => {
     useAuthStore().setAuth('token', userOf(role))
     wrapper = mountView()

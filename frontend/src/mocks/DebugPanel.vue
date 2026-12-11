@@ -67,7 +67,7 @@ const ACCOUNTS = [
   { account: 's013', label: '學生 謝宜蓁', note: '被哲學概論列入黑名單，不能用代碼加入' },
   { account: 'wang', label: '老師 王老師', note: '兩門課、已設定 API key' },
   { account: 'chen', label: '老師 陳老師', note: '第一次登入，要先改密碼' },
-  { account: 'admin', label: '管理員', note: '管理老師帳號' },
+  { account: 'admin', label: '管理員', note: '管理後台' },
 ]
 
 const busy = ref(false)
