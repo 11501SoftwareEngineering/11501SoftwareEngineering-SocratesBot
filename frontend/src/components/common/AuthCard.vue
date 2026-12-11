@@ -7,9 +7,13 @@ provide(FORM_FIELD_LAYOUT, 'dialog')
 </script>
 
 <template>
-  <div class="flex justify-center px-4 py-6 sm:py-16">
+  <!--
+    手機上照一般註冊／登入表單的做法縮小（web.dev、Material：標籤在欄位上方約 16px、欄位 44–56px 高、
+    圖片小到整張表單一個畫面放得下）：標籤 16px、欄位 48px、說明文字 14px、卡片內距縮小。sm 以上照 Figma。
+  -->
+  <div class="flex justify-center px-4 py-4 sm:py-16">
     <div
-      class="w-full max-w-[626px] rounded-2xl border border-border bg-card px-5 py-[27px] shadow-elevated sm:px-[68px]"
+      class="w-full max-w-[626px] rounded-2xl border border-border bg-card px-4 py-5 shadow-elevated max-sm:[&_input]:h-12 max-sm:[&_label]:text-body-lg max-sm:[&_label]:font-bold max-sm:[&_p.text-right]:text-caption sm:px-[68px] sm:py-[27px]"
     >
       <slot />
     </div>

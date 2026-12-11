@@ -38,6 +38,9 @@ const passwordDialog = usePasswordDialog()
 
 /** 管理員頁面（/admin 底下）才有左側選單的開關 */
 const adminMenu = useAdminMenu()
+// 手機上頁首只放「登入」（很多網站的手機版都這樣做：註冊從登入頁的按鈕進去），窄螢幕（尤其西文、德文）才放得下；
+// 登入、註冊頁本身的表單已經有連到另一頁的按鈕，手機上頁首就連「登入」也不放
+const onAuthPage = computed(() => route.name === 'Login' || route.name === 'Register')
 const inAdmin = computed(() => route.matched[0]?.path === '/admin')
 
 const role = computed(() => (authStore.isAuthenticated ? authStore.userRole : null))
@@ -142,8 +145,8 @@ const menuItemClass =
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <div v-else class="flex items-center gap-1">
-          <Button as-child variant="ghost">
+        <div v-else class="flex items-center gap-1" :class="onAuthPage && 'max-sm:hidden'">
+          <Button as-child variant="ghost" class="max-sm:hidden">
             <RouterLink :to="{ name: 'Register' }">{{ t('header.register') }}</RouterLink>
           </Button>
           <Button as-child variant="secondary">

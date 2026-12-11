@@ -64,9 +64,9 @@ function handleSubmit() {
 <template>
   <AuthCard>
     <!-- Figma「P03_Register」：Logo 210px；標籤寬 165px -->
-    <AppLogo :size="210" no-background class="mx-auto max-sm:!size-32" />
+    <AppLogo :size="210" no-background class="mx-auto max-sm:!size-20" />
 
-    <form class="mt-5 flex flex-col gap-3" novalidate @submit.prevent="handleSubmit">
+    <form class="mt-3 flex flex-col gap-3 sm:mt-5" novalidate @submit.prevent="handleSubmit">
       <FormField
         v-slot="field"
         :label="t('auth.accountName')"
@@ -112,7 +112,7 @@ function handleSubmit() {
       </FormField>
 
       <div class="flex flex-wrap items-center justify-between gap-4">
-        <p class="text-body-lg text-foreground">
+        <p class="text-body text-foreground sm:text-body-lg">
           {{ t('auth.hasAccount') }}
           <RouterLink
             :to="{ name: 'Login' }"
@@ -120,7 +120,12 @@ function handleSubmit() {
             >{{ t('auth.goLogin') }}</RouterLink
           >
         </p>
-        <Button type="submit" size="lg" class="ml-auto" :disabled="mutation.isPending.value">
+        <Button
+          type="submit"
+          size="lg"
+          class="ml-auto max-sm:h-12 max-sm:text-header"
+          :disabled="mutation.isPending.value"
+        >
           {{ mutation.isPending.value ? t('auth.registering') : t('auth.register') }}
         </Button>
       </div>

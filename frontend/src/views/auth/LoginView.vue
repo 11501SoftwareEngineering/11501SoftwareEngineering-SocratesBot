@@ -52,8 +52,8 @@ function handleSubmit() {
 
 <template>
   <AuthCard>
-    <!-- Figma「P04_Login」：Logo 290px（手機 160px，登入按鈕才不會被鍵盤蓋住）、上方留 20px；標籤寬 108px、整組往右 34px；欄位間距 39px -->
-    <AppLogo :size="290" no-background class="mx-auto mt-5 max-sm:!size-40" />
+    <!-- Figma「P04_Login」：Logo 290px（手機 96px，整張表單一個畫面放得下、登入按鈕不會被鍵盤蓋住）、上方留 20px；標籤寬 108px、整組往右 34px；欄位間距 39px -->
+    <AppLogo :size="290" no-background class="mx-auto max-sm:!size-24 sm:mt-5" />
 
     <p
       v-if="authStore.sessionExpired"
@@ -64,7 +64,7 @@ function handleSubmit() {
     </p>
 
     <form
-      class="mt-5 flex flex-col gap-[39px] sm:pl-[34px] sm:[--form-label-width:108px]"
+      class="mt-3 flex flex-col gap-4 sm:mt-5 sm:gap-[39px] sm:pl-[34px] sm:[--form-label-width:108px]"
       novalidate
       @submit.prevent="handleSubmit"
     >
@@ -86,12 +86,22 @@ function handleSubmit() {
         />
       </FormField>
 
-      <div class="-mt-[29px] flex flex-col items-end pt-[10px]">
-        <div class="flex items-center gap-4 py-[5px]">
-          <Button as-child variant="ghost" size="lg" class="font-medium">
+      <div class="flex flex-col items-end sm:-mt-[29px] sm:pt-[10px]">
+        <div class="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 py-[5px]">
+          <Button
+            as-child
+            variant="ghost"
+            size="lg"
+            class="font-medium max-sm:h-12 max-sm:text-header"
+          >
             <RouterLink :to="{ name: 'Register' }">{{ t('auth.register') }}</RouterLink>
           </Button>
-          <Button type="submit" size="lg" :disabled="mutation.isPending.value">
+          <Button
+            type="submit"
+            size="lg"
+            class="max-sm:h-12 max-sm:text-header"
+            :disabled="mutation.isPending.value"
+          >
             {{ mutation.isPending.value ? t('auth.loggingIn') : t('auth.login') }}
           </Button>
         </div>
