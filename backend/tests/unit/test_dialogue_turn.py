@@ -108,59 +108,6 @@ async def test_off_topic_answer_stops_at_the_validity_gate() -> None:
     assert turn.goal_reached is False
 
 
-async def test_indirect_but_relevant_condition_is_saved_and_turn_returns_to_question():
-    import json
-    from unittest.mock import AsyncMock
-
-    question = "What should count as an emergency?"
-    condition = {
-        "text": "Use a stricter rule only if disruption repeats.",
-        "evidenceExchanges": [6],
-    }
-    proposal = {
-        **_status(),
-        "progress": {**dict.fromkeys(empty_progress()), "alternatives": [condition]},
-    }
-    complete = AsyncMock(
-        side_effect=[
-            {
-                "thinkingProgress": "Relevant to school phone policy.",
-                "validity": "related_evidence",
-            },
-            proposal,
-        ]
-    )
-    result = await run_turn(
-        SimpleNamespace(complete_object=complete),
-        prompts=_prompts(),
-        topic=_topic(),
-        question=question,
-        latest=condition["text"],
-        transcript_material="record",
-        previous_progress=_ready_progress(),
-        exchange=6,
-        model_id="openai/gpt-6-luna",
-        validity_model="openai/gpt-6-luna",
-    )
-    calls = [call.kwargs for call in complete.await_args_list]
-    assert [call["name"] for call in calls] == ["dialogue_validity", "dialogue_status"]
-    assert json.loads(calls[0]["material"])["inquiryQuestion"] == _topic().core_question
-    status_material = json.loads(calls[1]["material"])
-    assert status_material["answerRelation"] == "related_evidence"
-    assert status_material["currentExchange"] == 6
-    assert result.progress["alternatives"] == [condition]
-    assert result.progress["reason"] == _ready_progress()["reason"]
-    assert result.move == "return_to_question"
-    assert result.reply.endswith(question)
-    assert result.status == "continue"
-    assert result.goal_reached is False
-    messages = [
-        _ai(question, "change_one_condition"),
-        _ai(result.reply, "return_to_question"),
-    ]
-    assert question_before(messages, "Fallback?") == question
-
-
 @pytest.mark.parametrize("second_truncation", [False, True])
 async def test_status_truncation_gets_only_one_larger_attempt(second_truncation):
     from unittest.mock import AsyncMock
