@@ -30,6 +30,8 @@ prod-check: prod/db_default_user_password.txt ../backend/.env prod/monitoring.en
 	  val="$$(get prod/monitoring.env $${key})"; \
 	  [[ "$${val}" =~ ^[0-9a-f]{32,}$$ ]] || errors+=("devops/prod/monitoring.env：$${key} 未設定或不是 hex（openssl rand -hex 24）"); \
 	done; \
+	if [ -d ../backend/config.yaml ]; then errors+=("backend/config.yaml 是目錄：掛載時檔案不存在會自動建立目錄，請刪除後放入正確的檔案"); \
+	elif [ ! -f ../backend/config.yaml ]; then echo "[warn] backend/config.yaml 不存在，SUPER_ADMIN_ACCOUNTS 將為空" >&2; fi; \
 	if [ $${#errors[@]} -gt 0 ]; then printf '[error] %s\n' "$${errors[@]}" >&2; exit 1; fi
 
 .PHONY: tunnel-check
@@ -103,9 +105,13 @@ frontend-dist:
 frontend-prod-build: frontend-dist
 	docker compose -f prod/docker-compose.frontend.yml run --rm --build -T frontend-builder
 
+.PHONY: frontend-built-check
+frontend-built-check:
+	@test -f ../frontend/dist/index.html || { echo "[error] ../frontend/dist/index.html 不存在，請先執行 sudo make -C devops frontend-prod-build" >&2; exit 1; }
+
 # nginx.conf 寫壞會直接停機，需要時先跑 nginx -t 再重建。
 .PHONY: nginx-prod
-nginx-prod: frontend-dist
+nginx-prod: frontend-dist frontend-built-check
 	docker compose -f prod/docker-compose.nginx.yml up -d --force-recreate
 
 .PHONY: nginx-prod-down
