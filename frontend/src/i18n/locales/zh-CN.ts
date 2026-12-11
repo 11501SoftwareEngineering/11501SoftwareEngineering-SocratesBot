@@ -627,6 +627,7 @@ export default {
       passageQuestion: '这段话是什么意思？',
       remaining: '剩余查询：{n} 次',
       thinking: '小帮手正在查询',
+      thinkingSeconds: '{n} 秒',
       failed: '查询失败，请再试一次',
       loadError: '无法获取查询记录',
       retry: '重新加载',

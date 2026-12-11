@@ -642,6 +642,7 @@ export default {
       passageQuestion: 'Que veut dire ce passage ?',
       remaining: 'Recherches restantes : {n}',
       thinking: 'L’aide cherche',
+      thinkingSeconds: '{n} s',
       failed: 'La recherche a échoué. Réessayez.',
       loadError: 'Impossible de charger vos recherches',
       retry: 'Recharger',

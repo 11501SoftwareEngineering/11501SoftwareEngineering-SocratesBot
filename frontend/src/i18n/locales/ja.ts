@@ -638,6 +638,7 @@ export default {
       passageQuestion: 'この部分はどういう意味ですか？',
       remaining: '残り：{n} 回',
       thinking: 'ヘルパーが調べています',
+      thinkingSeconds: '{n} 秒',
       failed: '調べられませんでした。もう一度お試しください',
       loadError: '履歴を読み込めませんでした',
       retry: '再読み込み',

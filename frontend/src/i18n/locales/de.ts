@@ -647,6 +647,7 @@ export default {
       passageQuestion: 'Was bedeutet diese Stelle?',
       remaining: 'Verbleibend: {n}',
       thinking: 'Die Hilfe schlägt nach',
+      thinkingSeconds: '{n} s',
       failed: 'Nachschlagen fehlgeschlagen. Bitte erneut versuchen.',
       loadError: 'Verlauf konnte nicht geladen werden',
       retry: 'Neu laden',

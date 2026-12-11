@@ -1698,7 +1698,8 @@ export const handlers = [
     }
     if (!lookupOpen(session)) return fail(400, 'Dialogue is not accepting lookups')
     if (lookupAsked(list) >= MAX_LOOKUPS) return fail(400, 'Lookup limit reached')
-    await sleep(scenarios.typingSpeed * 40)
+    // 真的模型通常要幾秒：等久一點，才看得到「小幫手正在查詢 · N 秒」的秒數在跑
+    await sleep(scenarios.typingSpeed * 100)
     const question: LookupMessage = {
       message_id: `q-${data.request_id}`,
       sender: 'student',

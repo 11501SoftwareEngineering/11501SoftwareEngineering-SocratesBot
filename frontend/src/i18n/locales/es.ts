@@ -643,6 +643,7 @@ export default {
       passageQuestion: '¿Qué significa este fragmento?',
       remaining: 'Consultas restantes: {n}',
       thinking: 'El asistente está consultando',
+      thinkingSeconds: '{n} s',
       failed: 'La consulta falló. Inténtalo de nuevo.',
       loadError: 'No se pudieron cargar tus consultas',
       retry: 'Recargar',

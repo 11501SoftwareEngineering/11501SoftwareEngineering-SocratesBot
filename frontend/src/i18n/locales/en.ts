@@ -640,6 +640,7 @@ export default {
       passageQuestion: 'What does this passage mean?',
       remaining: 'Lookups left: {n}',
       thinking: 'The helper is looking it up',
+      thinkingSeconds: '{n}s',
       failed: 'Lookup failed. Please try again.',
       loadError: "Couldn't load your lookups",
       retry: 'Reload',

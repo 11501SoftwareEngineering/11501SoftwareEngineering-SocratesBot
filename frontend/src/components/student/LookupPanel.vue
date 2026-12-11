@@ -6,9 +6,11 @@
  * - ChatView 選取文字按「查詢」時呼叫 ask(question, quote)：自動帶入問題並送出
  * - 上一個查詢還沒回來時再呼叫 ask()：先放進輸入框，不會同時送兩個（後端同一段對話一次只處理一個）
  * - 送出失敗：問題放回輸入框；重送同一個問題沿用同一個 request_id，後端已經存好的回答會直接回傳
+ * - 等待回答時跟對話的 ChatBubble（#355）一樣：跳動的「…」＋「小幫手正在查詢 · 5 秒」，文字有白色光澤掃過，
+ *   秒數從 1 秒開始每秒更新，讓學生知道還在查、不是當機
  * API：GET／POST /sessions/{sessionId}/lookups（api/lookups.ts）
  */
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import axios from 'axios'
 import {
@@ -67,6 +69,29 @@ watch(
   },
   { immediate: true },
 )
+
+// ---------- 等待回答的秒數（跟 ChatBubble 的算法一樣） ----------
+/** 這次查詢已經等了幾秒：開始查詢時從 0 算起，查詢結束（成功或失敗）時歸零 */
+const waitedSeconds = ref(0)
+let waitStartedAt = 0
+let waitTicker: ReturnType<typeof setInterval> | undefined
+
+function stopWaitTicker() {
+  clearInterval(waitTicker)
+  waitTicker = undefined
+  waitedSeconds.value = 0
+}
+
+watch(asking, (busy) => {
+  stopWaitTicker()
+  if (!busy) return
+  waitStartedAt = Date.now()
+  // 用實際經過的時間算，分頁在背景計時器變慢也不會少算
+  waitTicker = setInterval(() => {
+    waitedSeconds.value = Math.floor((Date.now() - waitStartedAt) / 1000)
+  }, 500)
+})
+onBeforeUnmount(stopWaitTicker)
 
 const blocked = computed(() => props.disabled || !canAsk.value)
 const blockedText = computed(() =>
@@ -297,16 +322,31 @@ watch(() => messages.value.length, scrollToBottom)
             </blockquote>
             <span
               v-if="message.pending"
-              class="inline-flex gap-1 py-1.5"
+              class="inline-flex items-center gap-3 py-1.5 text-caption"
               role="status"
               :aria-label="t('chat.lookup.thinking')"
             >
-              <span
-                v-for="i in 3"
-                :key="i"
-                class="size-2 animate-bounce rounded-full bg-foreground/50"
-                :style="{ animationDelay: `${(i - 1) * 150}ms` }"
-              />
+              <span class="inline-flex shrink-0 gap-1" aria-hidden="true">
+                <span
+                  v-for="i in 3"
+                  :key="i"
+                  class="size-2 animate-bounce rounded-full bg-foreground/50"
+                  :style="{ animationDelay: `${(i - 1) * 150}ms` }"
+                />
+              </span>
+              <!-- 查詢視窗比對話窄：放不下時秒數換到下一行，不要把文字擠成一個字一行 -->
+              <span class="inline-flex flex-wrap items-baseline gap-x-2">
+                <span data-pending-label class="lookup-shimmer" aria-hidden="true">{{
+                  t('chat.lookup.thinking')
+                }}</span>
+                <span
+                  v-if="waitedSeconds >= 1"
+                  data-pending-seconds
+                  class="text-muted-foreground tabular-nums"
+                  aria-hidden="true"
+                  >· {{ t('chat.lookup.thinkingSeconds', { n: waitedSeconds }) }}</span
+                >
+              </span>
             </span>
             <template v-else>{{ message.content }}</template>
           </div>
@@ -369,3 +409,39 @@ watch(() => messages.value.length, scrollToBottom)
     </form>
   </section>
 </template>
+
+<style scoped>
+/*
+ * 等待回答時的「小幫手正在查詢」：白色的光澤從左到右慢慢掃過文字，不位移、不跳動。
+ * 跟 #355 加在 main.css 的 .shimmer-text 一模一樣（底色用輔助文字色，亮部用卡片白；泡泡是米灰，白色掃過去看得出來）。
+ * 先放在這裡是因為 #355 還沒合併；#355 合併後可以改用全站的 .shimmer-text，刪掉這一段。
+ * 使用者設定減少動態效果時不掃動，只留一般的文字顏色。
+ */
+.lookup-shimmer {
+  color: hsl(var(--muted-foreground));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lookup-shimmer {
+    background-image: linear-gradient(
+      100deg,
+      hsl(var(--muted-foreground)) 38%,
+      hsl(var(--card)) 50%,
+      hsl(var(--muted-foreground)) 62%
+    );
+    background-size: 250% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    animation: lookup-shimmer-sweep 2.4s linear infinite;
+  }
+}
+@keyframes lookup-shimmer-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+</style>

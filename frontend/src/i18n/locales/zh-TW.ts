@@ -632,6 +632,7 @@ export default {
       passageQuestion: '這段話是什麼意思？',
       remaining: '剩餘查詢：{n} 次',
       thinking: '小幫手正在查詢',
+      thinkingSeconds: '{n} 秒',
       failed: '查詢失敗，請再試一次',
       loadError: '無法取得查詢紀錄',
       retry: '重新載入',

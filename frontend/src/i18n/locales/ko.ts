@@ -638,6 +638,7 @@ export default {
       passageQuestion: '이 부분은 무슨 뜻인가요?',
       remaining: '남은 횟수: {n}',
       thinking: '도우미가 찾아보는 중',
+      thinkingSeconds: '{n}초',
       failed: '찾아보기에 실패했습니다. 다시 시도해 주세요',
       loadError: '기록을 불러오지 못했습니다',
       retry: '다시 불러오기',
