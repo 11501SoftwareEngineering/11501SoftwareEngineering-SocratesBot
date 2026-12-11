@@ -3,7 +3,7 @@ import type { Messages } from '..'
 /** Français */
 export default {
   common: {
-    appName: 'SocratesBot',
+    appName: 'Squicrates',
     pageTitle: '{page} – {app}',
     cancel: 'Annuler',
     confirm: 'Confirmer',
@@ -40,7 +40,7 @@ export default {
     turnsLabel: 'Nombre de tours',
     ageBand: 'Tranche d’âge',
     student: 'Élève',
-    ai: 'SocratesBot',
+    ai: 'Squicrates',
   },
   roles: {
     STUDENT: 'Élève',
@@ -195,12 +195,12 @@ export default {
     goToCourses: 'Aller à mes cours',
     goToAccounts: 'Aller aux comptes',
     welcome: {
-      title: 'Bienvenue sur SocratesBot',
+      title: 'Bienvenue sur Squicrates',
       content:
-        'SocratesBot réfléchit avec vous par des questions. Il n’y a pas une seule bonne réponse : l’important est d’expliquer vos raisons.\nÉlèves : commencez par rejoindre votre cours avec le code donné par votre enseignant.',
+        'Squicrates réfléchit avec vous par des questions. Il n’y a pas une seule bonne réponse : l’important est d’expliquer vos raisons.\nÉlèves : commencez par rejoindre votre cours avec le code donné par votre enseignant.',
     },
     v02: {
-      title: 'Les dialogues avec SocratesBot sont ouverts',
+      title: 'Les dialogues avec Squicrates sont ouverts',
       content:
         'Les élèves lancent une activité d’enquête dans leur cours, répondent par écrit ou à la voix et reçoivent un rapport personnel à la fin. Les enseignants peuvent synthétiser les points de vue de la classe.',
     },
@@ -593,7 +593,7 @@ export default {
     finishEarlyConfirm: 'Terminer plus tôt',
     finishEarlyFailed: 'Impossible de terminer. Réessayez plus tard.',
     title: 'Enquête - {title}',
-    noReply: 'SocratesBot n’a pas répondu. Renvoyez votre message.',
+    noReply: 'Squicrates n’a pas répondu. Renvoyez votre message.',
     loadError: 'Impossible d’ouvrir le dialogue',
     translationFailed:
       'Le message d’ouverture n’a pas pu être traduit pour le moment. Réessayez ou affichez le texte original de l’enseignant.',
@@ -612,7 +612,7 @@ export default {
     continueFailed: 'Impossible de continuer. Réessayez plus tard.',
     closed: 'L’enseignant a clôturé les réponses à cette activité',
     abandoned: 'Vous avez abandonné cette enquête : vous ne pouvez plus répondre',
-    thinking: 'SocratesBot réfléchit',
+    thinking: 'Squicrates réfléchit',
     placeholder: 'Saisissez votre réponse...',
     inputLabel: 'Votre réponse',
     send: 'Envoyer',
@@ -653,7 +653,7 @@ export default {
     retry: 'Recréer le rapport',
     retryFailed: 'Impossible de relancer le rapport. Réessayez plus tard.',
     backToCourse: 'Retour au cours',
-    preparingTitle: 'SocratesBot prépare le rapport…',
+    preparingTitle: 'Squicrates prépare le rapport…',
     preparingDescription:
       'Cela prend généralement moins d’une minute. La page se met à jour automatiquement.',
     noSummaryTitle: 'La synthèse de la classe n’est pas encore publiée',

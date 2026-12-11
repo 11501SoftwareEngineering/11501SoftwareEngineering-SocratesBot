@@ -3,7 +3,7 @@ import type { Messages } from '..'
 /** Español */
 export default {
   common: {
-    appName: 'SocratesBot',
+    appName: 'Squicrates',
     pageTitle: '{page} – {app}',
     cancel: 'Cancelar',
     confirm: 'Aceptar',
@@ -40,7 +40,7 @@ export default {
     turnsLabel: 'Turnos',
     ageBand: 'Edad',
     student: 'Estudiante',
-    ai: 'SocratesBot',
+    ai: 'Squicrates',
   },
   roles: {
     STUDENT: 'Estudiante',
@@ -196,12 +196,12 @@ export default {
     goToCourses: 'Ir a mis cursos',
     goToAccounts: 'Ir a cuentas',
     welcome: {
-      title: 'Te damos la bienvenida a SocratesBot',
+      title: 'Te damos la bienvenida a Squicrates',
       content:
-        'SocratesBot te ayuda a pensar haciéndote preguntas. No hay una única respuesta correcta: lo importante es explicar tus razones.\nEstudiantes: primero únanse a un curso con el código de su docente.',
+        'Squicrates te ayuda a pensar haciéndote preguntas. No hay una única respuesta correcta: lo importante es explicar tus razones.\nEstudiantes: primero únanse a un curso con el código de su docente.',
     },
     v02: {
-      title: 'Ya puedes conversar con SocratesBot',
+      title: 'Ya puedes conversar con Squicrates',
       content:
         'Los estudiantes pueden empezar actividades de indagación, responder escribiendo o hablando y recibir un informe personal al terminar. Los docentes pueden revisar las perspectivas de toda la clase.',
     },
@@ -594,7 +594,7 @@ export default {
     finishEarlyConfirm: 'Terminar antes',
     finishEarlyFailed: 'No se pudo terminar. Inténtalo más tarde.',
     title: 'Indagación - {title}',
-    noReply: 'SocratesBot no respondió. Vuelve a enviarlo.',
+    noReply: 'Squicrates no respondió. Vuelve a enviarlo.',
     loadError: 'No se pudo abrir la conversación',
     translationFailed:
       'No se pudo traducir el mensaje inicial en este momento. Inténtalo de nuevo o lee el texto original del docente.',
@@ -613,7 +613,7 @@ export default {
     continueFailed: 'No se pudo continuar. Inténtalo más tarde.',
     closed: 'El docente cerró esta actividad',
     abandoned: 'Abandonaste esta indagación, así que ya no puedes responder',
-    thinking: 'SocratesBot está pensando',
+    thinking: 'Squicrates está pensando',
     placeholder: 'Escribe tu respuesta...',
     inputLabel: 'Tu respuesta',
     send: 'Enviar',
@@ -655,7 +655,7 @@ export default {
     retry: 'Volver a generar el informe',
     retryFailed: 'No se pudo volver a generar el informe. Inténtalo más tarde.',
     backToCourse: 'Volver al curso',
-    preparingTitle: 'SocratesBot está preparando tu informe…',
+    preparingTitle: 'Squicrates está preparando tu informe…',
     preparingDescription: 'Suele tardar menos de un minuto. La página se actualiza sola.',
     noSummaryTitle: 'El docente aún no ha publicado el resumen de la clase',
     noSummaryDescription:

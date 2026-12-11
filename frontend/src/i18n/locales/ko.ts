@@ -3,7 +3,7 @@ import type { Messages } from '..'
 /** 한국어 */
 export default {
   common: {
-    appName: 'SocratesBot',
+    appName: 'Squicrates',
     pageTitle: '{page} – {app}',
     cancel: '취소',
     confirm: '확인',
@@ -39,7 +39,7 @@ export default {
     turnsLabel: '대화 횟수',
     ageBand: '대상 연령',
     student: '학생',
-    ai: 'SocratesBot',
+    ai: 'Squicrates',
   },
   roles: {
     STUDENT: '학생',
@@ -191,12 +191,12 @@ export default {
     goToCourses: '내 강좌로 이동',
     goToAccounts: '계정 관리로 이동',
     welcome: {
-      title: 'SocratesBot에 오신 것을 환영합니다',
+      title: 'Squicrates에 오신 것을 환영합니다',
       content:
-        'SocratesBot은 질문을 통해 함께 생각합니다. 정답은 하나가 아니며, 자신의 이유를 말로 표현하는 것이 중요합니다.\n학생은 먼저 선생님께 받은 강좌 코드로 강좌에 참여해 주세요.',
+        'Squicrates는 질문을 통해 함께 생각합니다. 정답은 하나가 아니며, 자신의 이유를 말로 표현하는 것이 중요합니다.\n학생은 먼저 선생님께 받은 강좌 코드로 강좌에 참여해 주세요.',
     },
     v02: {
-      title: 'SocratesBot과의 대화가 시작되었습니다',
+      title: 'Squicrates와의 대화가 시작되었습니다',
       content:
         '학생은 강좌에서 탐구 활동을 시작해 입력이나 음성으로 답하고, 마지막에 개인 보고서를 받습니다. 교사는 학급 전체의 관점을 정리할 수 있습니다.',
     },
@@ -590,7 +590,7 @@ export default {
     finishEarlyConfirm: '일찍 마치기',
     finishEarlyFailed: '마치지 못했습니다. 잠시 후 다시 시도해 주세요',
     title: '탐구 - {title}',
-    noReply: 'SocratesBot이 답하지 않았습니다. 다시 보내 주세요.',
+    noReply: 'Squicrates가 답하지 않았습니다. 다시 보내 주세요.',
     loadError: '대화를 열지 못했습니다',
     translationFailed:
       '첫 메시지를 지금 번역하지 못했습니다. 다시 시도하거나 교사의 원문을 확인하세요.',
@@ -608,7 +608,7 @@ export default {
     continueFailed: '계속하지 못했습니다. 잠시 후 다시 시도해 주세요',
     closed: '선생님이 이 활동의 답변을 마감했습니다',
     abandoned: '이 탐구를 포기해서 더 이상 답할 수 없습니다',
-    thinking: 'SocratesBot이 생각하고 있습니다',
+    thinking: 'Squicrates가 생각하고 있습니다',
     placeholder: '답변 입력...',
     inputLabel: '답변',
     send: '보내기',
@@ -649,7 +649,7 @@ export default {
     retry: '보고서 다시 만들기',
     retryFailed: '보고서를 다시 만들지 못했습니다. 잠시 후 다시 시도해 주세요',
     backToCourse: '수업으로 돌아가기',
-    preparingTitle: 'SocratesBot이 보고서를 만들고 있습니다…',
+    preparingTitle: 'Squicrates가 보고서를 만들고 있습니다…',
     preparingDescription: '보통 1분 안에 끝납니다. 페이지가 자동으로 새로 고쳐집니다.',
     noSummaryTitle: '학급 정리가 아직 공개되지 않았습니다',
     noSummaryDescription: '모두가 끝내고 선생님이 정리하면 학급 친구들의 관점이 여기에 표시됩니다.',

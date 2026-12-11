@@ -3,7 +3,7 @@ import type { Messages } from '..'
 /** Deutsch */
 export default {
   common: {
-    appName: 'SocratesBot',
+    appName: 'Squicrates',
     pageTitle: '{page} – {app}',
     cancel: 'Abbrechen',
     confirm: 'Bestätigen',
@@ -40,7 +40,7 @@ export default {
     turnsLabel: 'Runden',
     ageBand: 'Altersgruppe',
     student: 'Schüler/in',
-    ai: 'SocratesBot',
+    ai: 'Squicrates',
   },
   roles: {
     STUDENT: 'Schüler/in',
@@ -199,12 +199,12 @@ export default {
     goToCourses: 'Zu meinen Kursen',
     goToAccounts: 'Zu den Konten',
     welcome: {
-      title: 'Willkommen bei SocratesBot',
+      title: 'Willkommen bei Squicrates',
       content:
-        'SocratesBot denkt mit Ihnen durch Fragen nach. Es gibt nicht die eine richtige Antwort – wichtig ist, die eigenen Gründe auszudrücken.\nSchüler/innen treten zuerst mit dem Kurscode ihrer Lehrkraft dem Kurs bei.',
+        'Squicrates denkt mit Ihnen durch Fragen nach. Es gibt nicht die eine richtige Antwort – wichtig ist, die eigenen Gründe auszudrücken.\nSchüler/innen treten zuerst mit dem Kurscode ihrer Lehrkraft dem Kurs bei.',
     },
     v02: {
-      title: 'Dialoge mit SocratesBot sind freigeschaltet',
+      title: 'Dialoge mit Squicrates sind freigeschaltet',
       content:
         'Schüler/innen starten im Kurs eine Forschungsaktivität, antworten schriftlich oder per Sprache und erhalten am Ende einen persönlichen Bericht. Lehrkräfte können die Sichtweisen der Klasse zusammenfassen.',
     },
@@ -598,7 +598,7 @@ export default {
     finishEarlyConfirm: 'Vorzeitig beenden',
     finishEarlyFailed: 'Beenden fehlgeschlagen. Bitte später erneut versuchen.',
     title: 'Forschung - {title}',
-    noReply: 'SocratesBot hat nicht geantwortet. Bitte erneut senden.',
+    noReply: 'Squicrates hat nicht geantwortet. Bitte erneut senden.',
     loadError: 'Dialog konnte nicht geöffnet werden',
     translationFailed:
       'Die Eröffnungsnachricht konnte gerade nicht übersetzt werden. Bitte erneut versuchen oder den Originaltext der Lehrkraft anzeigen.',
@@ -617,7 +617,7 @@ export default {
     continueFailed: 'Fortsetzen fehlgeschlagen. Bitte später erneut versuchen.',
     closed: 'Die Lehrkraft hat die Antworten für diese Aktivität geschlossen',
     abandoned: 'Sie haben diese Untersuchung abgebrochen und können nicht mehr antworten',
-    thinking: 'SocratesBot denkt nach',
+    thinking: 'Squicrates denkt nach',
     placeholder: 'Antwort eingeben...',
     inputLabel: 'Ihre Antwort',
     send: 'Senden',
@@ -660,7 +660,7 @@ export default {
     retry: 'Bericht neu erstellen',
     retryFailed: 'Der Bericht konnte nicht neu gestartet werden. Bitte später erneut versuchen.',
     backToCourse: 'Zurück zum Kurs',
-    preparingTitle: 'SocratesBot erstellt den Bericht…',
+    preparingTitle: 'Squicrates erstellt den Bericht…',
     preparingDescription:
       'Das dauert meist weniger als eine Minute. Die Seite aktualisiert sich automatisch.',
     noSummaryTitle: 'Die Klassenzusammenfassung ist noch nicht veröffentlicht',

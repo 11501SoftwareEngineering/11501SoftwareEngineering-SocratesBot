@@ -21,7 +21,7 @@ _PLACEHOLDER = "openapi-export-unused"
 DUMMY_ENV: dict[str, str] = {
     "APP_ENV": "test",
     # Product display name for Pages when backend/.env is absent (CI).
-    "APP_NAME": "SocratesBot",
+    "APP_NAME": "Squicrates",
     "APP_HOST": "127.0.0.1",
     "APP_PORT": "8000",
     "CORS_ORIGINS": "[]",

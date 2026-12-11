@@ -3,7 +3,7 @@ import type { Messages } from '..'
 /** 日本語 */
 export default {
   common: {
-    appName: 'SocratesBot',
+    appName: 'Squicrates',
     pageTitle: '{page}｜{app}',
     cancel: 'キャンセル',
     confirm: 'OK',
@@ -39,7 +39,7 @@ export default {
     turnsLabel: 'ターン数',
     ageBand: '対象年齢',
     student: '生徒',
-    ai: 'SocratesBot',
+    ai: 'Squicrates',
   },
   roles: {
     STUDENT: '生徒',
@@ -191,12 +191,12 @@ export default {
     goToCourses: 'マイコースへ移動',
     goToAccounts: 'アカウント管理へ移動',
     welcome: {
-      title: 'SocratesBot へようこそ',
+      title: 'Squicrates へようこそ',
       content:
-        'SocratesBot は問いかけを通して一緒に考えます。正解は一つではなく、自分の理由を言葉にすることが大切です。\n生徒の方は、まず先生から受け取ったコースコードでコースに参加してください。',
+        'Squicrates は問いかけを通して一緒に考えます。正解は一つではなく、自分の理由を言葉にすることが大切です。\n生徒の方は、まず先生から受け取ったコースコードでコースに参加してください。',
     },
     v02: {
-      title: 'SocratesBot との対話が始まりました',
+      title: 'Squicrates との対話が始まりました',
       content:
         '生徒はコースで探究アクティビティを始め、入力または音声で答えると、最後に個人レポートが作られます。教師はクラス全体の考えをまとめられます。',
     },
@@ -590,7 +590,7 @@ export default {
     finishEarlyConfirm: '早めに終える',
     finishEarlyFailed: '終了できませんでした。しばらくしてからお試しください',
     title: '探究 - {title}',
-    noReply: 'SocratesBot から返信がありません。もう一度送信してください。',
+    noReply: 'Squicrates から返信がありません。もう一度送信してください。',
     loadError: '対話を開けませんでした',
     translationFailed:
       '最初のメッセージを今は翻訳できませんでした。もう一度試すか、先生の原文を表示してください。',
@@ -608,7 +608,7 @@ export default {
     continueFailed: '続けられませんでした。しばらくしてからお試しください',
     closed: '先生がこのアクティビティの回答を締め切りました',
     abandoned: 'この探究は放棄したため、もう回答できません',
-    thinking: 'SocratesBot が考えています',
+    thinking: 'Squicrates が考えています',
     placeholder: '回答を入力...',
     inputLabel: '回答',
     send: '送信',
@@ -649,7 +649,7 @@ export default {
     retry: 'レポートを再作成',
     retryFailed: 'レポートを再作成できませんでした。しばらくしてからお試しください',
     backToCourse: '授業に戻る',
-    preparingTitle: 'SocratesBot がレポートを作っています…',
+    preparingTitle: 'Squicrates がレポートを作っています…',
     preparingDescription: '通常 1 分以内に終わります。ページは自動で更新されます。',
     noSummaryTitle: 'クラスのまとめはまだ公開されていません',
     noSummaryDescription:

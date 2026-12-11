@@ -90,7 +90,7 @@ def test_ensure_export_env_sets_product_name_without_dotenv(
     monkeypatch.setattr(mod, "_BACKEND_DIR", tmp_path)
     monkeypatch.delenv("APP_NAME", raising=False)
     ensure_export_env()
-    assert os.environ.get("APP_NAME") == "SocratesBot"
+    assert os.environ.get("APP_NAME") == "Squicrates"
 
 
 def test_settings_rejects_missing_jwt_when_env_cleared(

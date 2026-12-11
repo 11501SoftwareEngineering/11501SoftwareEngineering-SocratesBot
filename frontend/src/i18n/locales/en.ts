@@ -3,7 +3,7 @@ import type { Messages } from '..'
 /** English */
 export default {
   common: {
-    appName: 'SocratesBot',
+    appName: 'Squicrates',
     pageTitle: '{page} – {app}',
     cancel: 'Cancel',
     confirm: 'OK',
@@ -39,7 +39,7 @@ export default {
     turnsLabel: 'Turns',
     ageBand: 'Age group',
     student: 'Student',
-    ai: 'SocratesBot',
+    ai: 'Squicrates',
   },
   roles: {
     STUDENT: 'Student',
@@ -193,14 +193,14 @@ export default {
     goToCourses: 'Go to my courses',
     goToAccounts: 'Go to accounts',
     welcome: {
-      title: 'Welcome to SocratesBot',
+      title: 'Welcome to Squicrates',
       content:
-        'SocratesBot helps you think through questions by asking you questions. There is no single right answer — what matters is explaining your reasons.\nStudents: join a course with the code from your teacher first.',
+        'Squicrates helps you think through questions by asking you questions. There is no single right answer — what matters is explaining your reasons.\nStudents: join a course with the code from your teacher first.',
     },
     v02: {
-      title: 'Conversations with SocratesBot are open',
+      title: 'Conversations with Squicrates are open',
       content:
-        'Students can start inquiry activities in their courses, answer SocratesBot by typing or speaking, and get a personal report at the end. Teachers can review the whole class’s perspectives.',
+        'Students can start inquiry activities in their courses, answer Squicrates by typing or speaking, and get a personal report at the end. Teachers can review the whole class’s perspectives.',
     },
   },
   auth: {
@@ -591,7 +591,7 @@ export default {
     finishEarlyConfirm: 'Finish early',
     finishEarlyFailed: "Couldn't finish. Please try again later.",
     title: 'Inquiry - {title}',
-    noReply: 'SocratesBot did not reply. Please send again.',
+    noReply: 'Squicrates did not reply. Please send again.',
     loadError: 'Could not open the conversation',
     translationFailed:
       'The opening message could not be translated right now. Try again, or read the teacher’s original text.',
@@ -610,7 +610,7 @@ export default {
     continueFailed: "Couldn't continue. Please try again later.",
     closed: 'The teacher has closed this activity',
     abandoned: "You abandoned this inquiry, so you can't answer anymore",
-    thinking: 'SocratesBot is thinking',
+    thinking: 'Squicrates is thinking',
     placeholder: 'Type your answer...',
     inputLabel: 'Your answer',
     send: 'Send',
@@ -651,7 +651,7 @@ export default {
     retry: 'Generate report again',
     retryFailed: "Couldn't restart the report. Please try again later.",
     backToCourse: 'Back to course',
-    preparingTitle: 'SocratesBot is preparing your report…',
+    preparingTitle: 'Squicrates is preparing your report…',
     preparingDescription: 'This usually takes less than a minute. The page updates automatically.',
     noSummaryTitle: 'The class summary is not published yet',
     noSummaryDescription:
