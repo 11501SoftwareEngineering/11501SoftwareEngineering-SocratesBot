@@ -243,7 +243,8 @@ describe('useDialogueSession', () => {
     expect(dialogue.sendError.value).toBe('')
   })
 
-  it('回合用完：顯示結束分隔線，3 秒後跳到個人報告頁', async () => {
+  /** 送出最後一個回答，後端回覆回合用完（ended）；計時器換成假的，由測試自己推進 */
+  async function answerLastTurn() {
     await setup()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     streamMessage.mockImplementation(async (_s, _c, _r, handlers) => {
@@ -253,6 +254,10 @@ describe('useDialogueSession', () => {
       )
     })
     await dialogue.send('最後一個回答')
+  }
+
+  it('回合用完：顯示結束分隔線，3 秒後跳到個人報告頁', async () => {
+    await answerLastTurn()
     expect(dialogue.finished.value).toBe(true)
     expect(dialogue.ending.value).toBe(true)
     expect(dialogue.endingText.value).toContain('回合')
@@ -270,14 +275,7 @@ describe('useDialogueSession', () => {
       'matchMedia',
       vi.fn<(query: string) => { matches: boolean }>(() => ({ matches: false })),
     )
-    await setup()
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    streamMessage.mockImplementation(async (_s, _c, _r, handlers) => {
-      handlers.onDone?.(
-        done({ completed_turns: 5, session_status: 'ended', ending_reason: 'turn_limit' }),
-      )
-    })
-    await dialogue.send('最後一個回答')
+    await answerLastTurn()
     expect(dialogue.ending.value).toBe(true)
     vi.advanceTimersByTime(TRANSITION_AT_MS - 1)
     expect(playEndingTransition).not.toHaveBeenCalled()
