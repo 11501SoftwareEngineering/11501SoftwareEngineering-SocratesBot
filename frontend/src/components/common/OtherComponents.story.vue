@@ -38,6 +38,7 @@ const agreed = ref(true)
         <AppLogo :size="64" />
         <AppLogo :size="48" />
         <AppLogo :size="40" icon-only />
+        <AppLogo no-background />
       </div>
     </Variant>
 
