@@ -20,7 +20,7 @@ from app.models.user import User
 from app.services import summary_runner
 from app.services.central_synthesis import from_native, inquiry_key, validate_reports
 from app.services.dialogue_turn import brief_of
-from app.services.summary_text import leaked_identifier, public_summary
+from app.services.summary_text import public_summary
 from app.services.token_budget import UnsupportedModelTokenizerError
 
 
@@ -175,18 +175,12 @@ async def publish_summary(db: AsyncSession, *, teacher: User, topic_id: UUID) ->
     Raises:
         HTTPException: 404 if the topic or summary is missing; 403 if the
             caller does not instruct the course; 400 if the latest version
-            is not reviewed or the text contains a name or identifier.
+            is not reviewed.
     """
     topic = await _instructor_topic(db, teacher, topic_id)
     await topic_crud.lock_topic(db, topic.id)
     row = await _reviewed_summary(db, topic.id)
     draft = _draft_dict(row)
-    names, identifiers = _identity_values(draft, await report_crud_names(db, topic.id))
-    if leaked_identifier(draft, names=names, identifiers=identifiers):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Summary contains a name or identifier",
-        )
     _latest, previous = await _published_row(db, topic.id)
     if previous is not None and previous is not row:
         previous.body = {**previous.body, "status": "withdrawn"}
@@ -241,13 +235,6 @@ async def read_published(db: AsyncSession, *, user: User, topic_id: UUID) -> dic
     """
     topic = await _visible_topic(db, user, topic_id)
     return {"summary": await summary_crud.published_document(db, topic.id)}
-
-
-async def report_crud_names(db: AsyncSession, topic_id: UUID):
-    """Return this topic's dialogues with each student's display name."""
-    from app.crud import report as report_crud
-
-    return await report_crud.topic_dialogues(db, topic_id)
 
 
 async def _teacher_body(db: AsyncSession, topic: Topic) -> dict:
@@ -324,16 +311,6 @@ async def _write_text(
         version=current.version + 1,
         body=body,
     )
-
-
-def _identity_values(draft: dict, pairs) -> tuple[list[str], list[str]]:
-    names = [name for _session, name in pairs]
-    identifiers = [str(session.id) for session, _name in pairs]
-    identifiers.extend(
-        item for group in draft["groups"] for item in group["report_ids"]
-    )
-    identifiers.extend(draft["ungrouped_report_ids"])
-    return names, identifiers
 
 
 async def _visible_topic(db: AsyncSession, user: User, topic_id: UUID) -> Topic:

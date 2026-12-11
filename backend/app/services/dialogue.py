@@ -35,6 +35,7 @@ from app.services.dialogue_lifecycle import (
 from app.services.dialogue_turn import (
     TurnPrompts,
     catch_up_progress,
+    previous_reason_answers,
     question_before,
     run_turn,
 )
@@ -298,6 +299,7 @@ async def _ask_and_store(
     content: str,
     request_id: UUID,
     api_key: str | None = None,
+    language: str | None = None,
 ) -> StreamDone:
     reply_prompt = prompt_for(PromptStage.DIALOGUE)
     summary_prompt = prompt_for(PromptStage.DIALOGUE_CONTEXT_SUMMARY)
@@ -305,6 +307,7 @@ async def _ask_and_store(
         validity=prompt_for(PromptStage.VALIDITY),
         status=prompt_for(PromptStage.STATUS),
         dialogue=reply_prompt,
+        ask_for_reason=prompt_for(PromptStage.ASK_FOR_REASON),
     )
     model_id = topic.model_id or settings.OPENAI_MODEL
     try:
@@ -323,6 +326,7 @@ async def _ask_and_store(
                 summary=summary_prompt,
             ),
             api_key=api_key,
+            language=language,
         )
         previous_progress = _progress_of(session)
         if previous_progress is None and _turn_count(messages) > 0:
@@ -333,19 +337,24 @@ async def _ask_and_store(
                 messages=messages,
                 model_id=model_id,
                 api_key=api_key,
+                language=language,
             )
         turn = await run_turn(
             client,
             prompts=turn_prompts,
             topic=topic,
-            question=question_before(messages, topic.core_question or ""),
+            question=question_before(
+                messages, topic.opening_message or topic.core_question or ""
+            ),
             latest=content,
+            previous_answers=previous_reason_answers(messages),
             transcript_material=bounded.material,
             previous_progress=previous_progress,
             exchange=_turn_count(messages) + 1,
             model_id=model_id,
             validity_model=model_id,
             api_key=api_key,
+            language=language,
         )
         text, goal_reached = turn.reply, turn.goal_reached
         locked = await message_crud.lock_session(db, session.id)
@@ -387,8 +396,16 @@ async def _ask_and_store(
             request_id=request_id,
             reply=text,
             goal_reached=goal_reached,
-            prompt_stage=reply_prompt.stage.value,
-            prompt_version=reply_prompt.version,
+            prompt_stage=(
+                turn_prompts.ask_for_reason.stage.value
+                if turn.move == "ask_for_reason"
+                else reply_prompt.stage.value
+            ),
+            prompt_version=(
+                turn_prompts.ask_for_reason.version
+                if turn.move == "ask_for_reason"
+                else reply_prompt.version
+            ),
             analysis={
                 "move": turn.move,
                 "status": turn.status,
@@ -451,6 +468,7 @@ async def read_history(
     *,
     user_id: UUID,
     session_id: UUID,
+    language: str | None = None,
 ) -> DialogueHistoryResponse:
     """Return one student's own dialogue.
 
@@ -458,7 +476,14 @@ async def read_history(
         HTTPException: 404 if the session is missing or belongs to someone else.
     """
     session, topic, messages = await _owned(db, user_id=user_id, session_id=session_id)
-    return _history(session, topic, messages)
+    result = _history(session, topic, messages)
+    if language and (topic.opening_message or "").strip() and result.messages:
+        from app.services.opening_translation import translated_opening
+
+        result.messages[0].content = await translated_opening(
+            db, session, topic, result.messages[0].content, language
+        )
+    return result
 
 
 async def send_reply(
@@ -469,8 +494,11 @@ async def send_reply(
     session_id: UUID,
     content: str,
     request_id: UUID,
+    language: str | None = None,
 ) -> StreamDone:
     """Store one student turn and return the model reply.
+
+    ``language`` is the student's preferred language; the tutor replies in it.
 
     Raises:
         HTTPException: 404 if the session is missing; 400 if replies are closed
@@ -511,6 +539,7 @@ async def send_reply(
             content=content,
             request_id=request_id,
             api_key=api_key,
+            language=language,
         )
     finally:
         _BUSY.discard(session_id)

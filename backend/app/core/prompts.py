@@ -16,8 +16,10 @@ from types import MappingProxyType
 class PromptStage(StrEnum):
     INQUIRY_DESIGN = "inquiry_design"
     OPENING = "opening"
+    OPENING_TRANSLATION = "opening_translation"
     DIALOGUE = "dialogue"
     VALIDITY = "validity"
+    ASK_FOR_REASON = "ask_for_reason"
     STATUS = "status"
     PERSONAL_REPORT = "personal_report"
     CLASS_SUMMARY = "class_summary"

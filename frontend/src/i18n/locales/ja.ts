@@ -314,6 +314,7 @@ export default {
       draft: '下書き',
       published: '公開中',
       summarizing: 'まとめ中',
+      summaryPublished: 'まとめ公開済み',
     },
     viewReport: '個人レポートを見る',
     continue: '続ける',
@@ -395,6 +396,12 @@ export default {
     title: '探究 - {title}',
     noReply: 'SocratesBot から返信がありません。もう一度送信してください。',
     loadError: '対話を開けませんでした',
+    translationFailed:
+      '最初のメッセージを今は翻訳できませんでした。もう一度試すか、先生の原文を表示してください。',
+    translationRetry: 'もう一度翻訳する',
+    translationRetrying: '翻訳中…',
+    showOriginal: '原文を表示',
+    showingOriginal: '現在翻訳を利用できないため、先生の原文を表示しています。',
     log: '対話の記録',
     goalReachedTitle: '導イカは大満足です',
     goalReachedDescription:

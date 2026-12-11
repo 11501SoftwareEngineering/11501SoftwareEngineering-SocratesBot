@@ -8,7 +8,11 @@ from app.core.config import settings
 from app.core.prompts import PromptDefinition
 from app.models.message import DialogueMessage
 from app.models.topic import Topic
-from app.services.dialogue_turn import PLANNING_SCHEMA, planning_material
+from app.services.dialogue_turn import (
+    PLANNING_SCHEMA,
+    dialogue_language,
+    planning_material,
+)
 from app.services.model_client import (
     CONTEXT_SUMMARY_SCHEMA,
     ModelCallError,
@@ -50,6 +54,7 @@ def reply_material(
     latest: str | None = None,
     *,
     summary: str | None = None,
+    language: str | None = None,
 ) -> str:
     lines = [
         f"topic: {topic.inquiry_topic or ''}",
@@ -57,7 +62,7 @@ def reply_material(
         f"inquiry_focus: {topic.inquiry_focus or ''}",
         f"background_info: {topic.background_info or ''}",
         f"exclusions: {topic.exclusions or 'unspecified'}",
-        f"content_language: {topic.content_language or ''}",
+        f"content_language: {dialogue_language(topic, language)}",
         f"age_band: {topic.age_band or ''}",
     ]
     if summary:
@@ -103,11 +108,13 @@ def _summary_material(
     previous_summary: str | None,
     messages: list[DialogueMessage],
     turns: list[tuple[int, int]],
+    language: str | None = None,
 ) -> str:
     lines = [
         f"topic: {topic.inquiry_topic or ''}",
         f"core_question: {topic.core_question or ''}",
         f"inquiry_focus: {topic.inquiry_focus or ''}",
+        f"content_language: {dialogue_language(topic, language)}",
     ]
     if previous_summary:
         lines.append(f"summary_so_far: {previous_summary}")
@@ -148,10 +155,12 @@ async def build_bounded_context(
     model_id: str,
     prompts: DialogueContextPrompts,
     api_key: str | None = None,
+    language: str | None = None,
 ) -> BoundedDialogueContext:
     """Compact complete older turns until the request, schema, and output reserve fit.
 
     ``api_key`` is the course teacher's key; None uses the single server key.
+    ``language`` is the student's preferred language; None uses the topic's.
     """
     budget = settings.DIALOGUE_CONTEXT_TOKEN_BUDGET
     if (
@@ -167,11 +176,13 @@ async def build_bounded_context(
     current_version = checkpoint.prompt_version
     start = max(cursor, len(prefix))
 
-    fixed_material = reply_material(topic, prefix, latest, summary=current_summary)
+    fixed_material = reply_material(
+        topic, prefix, latest, summary=current_summary, language=language
+    )
     if not _fits(
         model_id=model_id,
         prompt=prompts.reply,
-        material=planning_material(topic, fixed_material),
+        material=planning_material(topic, fixed_material, language),
         schema=PLANNING_SCHEMA,
         budget=budget,
     ):
@@ -185,11 +196,12 @@ async def build_bounded_context(
             [*prefix, *messages[start:]],
             latest,
             summary=current_summary,
+            language=language,
         )
         if _fits(
             model_id=model_id,
             prompt=prompts.reply,
-            material=planning_material(topic, material),
+            material=planning_material(topic, material, language),
             schema=PLANNING_SCHEMA,
             budget=budget,
         ):
@@ -212,7 +224,7 @@ async def build_bounded_context(
         for turn in candidates:
             proposed = [*selected, turn]
             summary_material = _summary_material(
-                topic, current_summary, messages, proposed
+                topic, current_summary, messages, proposed, language
             )
             if not _fits(
                 model_id=model_id,
@@ -228,7 +240,9 @@ async def build_bounded_context(
                 "An older dialogue turn exceeds the summary budget"
             )
 
-        summary_material = _summary_material(topic, current_summary, messages, selected)
+        summary_material = _summary_material(
+            topic, current_summary, messages, selected, language
+        )
         result = await client.complete_object(
             name="dialogue_context_summary",
             schema=CONTEXT_SUMMARY_SCHEMA,
