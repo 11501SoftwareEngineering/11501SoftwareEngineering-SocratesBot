@@ -98,6 +98,7 @@ export function useDialogueSession(options: {
 
   // 2. 歷史訊息
   const { isStreaming, streamMessage } = useChatStream()
+  const sending = ref(false)
   /**
    * 開場訊息翻譯失敗（502／503／逾時）時，學生按「載入原文」→ 改用老師的原文，不再卡在錯誤畫面。
    * 學生換語言時重設，讓後端再翻譯一次。
@@ -117,13 +118,14 @@ export function useDialogueSession(options: {
       showingOriginal.value = original
       return data
     },
-    enabled: () => !!sessionId.value && !isStreaming.value,
+    enabled: () => !!sessionId.value && !isStreaming.value && !sending.value,
     retry: false,
     // 串流進行中不要被重新整理的資料蓋掉
     refetchOnWindowFocus: false,
   })
 
   const messages = ref<DisplayMessage[]>([])
+  let displayedSessionId = ''
   const maxTurns = ref(0)
   const usedTurns = ref(0)
   const status = ref<DialogueStatus>('open')
@@ -143,9 +145,12 @@ export function useDialogueSession(options: {
   const finished = computed(() => status.value === 'completed' || status.value === 'ended')
 
   watch(
-    () => messagesQuery.data.value,
-    (data) => {
-      if (!data) return
+    [sessionId, () => messagesQuery.data.value],
+    ([id, data]) => {
+      if (!data || sending.value) return
+      // Ignore a history request that predates the successfully committed reply.
+      if (id === displayedSessionId && data.completed_turns < usedTurns.value) return
+      displayedSessionId = id
       messages.value = data.messages.map((m) => ({ ...m }))
       maxTurns.value = data.max_turns ?? 0
       usedTurns.value = data.completed_turns
@@ -237,7 +242,9 @@ export function useDialogueSession(options: {
   let pendingRequest: { text: string; id: string } | null = null
 
   async function send(text: string) {
-    if (!sessionId.value || isStreaming.value) return
+    const id = sessionId.value
+    if (!id || sending.value || isStreaming.value) return
+    sending.value = true
     options.onBeforeSend?.()
     sendError.value = ''
     draft.value = ''
@@ -262,7 +269,7 @@ export function useDialogueSession(options: {
     const reply = messages.value[messages.value.length - 1] as DisplayMessage
 
     try {
-      await streamMessage(sessionId.value, text, requestId, {
+      await streamMessage(id, text, requestId, {
         onChunk: (chunk) => {
           reply.pending = false
           reply.content += chunk
@@ -286,7 +293,7 @@ export function useDialogueSession(options: {
       // - 回合數增加：回覆其實已經存好了
       // - 狀態變了：例如老師結束了對話（ended，回合數不變），或對話被關閉 → 照後端的狀態，不能再回答
       const fresh = await sessionsApi
-        .messages(sessionId.value, { original: showOriginal.value })
+        .messages(id, { original: showOriginal.value })
         .catch(() => null)
       if (
         fresh &&
@@ -298,12 +305,14 @@ export function useDialogueSession(options: {
           endingReason.value = fresh.ending_reason ?? null
           markFinished()
         }
-        queryClient.setQueryData(sessionKeys.messages(sessionId.value), fresh)
+        queryClient.setQueryData(sessionKeys.messages(id), fresh)
         return
       }
       messages.value = messages.value.filter((m) => !m.message_id.endsWith(`-${stamp}`))
       draft.value = text
       sendError.value = getApiErrorMessage(err, t('chat.noReply'))
+    } finally {
+      sending.value = false
     }
   }
 
@@ -438,7 +447,8 @@ export function useDialogueSession(options: {
     // 送出
     draft,
     sendError,
-    isStreaming,
+    // Keep the existing view API busy until post-failure history calibration ends.
+    isStreaming: computed(() => sending.value || isStreaming.value),
     send,
     // 達成目標視窗
     consentOpen,

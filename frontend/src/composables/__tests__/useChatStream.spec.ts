@@ -35,6 +35,20 @@ describe('useChatStream 閒置逾時', () => {
     vi.useRealTimers()
   })
 
+  it('reports a lost connection before done and clears the idle timer', async () => {
+    mockedFetch.mockImplementationOnce(async (_url, options) => {
+      options.onclose?.()
+    })
+    const { streamMessage, isStreaming } = useChatStream()
+    await expect(
+      streamMessage('session', 'answer', 'request', {
+        onChunk: vi.fn<(chunk: string) => void>(),
+      }),
+    ).rejects.toMatchObject({ response: { status: 502 } })
+    expect(isStreaming.value).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('超過上限都沒有事件就丟 StreamTimeoutError', async () => {
     mockStream()
     const { streamMessage, isStreaming } = useChatStream()

@@ -75,6 +75,37 @@ def source():
     return source_snapshot(*inputs(), empty_progress())
 
 
+def test_report_uses_bounded_progress_without_dropping_frozen_evidence(monkeypatch):
+    import json
+
+    from app.core.config import settings
+    from app.core.prompts import PromptStage, prompt_for
+
+    snapshot = source()
+    material = snapshot["material"]
+    material["finalProgress"]["alternatives"] = [
+        {"text": f"Alternative {i}", "evidenceExchanges": [1]} for i in range(11)
+    ]
+    digest = source_digest(snapshot)
+    monkeypatch.setattr(settings, "REPORT_CONTEXT_TOKEN_BUDGET", 3)
+    monkeypatch.setattr(
+        report_runner,
+        "estimate_total_request_tokens",
+        lambda **kwargs: len(
+            json.loads(kwargs["material"])["finalProgress"]["alternatives"]
+        ),
+    )
+    provider_material = json.loads(
+        report_runner._report_material(
+            snapshot, prompt_for(PromptStage.PERSONAL_REPORT)
+        )
+    )
+    assert provider_material["transcript"] == material["transcript"]
+    assert len(provider_material["finalProgress"]["alternatives"]) == 3
+    assert len(material["finalProgress"]["alternatives"]) == 11
+    assert source_digest(snapshot) == digest
+
+
 def test_native_contract_and_projection_keep_unknowns_honest():
     snapshot = source()
     body, native = project_summary(summary(), snapshot)

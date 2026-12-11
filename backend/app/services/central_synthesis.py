@@ -101,6 +101,12 @@ def _unique(values: list[str]) -> list[str]:
     return list(dict.fromkeys(value for value in values if value))[:10]
 
 
+def _recent_unique(values: list[str], limit: int = 10) -> list[str]:
+    """Keep the latest occurrence of each text, then restore evidence order."""
+    distinct = list(dict.fromkeys(value for value in reversed(values) if value))
+    return list(reversed(distinct[:limit]))
+
+
 def from_native(report_id: str, metadata: dict) -> CentralReport:
     """Use only matching immutable native evidence; never mutable dialogue state."""
     source = metadata["report_source"]
@@ -137,16 +143,25 @@ def from_native(report_id: str, metadata: dict) -> CentralReport:
             references.update(
                 ref for ref in row["evidenceExchanges"] if ref in exchanges
             )
-        return [
-            row["text"]
-            for row in rows
-            if any(ref in exchanges for ref in row["evidenceExchanges"])
-        ][:10]
+        return _recent_unique(
+            [
+                row["text"]
+                for row in rows
+                if any(ref in exchanges for ref in row["evidenceExchanges"])
+            ]
+        )
 
     reasons = listed("reasons")
     assumptions, alternatives = listed("assumptions"), listed("alternatives")
     listed("counterexamples")
     listed("revisionsOrDefences")
+    strongest_reason = summary.strongestReason or progress["reason"]["summary"]
+    # Reserve one place for the strongest reason without dropping the latest turn.
+    recent_reasons = (
+        _recent_unique([text for text in reasons if text != strongest_reason], limit=9)
+        if strongest_reason
+        else reasons
+    )
     return CentralReport(
         id=report_id,
         studentTurns=len(exchanges),
@@ -163,8 +178,8 @@ def from_native(report_id: str, metadata: dict) -> CentralReport:
         if evidenced["position"]
         else "",
         reasonedUncertainty=progress["reasonedUncertainty"],
-        reasons=_unique(
-            [summary.strongestReason or progress["reason"]["summary"], *reasons]
+        reasons=(
+            [strongest_reason, *recent_reasons] if strongest_reason else recent_reasons
         )
         if evidenced["reason"]
         else [],

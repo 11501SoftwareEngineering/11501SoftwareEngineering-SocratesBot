@@ -13,11 +13,12 @@ from pydantic import ValidationError
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
-from app.core.prompts import PromptStage, prompt_for
+from app.core.prompts import PromptDefinition, PromptStage, prompt_for
 from app.crud import message as message_crud
 from app.crud import report as report_crud
 from app.services import ai_diagnostics
 from app.services.attempt_lease import refresh
+from app.services.dialogue_progress import sample_progress_evidence
 from app.services.model_client import ModelCallError, OpenAIChatClient
 from app.services.report_adapter import (
     NATIVE_SCHEMA,
@@ -49,6 +50,38 @@ def schedule(attempt_id: UUID) -> None:
     task.add_done_callback(_tasks.discard)
 
 
+def _report_material(source: dict, prompt: PromptDefinition) -> str:
+    material = source["material"]
+
+    def fits(body: str) -> bool:
+        return (
+            estimate_total_request_tokens(
+                model_id=source["model_id"],
+                instructions=prompt.instructions,
+                material=body,
+                schema=_SCHEMA,
+                output_tokens=prompt.max_output_tokens,
+            )
+            <= settings.REPORT_CONTEXT_TOKEN_BUDGET
+        )
+
+    body = json.dumps(material, ensure_ascii=False)
+    if fits(body):
+        return body
+    progress = material.get("finalProgress")
+    if progress:
+        # The transcript remains the primary evidence. Compact only the prompt's
+        # auxiliary progress, leaving the frozen snapshot and citations intact.
+        compact = json.dumps(
+            {**material, "finalProgress": sample_progress_evidence(progress)},
+            ensure_ascii=False,
+        )
+        if compact != body and fits(compact):
+            ai_diagnostics.emit("report_progress_compacted")
+            return compact
+    raise ValueError("Report source exceeds configured budget")
+
+
 @ai_diagnostics.job_scope("report")
 async def run_report(attempt_id: UUID) -> None:
     """Prepare one report attempt and store it as ready or failed."""
@@ -66,21 +99,10 @@ async def run_report(attempt_id: UUID) -> None:
         try:
             source = await _source(attempt_id, session_id, progress)
             model_id = source["model_id"]
-            material = json.dumps(source["material"], ensure_ascii=False)
             if not source["exchanges"]:
                 parsed = no_responses_summary(source["material"]["interfaceLanguage"])
             else:
-                if (
-                    estimate_total_request_tokens(
-                        model_id=model_id,
-                        instructions=prompt.instructions,
-                        material=material,
-                        schema=_SCHEMA,
-                        output_tokens=prompt.max_output_tokens,
-                    )
-                    > settings.REPORT_CONTEXT_TOKEN_BUDGET
-                ):
-                    raise ValueError("Report source exceeds configured budget")
+                material = _report_material(source, prompt)
                 api_key = await _api_key(session_id)
                 parsed = await client.complete_object(
                     name="personal_report",

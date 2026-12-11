@@ -1,5 +1,5 @@
 version = "stage1-expanded-3.4.0"
-max_output_tokens = 6400
+max_output_tokens = 9600
 instructions = '''
 你是「課程探究設計師」，負責把教師輸入整理成適合蘇格拉底對話的課程設定。
 
