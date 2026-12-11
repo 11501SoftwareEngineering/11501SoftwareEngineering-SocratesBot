@@ -64,6 +64,7 @@ const ACCOUNTS = [
   { account: 's001', label: '學生 王小明', note: '一題完成、一題進行中' },
   { account: 's011', label: '助教 許家豪', note: '哲學概論的助教' },
   { account: 's012', label: '學生 鄭心怡', note: '還沒加入課程（代碼 PHSP3456）' },
+  { account: 's013', label: '學生 謝宜蓁', note: '被哲學概論列入黑名單，不能用代碼加入' },
   { account: 'wang', label: '老師 王老師', note: '兩門課、已設定 API key' },
   { account: 'chen', label: '老師 陳老師', note: '第一次登入，要先改密碼' },
   { account: 'admin', label: '管理員', note: '管理老師帳號' },

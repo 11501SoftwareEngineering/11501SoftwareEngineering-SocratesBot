@@ -360,6 +360,51 @@ describe('假後端（v0.2）', () => {
     expect(already.data.detail).toBe('Already a TA of this course')
   })
 
+  it('黑名單（#306）：被封鎖的學生不能用代碼加入、不能當助教；解除後可以再用代碼加入', async () => {
+    const { token } = await login('wang')
+    const post = (path: string, data: object) =>
+      call(path, { method: 'POST', token, body: JSON.stringify(data) })
+
+    // 初始資料：s013 在哲學概論的黑名單
+    const list = await call('/courses/blacklist?course_id=c-phil', { token })
+    expect(list.data).toEqual([expect.objectContaining({ account_id: 's013', name: '謝宜蓁' })])
+    const blocked = await login('s013')
+    const join = await call('/courses/join', {
+      method: 'POST',
+      token: blocked.token,
+      body: JSON.stringify({ invite_code: 'PHSP3456' }),
+    })
+    expect(join.data.detail).toBe('Blacklisted from this course')
+
+    // 移除時勾「同時加入黑名單」：移出課程＋加入黑名單；之後不能指派成助教
+    const s001 = db.users.find((u) => u.account_id === 's001')!
+    expect((await post('/courses/c-phil/blacklist', { user_id: s001.id })).res.status).toBe(204)
+    expect(db.members.some((m) => m.course_id === 'c-phil' && m.user_id === s001.id)).toBe(false)
+    const ta = await post('/courses/c-phil/tas', { account_id: 's001', check: true })
+    expect(ta.data.detail).toBe('User is blacklisted; unblock before assigning as TA')
+    const taOnly = await post('/courses/c-phil/blacklist', { user_id: 'u-s11' })
+    expect(taOnly.data.detail).toBe('Only students can be blacklisted')
+
+    // 列表新到舊；不帶 course_id 列老師所有課程的；不是自己的課 404；學生查 403
+    const ordered = await call('/courses/blacklist?course_id=c-phil', { token })
+    expect(ordered.data.map((b: { account_id: string }) => b.account_id)).toEqual(['s001', 's013'])
+    expect((await call('/courses/blacklist', { token })).data).toHaveLength(2)
+    expect((await call('/courses/blacklist?course_id=c-nope', { token })).res.status).toBe(404)
+    expect((await call('/courses/blacklist', { token: blocked.token })).res.status).toBe(403)
+
+    // 解除黑名單：不會自動回到課程，之後可以再用代碼加入
+    const lift = await call('/courses/c-phil/blacklist/u-s13', { method: 'DELETE', token })
+    expect(lift.res.status).toBe(204)
+    expect(db.blacklist.some((b) => b.user_id === 'u-s13')).toBe(false)
+    expect((await call('/courses/c-phil', { token: blocked.token })).res.status).toBe(404)
+    const rejoin = await call('/courses/join', {
+      method: 'POST',
+      token: blocked.token,
+      body: JSON.stringify({ invite_code: 'PHSP3456' }),
+    })
+    expect(rejoin.res.status).toBe(201)
+  })
+
   it('課程列表跟真後端一樣回傳舊的 status：老師結束對話後還是 IN_PROGRESS', async () => {
     const student = await login('s004')
     await call('/topics/t-ai/sessions', { method: 'POST', token: student.token })
