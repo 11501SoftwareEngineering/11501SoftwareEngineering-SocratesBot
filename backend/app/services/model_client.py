@@ -181,16 +181,16 @@ class TaskLimits:
 
 # Course setup is time-boxed and may use low reasoning; everything else keeps the
 # general budget. Values follow the prototype's structured-request settings.
-DESIGN_LIMITS = TaskLimits(timeout_s=90.0, max_tokens=7000, low_reasoning=True)
-DEFAULT_LIMITS = TaskLimits(timeout_s=60.0, max_tokens=5000, low_reasoning=False)
+DESIGN_LIMITS = TaskLimits(timeout_s=90.0, max_tokens=9600, low_reasoning=True)
+DEFAULT_LIMITS = TaskLimits(timeout_s=60.0, max_tokens=6750, low_reasoning=False)
 DESIGN_SCHEMA_NAME = "inquiry_setup"
 
 
 def limits_for(name: str) -> TaskLimits:
     if name == "dialogue_opening_translation":
-        return TaskLimits(timeout_s=45.0, max_tokens=2700, low_reasoning=True)
+        return TaskLimits(timeout_s=45.0, max_tokens=3600, low_reasoning=True)
     if name == "inquiry_opening":
-        return TaskLimits(timeout_s=45.0, max_tokens=1400, low_reasoning=True)
+        return TaskLimits(timeout_s=45.0, max_tokens=1800, low_reasoning=True)
     return DESIGN_LIMITS if name == DESIGN_SCHEMA_NAME else DEFAULT_LIMITS
 
 

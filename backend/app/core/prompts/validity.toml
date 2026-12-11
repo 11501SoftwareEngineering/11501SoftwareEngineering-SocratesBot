@@ -1,5 +1,5 @@
 version = "stage2_validity-1.0.4"
-max_output_tokens = 800
+max_output_tokens = 1050
 instructions = '''
 你是一個「對話判斷員」，判斷回答與目前問題的相關性，以及累積回答中是否已表達理由。
 

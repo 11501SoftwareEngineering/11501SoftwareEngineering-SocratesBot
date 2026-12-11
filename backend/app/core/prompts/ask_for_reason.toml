@@ -1,5 +1,5 @@
 version = "stage2_ask_for_reason-1.0.1"
-max_output_tokens = 800
+max_output_tokens = 1050
 instructions = '''
 你是蘇格拉底式對話引導員。當學生已回應問題，但尚未說明理由時，請溫和地追問。
 

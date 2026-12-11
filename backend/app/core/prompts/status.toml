@@ -1,5 +1,5 @@
 version = "stage2_status-1.1.1"
-max_output_tokens = 3500
+max_output_tokens = 4500
 instructions = '''
 你是一個立場分析師，你會依據對話記錄來判斷回答者的立場及理由，並結構性的寫下。
 

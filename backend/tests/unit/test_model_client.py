@@ -240,7 +240,7 @@ async def test_course_setup_is_capped_and_uses_low_reasoning_on_reasoning_models
         max_tokens=10000,
     )
 
-    assert seen[0]["max_tokens"] == 7000
+    assert seen[0]["max_tokens"] == 9600
     assert seen[0]["reasoning"] == {"effort": "low"}
 
 
@@ -256,7 +256,7 @@ async def test_non_reasoning_model_gets_no_reasoning_parameter(
         model="gpt-test",
     )
 
-    assert seen[0]["max_tokens"] == 7000
+    assert seen[0]["max_tokens"] == 9600
     assert "reasoning" not in seen[0]
 
 
@@ -296,7 +296,7 @@ async def test_opening_has_own_schema_key_and_task_limits():
         assert set(schema["schema"]["properties"]) == {"opening_message"}
         assert schema["schema"]["required"] == ["opening_message"]
         assert schema["schema"]["additionalProperties"] is False
-        assert body["max_tokens"] == 1400
+        assert body["max_tokens"] == 1800
         assert body["model"] == "test/model"
         assert request.headers["authorization"] == "Bearer opening-test-key"
         return _completion({"opening_message": "What would change your view?"})

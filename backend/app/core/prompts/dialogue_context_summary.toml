@@ -1,5 +1,5 @@
 version = "v2"
-max_output_tokens = 600
+max_output_tokens = 750
 instructions = '''
 將較舊的對話壓縮為一段簡短的事實性脈絡，以便繼續同一探究。語言由 content_language 決定：zh-TW 使用自然繁體中文；en 使用自然英文；es 使用自然西班牙文。固定 schema key 不翻譯。
 

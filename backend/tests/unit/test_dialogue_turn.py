@@ -183,8 +183,8 @@ async def test_status_truncation_gets_only_one_larger_attempt(second_truncation)
         assert turn.goal_reached
     calls = [call.kwargs for call in completion.await_args_list]
     assert [(c["name"], c["max_tokens"]) for c in calls[1:3]] == [
-        ("dialogue_status", 3500),
-        ("dialogue_status", 5000),
+        ("dialogue_status", 4500),
+        ("dialogue_status", 6750),
     ]
     assert calls[1]["material"] == calls[2]["material"]
     assert completion.await_count == (3 if second_truncation else 4)
@@ -196,7 +196,7 @@ async def test_status_truncation_retry_respects_context_budget(monkeypatch):
     from app.core.config import settings
     from app.services import dialogue_turn
 
-    monkeypatch.setattr(settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", 4000)
+    monkeypatch.setattr(settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", 5500)
     monkeypatch.setattr(
         dialogue_turn,
         "estimate_total_request_tokens",
