@@ -3,16 +3,18 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import { sessionKeys, sessionsApi, type SessionMessages } from '@/api/sessions'
 import ChatInput from '@/components/common/ChatInput.vue'
+import type { StreamDone, useChatStream } from '@/composables/useChatStream'
+import type { Router } from 'vue-router'
 import ChatView from '../ChatView.vue'
 
-const stream = vi.hoisted(() => vi.fn())
+const stream = vi.hoisted(() => vi.fn<ReturnType<typeof useChatStream>['streamMessage']>())
 vi.mock('@/api/sessions', async (original) => ({
   ...(await original<typeof import('@/api/sessions')>()),
-  sessionsApi: { messages: vi.fn() },
+  sessionsApi: { messages: vi.fn<typeof sessionsApi.messages>() },
 }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { courseId: 'c1', topicId: 't1' } }),
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn<Router['replace']>() }),
 }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({}) }))
 vi.mock('@/composables/useCourse', () => ({
@@ -37,8 +39,15 @@ const history = {
   awaiting_end_consent: false,
 } satisfies SessionMessages
 
+const done: StreamDone = {
+  message_id: 'reply',
+  completed_turns: 1,
+  is_completed: false,
+  awaiting_end_consent: false,
+}
+
 async function openChat() {
-  HTMLElement.prototype.scrollIntoView = vi.fn()
+  HTMLElement.prototype.scrollIntoView = vi.fn<HTMLElement['scrollIntoView']>()
   const client = new QueryClient()
   vi.mocked(sessionsApi.messages).mockResolvedValue(history)
   const view = mount(ChatView, {
@@ -61,7 +70,7 @@ it('keeps the first answer visible when stale history arrives during and after s
       new Promise<void>((resolve) => {
         finish = () => {
           handlers.onChunk('Follow-up?')
-          handlers.onDone({ message_id: 'reply', completed_turns: 1 })
+          handlers.onDone?.(done)
           resolve()
         }
       }),
@@ -118,7 +127,7 @@ it('holds the send button during 502 recovery and reuses the same request ID', a
   stream.mockRejectedValueOnce(new StreamError(502, {}))
   stream.mockImplementationOnce(async (_session, _text, _id, handlers) => {
     handlers.onChunk('Recovered reply')
-    handlers.onDone({ message_id: 'reply', completed_turns: 1 })
+    handlers.onDone?.(done)
   })
   input.vm.$emit('send', 'Retry this')
   await flushPromises()
