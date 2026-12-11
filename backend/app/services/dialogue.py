@@ -392,6 +392,8 @@ async def _ask_and_store(
         message_prompt = (
             turn_prompts.ask_for_reason
             if "ask_for_reason" in turn.prompt_versions
+            else turn_prompts.status
+            if turn.move == "return_to_question"
             else reply_prompt
         )
         message_id = await message_crud.save_exchange(

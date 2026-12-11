@@ -2,10 +2,11 @@
 
 A turn makes up to three model calls:
 
-1. validity: off_topic, no_reason, or valid. Off-topic ends the turn with a
+1. validity: off_topic, related_evidence, no_reason, or valid. Off-topic ends the turn with a
    localized explanation and makes no further turn calls.
 2. no_reason: ask for a reason and return, without progress analysis.
-3. valid: status analysis followed by the ordinary planning reply.
+3. related_evidence: status analysis followed by a return to the original question.
+4. valid: status analysis followed by the ordinary planning reply.
 
 Readiness is decided by the server from the progress snapshot, not by the model.
 """
@@ -151,7 +152,7 @@ class StatusOut(_Output):
 
 class ValidityOut(_Output):
     thinking_progress: str = Field(max_length=1000)
-    validity: Literal["off_topic", "no_reason", "valid"]
+    validity: Literal["off_topic", "related_evidence", "no_reason", "valid"]
 
 
 class AskForReasonOut(_Output):
@@ -218,7 +219,7 @@ _PROGRESS = _obj(
 VALIDITY_SCHEMA = _obj(
     {
         "thinkingProgress": _STRING,
-        "validity": _enum(("off_topic", "no_reason", "valid")),
+        "validity": _enum(("off_topic", "related_evidence", "no_reason", "valid")),
     }
 )
 ASK_FOR_REASON_SCHEMA = _obj({"hint": _STRING})
@@ -285,7 +286,11 @@ def question_before(messages: list[DialogueMessage], fallback: str) -> str:
     for message in reversed(messages):
         if message.sender != MessageSender.AI:
             continue
-        if _move_of(message) in {"ask_for_reason", "unrelated_response"}:
+        if _move_of(message) in {
+            "ask_for_reason",
+            "unrelated_response",
+            "return_to_question",
+        }:
             continue
         if any(mark in message.content for mark in _QUESTION_MARKS):
             return message.content
@@ -314,7 +319,7 @@ def previous_reason_answers(messages: list[DialogueMessage]) -> list[ReasonAnswe
         move = _move_of(message)
         if move == "ask_for_reason" and pending is not None:
             answers.append(pending)
-        elif move != "unrelated_response":
+        elif move not in {"unrelated_response", "return_to_question"}:
             answers.clear()
         pending = None
     return answers
@@ -457,12 +462,20 @@ async def run_turn(
         "previousAnswers": previous_answers or [],
         "answer": latest,
     }
+    brief = brief_of(topic)
     validity_raw = await _bounded_object(
         client,
         name="dialogue_validity",
         schema=VALIDITY_SCHEMA,
         instructions=prompts.validity.instructions,
-        material=json.dumps(answer_material, ensure_ascii=False),
+        material=json.dumps(
+            {
+                **answer_material,
+                "inquiryTopic": brief["theme"],
+                "inquiryQuestion": brief["inquiryQuestion"],
+            },
+            ensure_ascii=False,
+        ),
         model=validity_model,
         max_tokens=prompts.validity.max_output_tokens,
         api_key=api_key,
@@ -517,10 +530,11 @@ async def run_turn(
         prompt=prompts.status,
         material=json.dumps(
             {
-                "approvedInquiryBrief": brief_of(topic),
+                "approvedInquiryBrief": brief,
                 "interfaceLanguage": language,
                 "previousProgress": sample_progress_evidence(base_progress),
                 "currentExchange": exchange,
+                "answerRelation": validity.validity,
                 "question": question,
                 "previousAnswers": previous_answers or [],
                 "answer": latest,
@@ -541,6 +555,21 @@ async def run_turn(
             "evidence_validation_failed", issues=check.issues, exchange=exchange
         )
         raise ModelCallError(200, reason="invalid_progress_evidence")
+
+    if validity.validity == "related_evidence":
+        redirects = _MESSAGES["return_to_question"]
+        return TurnResult(
+            reply=f"{redirects.get(language, redirects['zh-TW'])}\n\n{question or brief['inquiryQuestion']}",
+            move="return_to_question",
+            status="continue",
+            safety_level=status.safety_level,
+            progress=progress,
+            goal_reached=False,
+            prompt_versions={
+                "validity": prompts.validity.version,
+                "status": prompts.status.version,
+            },
+        )
 
     planning_raw = await _bounded_object(
         client,
