@@ -108,6 +108,153 @@ async def test_off_topic_answer_stops_at_the_validity_gate() -> None:
     assert turn.goal_reached is False
 
 
+async def test_indirect_but_relevant_condition_is_saved_and_turn_returns_to_question():
+    import json
+    from unittest.mock import AsyncMock
+
+    question = "What should count as an emergency?"
+    condition = {
+        "text": "Use a stricter rule only if disruption repeats.",
+        "evidenceExchanges": [6],
+    }
+    proposal = {
+        **_status(),
+        "progress": {**dict.fromkeys(empty_progress()), "alternatives": [condition]},
+    }
+    complete = AsyncMock(
+        side_effect=[
+            {
+                "thinkingProgress": "Relevant to school phone policy.",
+                "validity": "related_evidence",
+            },
+            proposal,
+        ]
+    )
+    result = await run_turn(
+        SimpleNamespace(complete_object=complete),
+        prompts=_prompts(),
+        topic=_topic(),
+        question=question,
+        latest=condition["text"],
+        transcript_material="record",
+        previous_progress=_ready_progress(),
+        exchange=6,
+        model_id="openai/gpt-6-luna",
+        validity_model="openai/gpt-6-luna",
+    )
+    calls = [call.kwargs for call in complete.await_args_list]
+    assert [call["name"] for call in calls] == ["dialogue_validity", "dialogue_status"]
+    assert json.loads(calls[0]["material"])["inquiryQuestion"] == _topic().core_question
+    status_material = json.loads(calls[1]["material"])
+    assert status_material["answerRelation"] == "related_evidence"
+    assert status_material["currentExchange"] == 6
+    assert result.progress["alternatives"] == [condition]
+    assert result.progress["reason"] == _ready_progress()["reason"]
+    assert result.move == "return_to_question"
+    assert result.reply.endswith(question)
+    assert result.status == "continue"
+    assert result.goal_reached is False
+    messages = [
+        _ai(question, "change_one_condition"),
+        _ai(result.reply, "return_to_question"),
+    ]
+    assert question_before(messages, "Fallback?") == question
+
+
+@pytest.mark.parametrize("second_truncation", [False, True])
+async def test_status_truncation_gets_only_one_larger_attempt(second_truncation):
+    from unittest.mock import AsyncMock
+
+    truncated = ModelCallError(200, reason="output_truncated")
+    completion = AsyncMock(
+        side_effect=[
+            VALIDITY_YES,
+            truncated,
+            truncated if second_truncation else _status(),
+            PLANNING,
+        ]
+    )
+    client = SimpleNamespace(complete_object=completion)
+    if second_truncation:
+        with pytest.raises(ModelCallError, match="model call failed"):
+            await _run(client)
+    else:
+        turn = await _run(client)
+        assert turn.goal_reached
+    calls = [call.kwargs for call in completion.await_args_list]
+    assert [(c["name"], c["max_tokens"]) for c in calls[1:3]] == [
+        ("dialogue_status", 3000),
+        ("dialogue_status", 4500),
+    ]
+    assert calls[1]["material"] == calls[2]["material"]
+    assert completion.await_count == (3 if second_truncation else 4)
+
+
+async def test_status_truncation_retry_respects_context_budget(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from app.core.config import settings
+    from app.services import dialogue_turn
+
+    monkeypatch.setattr(settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", 4000)
+    monkeypatch.setattr(
+        dialogue_turn,
+        "estimate_total_request_tokens",
+        lambda **request: request["output_tokens"],
+    )
+    truncated = ModelCallError(200, reason="output_truncated")
+    completion = AsyncMock(side_effect=[VALIDITY_YES, truncated])
+    with pytest.raises(ModelCallError) as error:
+        await _run(SimpleNamespace(complete_object=completion))
+    assert error.value is truncated
+    assert completion.await_count == 2
+
+
+async def test_status_delta_preserves_old_conditions_and_citations():
+    from app.services.dialogue_turn import ProgressOut
+
+    before = _ready_progress()
+    original = {
+        "text": "Use a stricter rule only if disruption repeats.",
+        "evidenceExchanges": [6],
+    }
+    before["alternatives"] = [
+        {"text": f"Earlier alternative {index}.", "evidenceExchanges": [4]}
+        for index in range(9)
+    ] + [original]
+    new = {"text": "Run a two-week trial.", "evidenceExchanges": [9]}
+    delta = {
+        "progress": {
+            **dict.fromkeys(empty_progress()),
+            "position": {"met": True, "evidenceExchange": 9, "summary": "Updated view"},
+            "currentPosition": "Try the compromise first.",
+            "alternatives": [original, new, new],
+        },
+        "status": "ready",
+        "safetyLevel": "normal",
+    }
+    turn = await run_turn(
+        ScriptedClient(VALIDITY_YES, delta, PLANNING),
+        prompts=_prompts(),
+        topic=_topic(),
+        question="How would you test your approach?",
+        latest="Run a two-week trial.",
+        transcript_material="record",
+        previous_progress=before,
+        exchange=9,
+        model_id="openai/gpt-6-luna",
+        validity_model="openai/gpt-6-luna",
+    )
+    assert turn.progress["position"] == before["position"]
+    assert turn.progress["currentPosition"] == "Try the compromise first."
+    assert turn.progress["alternatives"] == [*before["alternatives"], new]
+    assert len(before["alternatives"]) == 10
+    assert ProgressOut.model_validate(turn.progress).alternatives[
+        -2
+    ].evidence_exchanges == [6]
+    assert turn.goal_reached
+
+
 @pytest.mark.parametrize(
     ("language", "label"),
     [("zh-TW", "判斷理由\uff1a"), ("en", "Reason: "), ("es", "Motivo: ")],
@@ -194,13 +341,8 @@ async def test_no_reason_does_not_request_status_or_change_prior_summary():
     )
     assert client.calls == ["dialogue_validity", "dialogue_ask_for_reason"]
     assert turn.progress["currentPosition"] == prior["currentPosition"]
-    for name in ("position", "reason", "examination", "response"):
-        assert turn.progress[name] == {
-            "met": False,
-            "evidenceExchange": None,
-            "summary": "",
-        }
-        assert prior[name]["met"] is True
+    assert turn.progress == prior
+    assert turn.progress["position"] is not prior["position"]
     assert not turn.goal_reached
 
 
@@ -523,6 +665,83 @@ async def test_planner_receives_named_brief_language_and_record():
     assert result["dialogueRecord"] == "student: a reason"
 
 
+async def test_first_turn_502_saves_nothing_then_same_request_saves_once(monkeypatch):
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from fastapi import HTTPException
+
+    from app.crud import message as message_crud
+    from app.services import dialogue
+    from app.services.dialogue_context import BoundedDialogueContext
+
+    topic = _topic()
+    topic.stage = "conversation"
+    topic.course_id = uuid4()
+    topic.model_id = "openai/gpt-6-luna"
+    session = SimpleNamespace(
+        id=uuid4(),
+        outcome="open",
+        goal_reached=False,
+        awaiting_end_consent=False,
+        generation_meta={},
+    )
+    records = []
+    reply_id = uuid4()
+
+    async def save(_db, **kwargs):
+        records.extend(
+            [
+                SimpleNamespace(sender="student", request_id=kwargs["request_id"]),
+                SimpleNamespace(
+                    sender="ai", request_id=None, id=reply_id, content=kwargs["reply"]
+                ),
+            ]
+        )
+        return reply_id
+
+    saved = AsyncMock(side_effect=save)
+    monkeypatch.setattr(
+        message_crud,
+        "load_owned_dialogue",
+        AsyncMock(side_effect=lambda *a, **kw: (session, topic, records.copy())),
+    )
+    monkeypatch.setattr(message_crud, "lock_session", AsyncMock(return_value=session))
+    monkeypatch.setattr(message_crud, "count_messages", AsyncMock(return_value=0))
+    monkeypatch.setattr(message_crud, "count_student_turns", AsyncMock(return_value=0))
+    monkeypatch.setattr(message_crud, "merge_session_meta", AsyncMock())
+    monkeypatch.setattr(message_crud, "save_exchange", saved)
+    monkeypatch.setattr(dialogue, "course_api_key", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        dialogue,
+        "build_bounded_context",
+        AsyncMock(return_value=BoundedDialogueContext("record", None, 0, None, None)),
+    )
+    db = AsyncMock()
+    request = {
+        "user_id": uuid4(),
+        "session_id": session.id,
+        "content": "First answer",
+        "request_id": uuid4(),
+    }
+    failing = SimpleNamespace(
+        complete_object=AsyncMock(side_effect=ModelCallError(502))
+    )
+    with pytest.raises(HTTPException) as error:
+        await dialogue.send_reply(db, failing, **request)
+    assert error.value.status_code == 502
+    db.rollback.assert_awaited_once()
+    saved.assert_not_awaited()
+    assert records == []
+
+    first = await dialogue.send_reply(db, ScriptedClient(VALIDITY_NO), **request)
+    replay = await dialogue.send_reply(db, failing, **request)
+    assert first.message_id == replay.message_id == reply_id
+    assert first.completed_turns == replay.completed_turns == 1
+    saved.assert_awaited_once()
+    assert [message.sender for message in records] == ["student", "ai"]
+
+
 async def test_phase_request_budget_blocks_before_provider(monkeypatch):
     from app.core.config import settings
     from app.services.token_budget import ContextWindowExceeded
@@ -585,7 +804,7 @@ async def test_achieved_goal_survives_off_topic_turn(monkeypatch):
         request_id=uuid4(),
     )
     assert saved.call_args.kwargs["goal_reached"] is True
-    assert saved.call_args.kwargs["progress"]["position"]["met"] is False
+    assert saved.call_args.kwargs["progress"] == _ready_progress()
     assert done.awaiting_end_consent is True
 
 

@@ -113,6 +113,8 @@ const messagesQuery = useQuery({
 })
 
 const messages = ref<DisplayMessage[]>([])
+const sending = ref(false)
+let displayedSessionId = ''
 const maxTurns = ref(0)
 const usedTurns = ref(0)
 const status = ref<DialogueStatus>('open')
@@ -134,9 +136,12 @@ onBeforeUnmount(() => clearTimeout(endingTimer))
 const finished = computed(() => status.value === 'completed' || status.value === 'ended')
 
 watch(
-  () => messagesQuery.data.value,
-  (data) => {
-    if (!data) return
+  [sessionId, () => messagesQuery.data.value],
+  ([id, data]) => {
+    if (!data || sending.value) return
+    // A history response started before the POST can arrive after the SSE done event.
+    if (id === displayedSessionId && data.completed_turns < usedTurns.value) return
+    displayedSessionId = id
     messages.value = data.messages.map((m) => ({ ...m }))
     maxTurns.value = data.max_turns ?? 0
     usedTurns.value = data.completed_turns
@@ -229,7 +234,9 @@ const endingText = computed(() =>
 )
 
 async function handleSend(text: string) {
-  if (!sessionId.value || isStreaming.value) return
+  const id = sessionId.value
+  if (!id || sending.value) return
+  sending.value = true
   speech.cancel() // 送出時還在聽的話就停掉，不然辨識結果會再填回輸入框
   sendError.value = ''
   draft.value = ''
@@ -254,7 +261,7 @@ async function handleSend(text: string) {
   const reply = messages.value[messages.value.length - 1] as DisplayMessage
 
   try {
-    await streamMessage(sessionId.value, text, requestId, {
+    await streamMessage(id, text, requestId, {
       onChunk: (chunk) => {
         reply.pending = false
         reply.content += chunk
@@ -279,7 +286,7 @@ async function handleSend(text: string) {
     // - 回合數增加：回覆其實已經存好了
     // - 狀態變了：例如老師結束了對話（ended，回合數不變），或對話被關閉 → 照後端的狀態，不能再回答
     const fresh = await sessionsApi
-      .messages(sessionId.value, { original: showOriginal.value })
+      .messages(id, { original: showOriginal.value })
       .catch(() => null)
     if (
       fresh &&
@@ -291,12 +298,14 @@ async function handleSend(text: string) {
         endingReason.value = fresh.ending_reason ?? null
         markFinished()
       }
-      queryClient.setQueryData(sessionKeys.messages(sessionId.value), fresh)
+      queryClient.setQueryData(sessionKeys.messages(id), fresh)
       return
     }
     messages.value = messages.value.filter((m) => !m.message_id.endsWith(`-${stamp}`))
     draft.value = text
     sendError.value = getApiErrorMessage(err, t('chat.noReply'))
+  } finally {
+    sending.value = false
   }
 }
 
@@ -427,7 +436,7 @@ const remaining = computed(() => Math.max(0, maxTurns.value - usedTurns.value))
           <Button
             size="sm"
             class="ml-auto lg:mr-[max(0px,calc((100%-1000px)/2))]"
-            :disabled="isStreaming || finishEarly.isPending.value || endNow.isPending.value"
+            :disabled="sending || finishEarly.isPending.value || endNow.isPending.value"
             @click="onFinishButton"
             >{{ t('chat.finishEarly') }}</Button
           >
@@ -551,7 +560,7 @@ const remaining = computed(() => Math.max(0, maxTurns.value - usedTurns.value))
         v-model="draft"
         :remaining="maxTurns ? remaining : undefined"
         :total="maxTurns || undefined"
-        :sending="isStreaming"
+        :sending="sending"
         :disabled="loading || !!loadError"
         :show-mic="speech.supported"
         :recording="speech.isListening.value"

@@ -10,3 +10,8 @@ es = "Responde a la pregunta actual. También puedes explicar por qué respondis
 zh-TW = "判斷理由："
 en = "Reason: "
 es = "Motivo: "
+
+[return_to_question]
+zh-TW = "謝謝你補充另一個需要考量的因素。我們回到剛才的問題："
+en = "Thanks for raising another consideration. Let's return to the previous question:"
+es = "Gracias por señalar otro aspecto. Volvamos a la pregunta anterior:"

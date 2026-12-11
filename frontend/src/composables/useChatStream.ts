@@ -110,6 +110,10 @@ async function openStream(
           // 丟出錯誤讓 fetchEventSource 停止自動重試，由呼叫端處理
           throw err
         },
+        onclose() {
+          // A connection can end after the POST was committed but before done arrived.
+          throw new StreamError(502, {})
+        },
       },
     )
   } catch (err) {
