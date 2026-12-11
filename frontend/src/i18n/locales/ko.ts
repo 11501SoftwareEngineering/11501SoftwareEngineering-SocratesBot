@@ -188,7 +188,7 @@ export default {
     title: '공지사항',
     empty: '아직 공지사항이 없습니다',
     goToCourses: '내 강좌로 이동',
-    goToTeachers: '교사 관리로 이동',
+    goToAccounts: '계정 관리로 이동',
     welcome: {
       title: 'SocratesBot에 오신 것을 환영합니다',
       content:

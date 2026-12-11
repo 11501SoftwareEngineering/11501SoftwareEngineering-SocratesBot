@@ -190,7 +190,7 @@ export default {
     title: '公告',
     empty: '目前沒有公告',
     goToCourses: '前往我的課程',
-    goToTeachers: '前往老師管理',
+    goToAccounts: '前往帳號管理',
     welcome: {
       title: '歡迎使用問導魷',
       content:

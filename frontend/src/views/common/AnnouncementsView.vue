@@ -18,7 +18,7 @@ const authStore = useAuthStore()
 /** 管理員的首頁是老師管理，其他身分都是我的課程 */
 const homeLabel = computed(() =>
   authStore.userRole === 'SUPER_ADMIN'
-    ? t('announcements.goToTeachers')
+    ? t('announcements.goToAccounts')
     : t('announcements.goToCourses'),
 )
 

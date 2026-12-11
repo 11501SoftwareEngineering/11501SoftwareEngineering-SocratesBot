@@ -196,7 +196,7 @@ export default {
     title: 'Mitteilungen',
     empty: 'Noch keine Mitteilungen',
     goToCourses: 'Zu meinen Kursen',
-    goToTeachers: 'Zur Lehrkräfteverwaltung',
+    goToAccounts: 'Zu den Konten',
     welcome: {
       title: 'Willkommen bei SocratesBot',
       content:

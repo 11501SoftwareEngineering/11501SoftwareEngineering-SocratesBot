@@ -192,7 +192,7 @@ export default {
     title: 'Annonces',
     empty: 'Aucune annonce pour le moment',
     goToCourses: 'Aller à mes cours',
-    goToTeachers: 'Aller à la gestion des enseignants',
+    goToAccounts: 'Aller aux comptes',
     welcome: {
       title: 'Bienvenue sur SocratesBot',
       content:
