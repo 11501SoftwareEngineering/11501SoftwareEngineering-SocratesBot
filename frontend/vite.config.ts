@@ -1,18 +1,12 @@
-import { execSync } from 'node:child_process'
 import path from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
-/** 這次建置的版本：git commit 短碼；沒有 git（例如 Docker 建置）就用建置時間 */
+/**
+ * 這次建置的版本：建置時間（36 進位）。每次建置都不一樣，前端只需要知道「跟自己不同」。
+ * 不呼叫 git 等外部指令（SonarCloud S4036），Docker 裡沒有 git 也一樣能用。
+ */
 function getBuildId() {
-  try {
-    const sha = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
-      .toString()
-      .trim()
-    if (sha) return sha
-  } catch {
-    // 沒有 git，改用時間
-  }
   return `t${Date.now().toString(36)}`
 }
 
