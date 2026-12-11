@@ -4,6 +4,7 @@
  *   第一行：題目（20px），右邊文字連結（檢視觀點↗、繼續編輯↗、開始探究 →…）
  *   第二行：描述
  *   第三行：狀態標籤、年齡層、⏰ 回合數、👥 完成人數＋進度條；右邊放按鈕（刪除）
+ *     手機上資訊自己折行、按鈕留在右邊；連最長的一項（例如德文的狀態標籤）都放不下時，按鈕才換到下一行靠右
  */
 import { computed } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
@@ -66,8 +67,10 @@ const percent = computed(() =>
         {{ description }}
       </p>
     </div>
-    <div class="flex min-h-[37px] items-center justify-between gap-3">
-      <ul class="flex flex-wrap items-center gap-x-6 gap-y-2 text-body-lg text-foreground">
+    <div class="flex min-h-[37px] flex-wrap items-center justify-between gap-3">
+      <ul
+        class="flex flex-1 flex-wrap items-center gap-x-4 gap-y-2 text-body-lg text-foreground sm:gap-x-6"
+      >
         <li>
           <StatusTag :tone="status.tone">{{ status.label }}</StatusTag>
         </li>
@@ -80,7 +83,7 @@ const percent = computed(() =>
           <GroupIcon /><span class="sr-only">{{ t('activity.completedCount') }}</span
           >{{ progress.done }}/{{ progress.total }}
           <span
-            class="ml-1.5 h-[7px] w-[122px] overflow-hidden rounded-full bg-secondary"
+            class="ml-1.5 h-[7px] w-20 overflow-hidden sm:w-[122px] rounded-full bg-secondary"
             role="progressbar"
             :aria-valuenow="percent"
             aria-valuemin="0"
@@ -91,7 +94,7 @@ const percent = computed(() =>
           </span>
         </li>
       </ul>
-      <div class="relative z-10 flex items-center gap-1">
+      <div class="relative z-10 ml-auto flex items-center gap-1">
         <slot name="actions" />
         <CardLink
           v-if="link && link.arrow === '→'"

@@ -64,7 +64,7 @@ function handleSubmit() {
 <template>
   <AuthCard>
     <!-- Figma「P03_Register」：Logo 210px；標籤寬 165px -->
-    <AppLogo :size="210" no-background class="mx-auto" />
+    <AppLogo :size="210" no-background class="mx-auto max-sm:!size-32" />
 
     <form class="mt-5 flex flex-col gap-3" novalidate @submit.prevent="handleSubmit">
       <FormField
@@ -116,7 +116,7 @@ function handleSubmit() {
           {{ t('auth.hasAccount') }}
           <RouterLink
             :to="{ name: 'Login' }"
-            class="rounded underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            class="touch-target rounded underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >{{ t('auth.goLogin') }}</RouterLink
           >
         </p>

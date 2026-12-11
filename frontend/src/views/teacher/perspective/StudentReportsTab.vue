@@ -83,7 +83,49 @@ const open = computed({
       <span>{{ t('perspective.reportCount', { n: results.length }) }}</span>
     </p>
 
-    <div class="overflow-x-auto rounded-2xl shadow-elevated">
+    <!-- 手機：表格 760px 放不下（「檢視」要滑到最右邊），改成一人一張卡片 -->
+    <ul class="flex flex-col gap-3 sm:hidden">
+      <li
+        v-if="!results.length"
+        class="rounded-2xl bg-card px-4 py-6 text-center text-body-lg text-muted-foreground shadow-elevated"
+      >
+        {{ data.reports.length ? t('perspective.noMatch') : t('perspective.noReports') }}
+      </li>
+      <li
+        v-for="r in results"
+        :key="r.report_id"
+        class="flex flex-col gap-2 rounded-2xl bg-card px-4 py-3 text-foreground shadow-elevated"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <p class="min-w-0 text-body-lg">
+            <b class="font-bold">{{ r.student_display_name }}</b>
+            <span class="ml-2 text-body text-muted-foreground">{{ r.anonymous_id ?? '—' }}</span>
+          </p>
+          <Button
+            variant="secondary"
+            :aria-label="t('perspective.viewAria', { name: r.student_display_name })"
+            @click="selected = r"
+          >
+            <FileIcon /> {{ t('perspective.view') }}
+          </Button>
+        </div>
+        <p class="line-clamp-2 text-body-lg">{{ r.final_viewpoint ?? '—' }}</p>
+        <p class="flex flex-wrap gap-x-4 text-body text-muted-foreground">
+          <span
+            >{{ t('perspective.colTurns') }}
+            <b class="font-normal text-foreground">{{ r.completed_turns }}</b></span
+          >
+          <span
+            >{{ t('perspective.colSubmitted') }}
+            <b class="font-normal text-foreground">{{
+              r.completed_at?.slice(0, 10) ?? '—'
+            }}</b></span
+          >
+        </p>
+      </li>
+    </ul>
+
+    <div class="hidden overflow-x-auto rounded-2xl shadow-elevated sm:block">
       <!-- Figma「P13-2」表格：表頭輔色加深 20%、白字 20px 粗體；內容 18px 文字主色；滑過的列底色 #EBE9E1 -->
       <table class="w-full min-w-[760px] border-collapse bg-card text-center text-body-lg">
         <thead class="bg-[#AAA195] text-[20px] font-bold leading-none text-white">

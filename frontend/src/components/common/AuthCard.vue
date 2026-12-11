@@ -7,7 +7,7 @@ provide(FORM_FIELD_LAYOUT, 'dialog')
 </script>
 
 <template>
-  <div class="flex justify-center px-4 py-10 sm:py-16">
+  <div class="flex justify-center px-4 py-6 sm:py-16">
     <div
       class="w-full max-w-[626px] rounded-2xl border border-border bg-card px-5 py-[27px] shadow-elevated sm:px-[68px]"
     >

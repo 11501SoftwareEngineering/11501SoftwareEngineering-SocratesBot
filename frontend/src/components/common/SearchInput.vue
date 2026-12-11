@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 搜尋框。對應 Figma 元件頁「SearchBar」（node 234:1210）。
- *   Default：白底、#EBE9E1 外框、外陰影、圓角 16px、高 36px
+ *   Default：白底、#EBE9E1 外框、外陰影、圓角 16px、高 36px（手機 44px：要打字的欄位整個框都要好點，輸入區撐滿框的高度）
  *   Hover / Active（輸入中）：外框變成文字輔色 #787973
  *
  * 用法：
@@ -43,7 +43,7 @@ function handleClear() {
   <div
     :class="
       cn(
-        'flex h-9 w-full items-center gap-1 rounded-2xl border border-border bg-card p-2 shadow-elevated transition-[color,background-color,border-color,box-shadow,transform] duration-200',
+        'flex h-11 w-full items-center sm:h-9 gap-1 rounded-2xl border border-border bg-card p-2 shadow-elevated transition-[color,background-color,border-color,box-shadow,transform] duration-200',
         'hover:border-muted-foreground focus-within:border-muted-foreground focus-within:ring-[3px] focus-within:ring-ring/50',
         'focus-within:shadow-lift motion-safe:focus-within:-translate-y-0.5',
         disabled && 'pointer-events-none opacity-50',
@@ -59,7 +59,7 @@ function handleClear() {
       :aria-label="label ?? t('common.search')"
       :placeholder="placeholder ?? t('common.search')"
       :disabled="disabled"
-      class="min-w-0 flex-1 bg-transparent text-body-lg text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
+      class="min-w-0 flex-1 self-stretch bg-transparent text-body-lg text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
       @keydown.esc="handleClear"
     />
     <button

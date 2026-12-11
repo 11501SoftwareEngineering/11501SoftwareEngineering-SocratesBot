@@ -218,7 +218,7 @@ const gaps = computed(() => {
           <button
             v-if="quotesOf(entry).length"
             type="button"
-            class="w-fit rounded text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            class="touch-target w-fit rounded text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
             :aria-expanded="!!open[entry.turn]"
             @click="open[entry.turn] = !open[entry.turn]"
           >

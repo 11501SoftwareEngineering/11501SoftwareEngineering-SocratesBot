@@ -185,7 +185,7 @@ const date = computed(() =>
       v-if="isTeacher"
       :class="[
         cardClass,
-        'flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between',
+        'flex flex-col gap-3 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between',
       ]"
     >
       <AppCheckbox
@@ -194,7 +194,8 @@ const date = computed(() =>
         :label="t('perspective.confirmReviewed')"
         @update:model-value="toggleReviewed"
       />
-      <div class="flex justify-end gap-3">
+      <!-- 放不下（例如德文）時按鈕整組換到下一行靠右，不撐出畫面 -->
+      <div class="ml-auto flex flex-wrap justify-end gap-3">
         <Button
           variant="secondary"
           :disabled="busy || !data.published_version"

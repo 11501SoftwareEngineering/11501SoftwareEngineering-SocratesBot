@@ -166,11 +166,14 @@ describe('student ReportView（P08）', () => {
   it('標題是這次對話的題目，麵包屑連回課程', async () => {
     const view = await open('/student/courses/course-1/sessions/s1/result/chat')
     expect(view.find('h2').text()).toBe('善意的謊言')
-    const links = view.findAll('nav[aria-label="目前位置"] a')
+    const links = view.findAll('nav[aria-label="目前位置"] ol a')
     expect(links.map((a) => a.attributes('href'))).toEqual([
       '/student/courses',
       '/student/courses/course-1',
     ])
+    // 手機上改成一個「‹ 上一層」返回連結，回到課程
+    const back = view.findAll('nav[aria-label="目前位置"] > a')
+    expect(back.map((a) => a.attributes('href'))).toEqual(['/student/courses/course-1'])
   })
 
   it('對話紀錄：每一則訊息都在，AI 訊息可以朗讀', async () => {

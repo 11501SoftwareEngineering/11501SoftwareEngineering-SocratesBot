@@ -140,7 +140,7 @@ function submitKey() {
 
     <!-- 本月用量 -->
     <section
-      :class="[cardClass, 'mt-[23px] flex flex-col gap-4 p-[30px]']"
+      :class="[cardClass, 'mt-[23px] flex flex-col gap-4 p-5 sm:p-[30px]']"
       aria-labelledby="usage-title"
     >
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -167,7 +167,7 @@ function submitKey() {
       </dl>
 
       <h3 class="text-body-lg font-medium text-foreground">{{ t('ai.byStage') }}</h3>
-      <table class="w-full text-left text-body text-foreground">
+      <table class="w-full text-left text-body text-foreground [overflow-wrap:anywhere]">
         <thead class="text-muted-foreground">
           <tr>
             <th scope="col" class="w-1/4 py-1 font-normal">{{ t('ai.stage') }}</th>
@@ -199,14 +199,17 @@ function submitKey() {
         />
         <a
           href="#model-prices"
-          class="mb-2 rounded text-body text-muted-foreground outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          class="touch-target mb-2 rounded text-body text-muted-foreground outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >{{ t('ai.scrollToPrices') }}</a
         >
       </div>
     </section>
 
     <!-- API key -->
-    <section :class="[cardClass, 'mt-6 flex flex-col gap-4 p-[30px]']" aria-labelledby="key-title">
+    <section
+      :class="[cardClass, 'mt-6 flex flex-col gap-4 p-5 sm:p-[30px]']"
+      aria-labelledby="key-title"
+    >
       <h2 id="key-title" class="text-h2-title text-foreground">API key</h2>
       <p
         v-if="settings.data.value"
@@ -258,12 +261,39 @@ function submitKey() {
     <!-- 模型價格 -->
     <section
       id="model-prices"
-      :class="[cardClass, 'mt-6 flex scroll-mt-6 flex-col gap-3 p-[30px]']"
+      :class="[cardClass, 'mt-6 flex scroll-mt-6 flex-col gap-3 p-5 sm:p-[30px]']"
       aria-labelledby="prices-title"
     >
       <h2 id="prices-title" class="text-h2-title text-foreground">{{ t('ai.prices') }}</h2>
       <p class="text-body text-muted-foreground">{{ t('ai.pricesNote') }}</p>
-      <div class="overflow-x-auto">
+      <!-- 手機：表格 640px 放不下（價格要橫滑才看得到），改成一個模型一張小卡 -->
+      <ul class="flex flex-col gap-3 sm:hidden">
+        <li
+          v-for="m in models.data.value ?? []"
+          :key="m.model_id"
+          class="flex flex-col gap-1 rounded-lg bg-background px-4 py-3 text-body text-foreground"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-body-lg font-medium">{{ m.name }}</span>
+            <StatusTag v-if="m.model_id === defaultModelId" size="sm">{{
+              t('ai.currentDefault')
+            }}</StatusTag>
+          </div>
+          <p class="text-muted-foreground">{{ m.description }}</p>
+          <dl class="grid grid-cols-2 gap-2">
+            <div>
+              <dt class="text-muted-foreground">{{ t('ai.perMillionInput') }}</dt>
+              <dd>{{ formatUsd(m.input_price_usd) }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted-foreground">{{ t('ai.perMillionOutput') }}</dt>
+              <dd>{{ formatUsd(m.output_price_usd) }}</dd>
+            </div>
+          </dl>
+        </li>
+      </ul>
+      <!-- relative：表頭裡給螢幕報讀器的隱藏文字（sr-only 是 absolute）才不會跑出捲動框、讓整頁可以左右滑 -->
+      <div class="relative hidden overflow-x-auto sm:block">
         <table class="w-full min-w-[640px] text-left text-body text-foreground">
           <thead class="text-muted-foreground">
             <tr>

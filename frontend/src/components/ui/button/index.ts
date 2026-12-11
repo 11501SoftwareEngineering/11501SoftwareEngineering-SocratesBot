@@ -30,6 +30,9 @@ export { default as Button } from './Button.vue'
  * 但按鈕外面是白色卡片，透明度一降低，白色會透出來，顏色反而變「淺」，跟 Figma 想要的「變暗」剛好相反。
  * 所以改成 hover:brightness-[0.8]，維持底色不透明，用亮度往下壓 20%，跟 Figma 疊 20% 黑色的效果一致。
  *
+ * 手機（sm 以下）：文字太長（例如德文）時按鈕裡的字可以折行、寬度不超過外層，
+ *   不會把整頁撐出橫向捲動；有圖示的 Small 按鈕高度從固定 34px 改成最少 34px，折兩行才放得下。
+ *
  * 按下手感：Button.vue 掛了 v-press（按下縮到 0.92、放開彈回），它用行內 transform 動畫，
  * 所以這裡不能用 transition-all，否則 CSS 過渡會跟動畫打架、手感變鈍。
  *
@@ -39,7 +42,7 @@ export { default as Button } from './Button.vue'
  * 改成 data-[size=lg]:border-border，只有在 size="lg" 時才會有邊框，Small 維持無邊框。
  */
 export const buttonVariants = cva(
-  'focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 aria-invalid:border-destructive rounded-lg bg-clip-padding font-heading font-medium focus-visible:ring-[3px] aria-invalid:ring-[3px] inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-[color,background-color,border-color,box-shadow,filter,opacity] outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_img]:pointer-events-none [&_img]:shrink-0 [&_svg:not([class*=size-])]:size-6',
+  'touch-target focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 aria-invalid:border-destructive rounded-lg bg-clip-padding font-heading font-medium focus-visible:ring-[3px] aria-invalid:ring-[3px] inline-flex max-w-full shrink-0 items-center justify-center whitespace-nowrap max-sm:whitespace-normal max-sm:text-center transition-[color,background-color,border-color,box-shadow,filter,opacity] outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_img]:pointer-events-none [&_img]:shrink-0 [&_svg:not([class*=size-])]:size-6',
   {
     variants: {
       variant: {
@@ -64,7 +67,7 @@ export const buttonVariants = cva(
       },
       size: {
         // Figma Size=Small：22px 字、上下 6px、左右 16px；有圖示時高 34px、左右 8px、間距 4px
-        sm: 'px-4 py-1.5 text-header gap-1 has-[>svg]:h-[34px] has-[>svg]:px-2 has-[>img]:h-[34px] has-[>img]:px-2',
+        sm: 'px-4 py-1.5 text-header gap-1 has-[>svg]:h-[34px] has-[>svg]:px-2 has-[>img]:h-[34px] has-[>img]:px-2 max-sm:has-[>svg]:h-auto max-sm:has-[>svg]:min-h-[34px] max-sm:has-[>img]:h-auto max-sm:has-[>img]:min-h-[34px]',
         // Figma Size=Large：32px 粗體字、高 62px、內距 16px，有外框和陰影
         // 只有 Large 有 1px 外框（Small 沒有，加了會讓按鈕每邊多 1px）；font-bold 對應 Figma 的 Bold 32px
         lg: 'h-[62px] p-4 text-h1-title font-bold gap-2 border border-transparent',

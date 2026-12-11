@@ -2,7 +2,7 @@
 /**
  * 多行文字欄位。對應 Figma 元件頁「Textarea」（node 758:2358）：
  *   head：標題 H4 20px，右邊可選的動作（↻ 圖示 20px + 16px 主色_深文字，例如「重新產生」）
- *   box：最小高 96、圓角 8、內距 16/12、背景色 #F7F6F2、外框 #EBE9E1、內陰影（凹陷）
+ *   box：最小高 96（依內容長高，最高半個螢幕）、圓角 8、內距 16/12、背景色 #F7F6F2、外框 #EBE9E1、內陰影（凹陷）
  *     - Error：外框 1.5px 點綴色
  *     - Disabled（唯讀，例如已發布的活動）：外框輔色、沒有內陰影
  *   foot：左邊提示／錯誤文字（16px，錯誤用點綴色_深），右邊字數「0 / 6000」
@@ -10,7 +10,8 @@
  * 用法：
  *   <LongTextField v-model="text" label="開場白" action-label="重新產生" @action="regenerate" />
  */
-import { computed, useId } from 'vue'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
+import { useEventListener } from '@vueuse/core'
 import { RefreshIcon, SpinnerIcon } from '@/components/icons'
 
 const props = defineProps<{
@@ -37,12 +38,29 @@ const count = computed(() => value.value?.length ?? 0)
 const locked = computed(() => props.readonly || props.disabled)
 const footText = computed(() => props.error || props.hint)
 const describedBy = computed(() => (footText.value || props.maxlength ? `${id}-foot` : undefined))
+
+/**
+ * 依內容長高：先縮回再量 scrollHeight。最矮 96px（Figma），最高半個螢幕（max-h），再多就在框內捲動，
+ * 手機上一個欄位不會比畫面還高。量不到高度時（還沒排版、單元測試的 jsdom）維持原本的高度
+ */
+const textarea = ref<HTMLTextAreaElement>()
+function resize() {
+  const el = textarea.value
+  if (!el) return
+  el.style.height = 'auto'
+  if (el.scrollHeight) el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
+  else el.style.height = ''
+}
+watch(value, () => void nextTick(resize))
+onMounted(resize)
+// 視窗變寬變窄（手機轉橫向）會改變換行，高度要重算
+useEventListener('resize', resize)
 </script>
 
 <template>
   <div class="flex flex-col gap-2">
     <div
-      class="flex items-center justify-between gap-3"
+      class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
       :class="hideLabel && !actionLabel && 'hidden'"
     >
       <label
@@ -67,6 +85,7 @@ const describedBy = computed(() => (footText.value || props.maxlength ? `${id}-f
     <label v-if="hideLabel && !actionLabel" :for="id" class="sr-only">{{ label }}</label>
     <textarea
       :id="id"
+      ref="textarea"
       v-model="value"
       :rows="rows ?? 2"
       :maxlength="maxlength"
@@ -75,13 +94,13 @@ const describedBy = computed(() => (footText.value || props.maxlength ? `${id}-f
       :placeholder="placeholder"
       :aria-invalid="error ? true : undefined"
       :aria-describedby="describedBy"
-      class="min-h-[96px] w-full rounded-lg border bg-background px-4 py-3 text-body-lg text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      class="max-h-[50dvh] min-h-[96px] w-full resize-none rounded-lg border bg-background px-4 py-3 text-body-lg text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       :class="
         locked
-          ? 'resize-none border-secondary'
+          ? 'border-secondary'
           : error
             ? 'border-[1.5px] border-destructive shadow-input'
-            : 'resize-y border-border shadow-input hover:border-muted-foreground'
+            : 'border-border shadow-input hover:border-muted-foreground'
       "
     />
     <div
