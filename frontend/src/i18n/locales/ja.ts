@@ -335,6 +335,7 @@ export default {
     viewPerspective: '考えを見る',
     add: 'アクティビティを追加',
     deleteAria: '「{title}」を削除',
+    viewSetupAria: '設定を見る：{title}',
     deleteDescription:
       '「{title}」を削除すると、生徒の対話・レポートとクラスのまとめもすべて削除されます。この操作は元に戻せません。',
   },

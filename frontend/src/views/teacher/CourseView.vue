@@ -31,7 +31,7 @@ import SectionHeading from '@/components/common/SectionHeading.vue'
 import TabNav from '@/components/common/TabNav.vue'
 import ActivityCard from '@/components/course/ActivityCard.vue'
 import MemberCard from '@/components/course/MemberCard.vue'
-import { AddRingIcon, TrashIcon, UserDeleteIcon } from '@/components/icons'
+import { AddRingIcon, EyeIcon, TrashIcon, UserDeleteIcon } from '@/components/icons'
 import CopyButton from '@/components/common/CopyButton.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -86,6 +86,8 @@ const publishedQueries = useQueries({
 const publishedTopicIds = computed(
   () => new Set(summaryTopicIds.value.filter((_, i) => !!publishedQueries.value[i]?.data)),
 )
+
+const canViewSetup = (topic: TopicListItem) => topic.topic_status !== 'setup' && can('edit_topics')
 
 function cardFor(topic: TopicListItem) {
   const params = { courseId: courseId.value, topicId: topic.topic_id }
@@ -270,8 +272,26 @@ const breadcrumbs = computed(() => [
               :max-turns="topic.max_turns"
               v-bind="cardFor(topic)"
             >
-              <template v-if="isTeacher" #actions>
+              <!-- 已發布：眼睛按鈕到唯讀的設定頁（P12-2）。後端讀設定要老師或有 edit_topics 的助教 -->
+              <template v-if="isTeacher || canViewSetup(topic)" #actions>
                 <Button
+                  v-if="canViewSetup(topic)"
+                  as-child
+                  variant="ghost"
+                  size="icon-sm"
+                  :aria-label="t('activity.viewSetupAria', { title: topic.title })"
+                >
+                  <RouterLink
+                    :to="{
+                      name: 'TeacherActivitySetup',
+                      params: { courseId, topicId: topic.topic_id },
+                    }"
+                  >
+                    <EyeIcon />
+                  </RouterLink>
+                </Button>
+                <Button
+                  v-if="isTeacher"
                   variant="ghost-danger"
                   size="icon-sm"
                   :aria-label="t('activity.deleteAria', { title: topic.title })"

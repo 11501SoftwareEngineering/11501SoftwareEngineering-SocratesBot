@@ -337,6 +337,7 @@ export default {
     viewPerspective: 'View perspectives',
     add: 'New activity',
     deleteAria: 'Delete {title}',
+    viewSetupAria: 'View setup: {title}',
     deleteDescription:
       'Deleting “{title}” also deletes students’ conversations, reports and the class summary. This cannot be undone.',
   },
