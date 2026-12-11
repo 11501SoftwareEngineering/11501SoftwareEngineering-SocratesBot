@@ -19,6 +19,7 @@ import {
   newId,
   newInviteCode,
   secureRandomString,
+  type DbAiEvent,
   type DbCourse,
   type DbRole,
   type DbSession,
@@ -49,6 +50,48 @@ function paginate<T>(all: T[], url: URL) {
     total: all.length,
     page,
     page_size: pageSize,
+  }
+}
+
+/** 事件時間換成台北日期（YYYY-MM-DD），跟後端一樣用台北時間判斷日期範圍 */
+const taipeiDay = (iso: string) =>
+  new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })
+
+/** ?start=&end=（台北日期，兩端都包含）範圍內的 AI 事件 */
+function aiEventsInRange(url: URL) {
+  const start = url.searchParams.get('start')
+  const end = url.searchParams.get('end')
+  return db.aiEvents.filter((e) => {
+    const d = taipeiDay(e.started_at)
+    return (!start || d >= start) && (!end || d <= end)
+  })
+}
+
+/**
+ * AI 事件的統計，規則同後端：成功的呼叫缺少 token 或成本時那一項是 null；
+ * 失敗但沒有用量、還在進行中的呼叫不影響總和。失敗率 = 失敗 ÷ 已結束的呼叫。
+ */
+function aiTotals(events: DbAiEvent[]) {
+  const known = (pick: (e: DbAiEvent) => number | null, only?: (e: DbAiEvent) => boolean) => {
+    const rows = only ? events.filter(only) : events
+    if (rows.some((e) => e.status === 'success' && pick(e) === null)) return null
+    return rows.reduce((n, e) => n + (pick(e) ?? 0), 0)
+  }
+  const failed = events.filter((e) => e.status === 'failed').length
+  const completed = events.filter((e) => e.status !== 'pending').length
+  return {
+    request_count: events.length,
+    total_tokens: known((e) => e.total_tokens),
+    server_cost_usd: known(
+      (e) => e.cost_usd,
+      (e) => e.credential_source === 'server',
+    ),
+    teacher_cost_usd: known(
+      (e) => e.cost_usd,
+      (e) => e.credential_source === 'teacher',
+    ),
+    failed_count: failed,
+    failure_rate: completed ? failed / completed : null,
   }
 }
 
@@ -681,38 +724,58 @@ export const handlers = [
   }),
 
   // ===== 管理員主控台（帳號、課程、AI 用量；改名＋重設密碼） =====
-  route('adminConsole', 'get', '/admin/ai/usage', ({ request, empty }) => {
+  route('adminConsole', 'get', '/admin/ai/teachers', ({ request, empty }) => {
     const admin = authorize(request, ['SUPERADMIN'])
     if (admin instanceof Response) return admin
-    const model = db.models[0]!
-    const teachers = (empty ? [] : db.aiSettings)
-      .map((a) => {
-        const stages = USAGE_STAGES.map(({ value }) => a.usage[value])
-        const requests = stages.reduce((n, u) => n + u.request_count, 0)
-        const input = stages.reduce((n, u) => n + u.input_tokens, 0)
-        const output = stages.reduce((n, u) => n + u.output_tokens, 0)
-        return {
-          teacher: adminPerson(a.user_id),
-          request_count: requests,
-          total_tokens: input + output,
-          cost_usd: (input * model.input_price_usd + output * model.output_price_usd) / 1_000_000,
-          // 假資料：大約每 20 次有 1 次失敗
-          failed_count: Math.floor(requests / 20),
-        }
-      })
-      .filter((t) => t.request_count > 0)
-      .sort((x, y) => y.cost_usd - x.cost_usd)
-    const sum = (pick: (t: (typeof teachers)[number]) => number) =>
-      teachers.reduce((n, t) => n + pick(t), 0)
+    const url = new URL(request.url)
+    const events = empty ? [] : aiEventsInRange(url)
+    const ids = new Set([
+      ...db.users.filter((u) => u.role === 'TEACHER').map((u) => u.id),
+      ...events.map((e) => e.teacher_id),
+    ])
+    const rows = [...ids].map((id) => {
+      const mine = events.filter((e) => e.teacher_id === id)
+      const settings = db.aiSettings.find((s) => s.user_id === id)
+      return {
+        teacher: adminPerson(id),
+        api_key_configured: Boolean(settings?.api_key),
+        ...aiTotals(mine),
+        last_used_at: mine.reduce<string | null>(
+          (latest, e) => (latest === null || e.started_at > latest ? e.started_at : latest),
+          null,
+        ),
+      }
+    })
+    return HttpResponse.json(rows)
+  }),
+
+  route('adminConsole', 'get', '/admin/ai/events', ({ request, empty }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const url = new URL(request.url)
+    const teacherId = url.searchParams.get('teacher_id')
+    const courseId = url.searchParams.get('course_id')
+    const status = url.searchParams.get('status')
+    const stage = url.searchParams.get('stage')
+    if (status && !['success', 'failed'].includes(status)) return fail(422, 'Invalid status')
+    const matching = (empty ? [] : aiEventsInRange(url))
+      .filter((e) => !teacherId || e.teacher_id === teacherId)
+      .filter((e) => !courseId || e.course_id === courseId)
+      .filter((e) => !status || e.status === status)
+      .filter((e) => !stage || e.stage === stage)
+      .sort((x, y) => y.started_at.localeCompare(x.started_at))
+    const page = paginate(matching, url)
     return HttpResponse.json({
-      month: now().slice(0, 7),
-      updated_at: teachers.length ? now() : null,
-      request_count: sum((t) => t.request_count),
-      total_tokens: sum((t) => t.total_tokens),
-      cost_usd: teachers.length ? sum((t) => t.cost_usd) : null,
-      failed_count: sum((t) => t.failed_count),
-      teacher_count: teachers.length,
-      teachers,
+      ...page,
+      items: page.items.map(({ teacher_id, course_id, ...event }) => {
+        const course = db.courses.find((c) => c.id === course_id)
+        return {
+          ...event,
+          teacher: adminPerson(teacher_id),
+          course: course ? { id: course.id, name: course.name } : null,
+        }
+      }),
+      stats: aiTotals(matching),
     })
   }),
 

@@ -128,6 +128,24 @@ export interface DbAiSettings {
   usage: Record<UsageStage, { request_count: number; input_tokens: number; output_tokens: number }>
 }
 
+/** 管理員 AI 事件：每次 AI 呼叫一筆（欄位同 GET /admin/ai/events） */
+export interface DbAiEvent {
+  id: string
+  started_at: string
+  teacher_id: string
+  course_id: string | null
+  stage: UsageStage
+  task: string
+  model_id: string
+  credential_source: 'server' | 'teacher'
+  status: 'pending' | 'success' | 'failed'
+  error_reason: string | null
+  http_status: number | null
+  latency_ms: number | null
+  total_tokens: number | null
+  cost_usd: number | null
+}
+
 export interface DbModel {
   model_id: string
   name: string
@@ -135,6 +153,71 @@ export interface DbModel {
   provider_id: string
   input_price_usd: number
   output_price_usd: number
+}
+
+/**
+ * 管理員 AI 事件的假資料：王老師（有自己的 key，偶爾用系統 key）、林老師（只用系統 key）；
+ * 陳老師沒有課程、沒有呼叫，用來看「沒有用量也列出來」。
+ * 用固定規則產生（不用 Math.random），每次重整都一樣；約每 9 小時一筆，最新的一筆還在進行中。
+ */
+function seedAiEvents(): DbAiEvent[] {
+  const stages: UsageStage[] = [
+    'dialogue',
+    'dialogue',
+    'dialogue',
+    'dialogue',
+    'dialogue',
+    'dialogue',
+    'setup',
+    'report',
+    'report',
+    'summary',
+  ]
+  const tasks: Record<UsageStage, string> = {
+    setup: 'inquiry_setup',
+    dialogue: 'dialogue_status',
+    report: 'personal_report',
+    summary: 'class_summary',
+  }
+  // 沒有用量的失敗（429、逾時）和有用量但輸出被拒的失敗
+  const failures = ['http_429', 'timeout', 'schema_validation', 'output_truncated'] as const
+  const latest = Date.UTC(2026, 8, 15, 6)
+  return Array.from({ length: 90 }, (_, i): DbAiEvent => {
+    const lin = i % 3 === 2
+    const stage = stages[i % stages.length]!
+    const failure = i % 13 === 5 ? failures[Math.floor(i / 13) % failures.length]! : null
+    const pending = i === 0
+    const noUsage = pending || failure === 'http_429' || failure === 'timeout'
+    const tokens = noUsage ? null : 800 + ((i * 137) % 2400)
+    const source = lin || i % 4 === 0 ? 'server' : 'teacher'
+    const model = MODELS[lin ? 2 : i % 7 === 0 ? 1 : 0]!
+    return {
+      id: `ai-${i}`,
+      started_at: new Date(latest - i * 9 * 3600_000).toISOString(),
+      teacher_id: lin ? 'u-lin' : 'u-wang',
+      course_id: lin ? 'c-ethic' : i % 2 ? 'c-phil' : 'c-civic',
+      stage,
+      task: tasks[stage],
+      model_id: model.model_id,
+      credential_source: source,
+      status: pending ? 'pending' : failure ? 'failed' : 'success',
+      error_reason: failure,
+      http_status: pending
+        ? null
+        : failure === 'http_429'
+          ? 429
+          : failure === 'timeout'
+            ? null
+            : 200,
+      latency_ms: pending ? null : 600 + ((i * 211) % 4000),
+      total_tokens: tokens,
+      cost_usd:
+        tokens === null
+          ? null
+          : Math.round(tokens * (model.input_price_usd + model.output_price_usd) * 50) /
+            100_000_000,
+    }
+  })
 }
 
 export interface Db {
@@ -147,6 +230,7 @@ export interface Db {
   reports: DbReport[]
   summaries: DbSummary[]
   aiSettings: DbAiSettings[]
+  aiEvents: DbAiEvent[]
   models: DbModel[]
 }
 
@@ -524,6 +608,7 @@ export function createSeed(): Db {
     reports,
     summaries,
     aiSettings,
+    aiEvents: seedAiEvents(),
     models: MODELS,
   }
 }
