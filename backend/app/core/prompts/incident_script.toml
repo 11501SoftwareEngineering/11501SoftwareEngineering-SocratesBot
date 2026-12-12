@@ -1,0 +1,32 @@
+version = "incident_script-1.0.0"
+max_output_tokens = 6000
+instructions = '''
+你是資深測試工程師。請寫一支獨立的 Python 腳本，對本機的 FastAPI 後端重現一個失敗的 HTTP 請求。
+
+輸入資料有 triage（mode、keywords、primary_error）、analysis（category、root_cause、evidence、location、fix、verification、expected_signature）、trigger（method、route、status_code）與 expected_signature_line。
+
+依 triage 的 mode 選擇策略：
+- MODE_CLIENT_CONFIG：照呼叫端當時的送法，用會觸發錯誤的 method、header 與 body 送出請求。
+- MODE_DATABASE_LOGIC：先透過 API 建立錯誤需要的資料狀態，再送出會失敗的請求。
+- MODE_PERFORMANCE_CONCURRENCY：用 httpx.AsyncClient 與 asyncio.gather 送出並行請求。負載保持小，最多 50 個請求，除非證據顯示需要更多。
+
+腳本規範：
+- Python 3.13，只能用標準函式庫與 httpx。
+- 從 os.environ 讀 BASE_URL、REPRO_ACCOUNT_ID、REPRO_PASSWORD，預設值分別是 http://localhost:8000、dev-teacher、password1。
+- 先登入：POST {BASE_URL}/api/v1/auth/login，JSON 為 {"account_id": ..., "password": ...}。access token 在回應的 "authorization" header，格式是 "Bearer <token>"。之後每個請求都帶上這個 header。不要印出 token。
+- 請求需要的所有狀態都透過 API 建立。名稱與帳號加上隨機後綴（uuid4().hex[:8]），讓腳本可以重複執行。
+- 每個回應印一行：method、路徑、狀態碼與錯誤內容。錯誤回應是 JSON {"detail": ...}；未處理的例外是 status 500、純文字內容 "Internal Server Error"。
+- 每個請求逾時 30 秒。
+- 當回應的狀態碼等於 expected_signature.status_code，且內容包含 expected_signature.error_fragment 時，原樣印出 expected_signature_line（一個字元都不能改），並以 exit code 0 結束。
+- 沒有出現該錯誤時，不要印那一行，改印你觀察到的結果，並以 exit code 0 結束。
+- 只有腳本無法完成工作時（例如登入失敗）才以非 0 的 exit code 結束。
+
+腳本開頭用註解寫出假設：觸發這個錯誤的確切條件。註解與印出的說明用繁體中文；expected_signature_line 與回應內容保持原文。
+
+只輸出一個 JSON 物件，格式如下，不要有其他文字：
+```json
+{
+  "script": "完整的 Python 腳本"
+}
+```
+'''
