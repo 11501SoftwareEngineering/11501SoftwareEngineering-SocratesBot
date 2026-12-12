@@ -322,8 +322,8 @@ Authorization: {{teacherToken}}
 
     const { equal } = require('assert');
 
-    test('Without a role the list holds students and the TA', () => {
-        equal(JSON.parse(response.body).length, 3);
+    test('Without a role the list holds the teacher, the TA and the students', () => {
+        equal(JSON.parse(response.body).length, 4);
     });
 }}
 

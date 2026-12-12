@@ -5,9 +5,9 @@
 # and removals, and outsider reads are refused where the spec says so. The
 # requests form one chain in file order; the last one deletes the course.
 #
-# A student who leaves or is removed cannot rejoin with the invite code (P1,
-# P2). The spec says so, and the scenario asserts the current refusal. Whether
-# the PM wants a different rule is an open question in docs/規格待確認事項.md.
+# A student who leaves or is removed can rejoin with the invite code, unless the
+# teacher has blacklisted them. A blacklisted student is refused (spec: join,
+# leave, remove and blacklist sections).
 
 # @import ../shared/common.http
 
@@ -273,15 +273,16 @@ Content-Type: application/json
 ###
 
 # ============================================
-# What the TA cannot do
+# What the TA may and may not do
 # ============================================
-# Without view_members the TA cannot list students.
+# Every course member may read the member list. view_members only controls the
+# student count in the course list, so a TA without it can still read students.
 # @name taReadsStudents
 # @ref taJoinsOwnCourse
 GET {{BASE_URL}}/courses/{{courseId}}/members?role=student
 Authorization: {{taToken}}
 
-?? status == 403
+?? status == 200
 
 ###
 
@@ -373,7 +374,7 @@ Authorization: {{studentAToken}}
 
 ###
 
-# A student who left cannot come back with the invite code (P1).
+# A student who left can rejoin with the invite code (spec: join section).
 # @name studentARejoin
 # @ref studentALeaves
 POST {{BASE_URL}}/courses/join
@@ -384,7 +385,7 @@ Content-Type: application/json
     "invite_code": "{{inviteCode}}"
 }
 
-?? status == 400
+?? status == 200
 
 ###
 
@@ -398,9 +399,42 @@ Authorization: {{teacherToken}}
 
 ###
 
-# A student the teacher removed cannot come back with the invite code (P2).
-# @name studentBRejoin
+# A removed student can rejoin with the invite code too (spec: remove section).
+# @name removedStudentRejoins
 # @ref teacherRemovesStudentB
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentBToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+?? status == 200
+
+###
+
+# The teacher blacklists the rejoined student. The student is still a member, so
+# the blacklist also removes them from the course (spec: blacklist section).
+# @name teacherBlacklistsStudentB
+# @ref removedStudentRejoins
+# @ref teacherLogin
+POST {{BASE_URL}}/courses/{{courseId}}/blacklist
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "user_id": "{{studentBUserId}}"
+}
+
+?? status == 204
+
+###
+
+# A blacklisted student cannot join, even with a valid invite code.
+# @name blacklistedStudentBRejoins
+# @ref teacherBlacklistsStudentB
+# @ref loginStudentB
 POST {{BASE_URL}}/courses/join
 Authorization: {{studentBToken}}
 Content-Type: application/json
@@ -418,7 +452,7 @@ Content-Type: application/json
 # ============================================
 # An account that is not a member sees neither the course nor its member list.
 # @name outsiderReadsCourse
-# @ref studentBRejoin
+# @ref blacklistedStudentBRejoins
 # @ref loginOutsider
 GET {{BASE_URL}}/courses/{{courseId}}
 Authorization: {{outsiderToken}}
@@ -427,12 +461,13 @@ Authorization: {{outsiderToken}}
 
 ###
 
+# A non-member gets 404 for the member list (spec: member list errors).
 # @name outsiderReadsMembers
 # @ref outsiderReadsCourse
 GET {{BASE_URL}}/courses/{{courseId}}/members
 Authorization: {{outsiderToken}}
 
-?? status == 403
+?? status == 404
 
 ###
 

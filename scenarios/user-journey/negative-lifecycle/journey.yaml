@@ -7,12 +7,12 @@ cases:
     test: "confirmPasswordUnchanged"
 
   - name: "Course Negatives"
-    description: "Students cannot create courses, bad, unknown and repeated invite codes are refused, a teacher cannot join as a student, TA assignment is validated, a TA cannot manage itself, a left or removed student cannot rejoin, and an outsider cannot read the course or its members."
+    description: "Students cannot create courses, bad, unknown and repeated invite codes are refused, a teacher cannot join as a student, TA assignment is validated, a TA cannot manage itself, a left or removed student can rejoin again, a blacklisted student cannot join, and an outsider gets 404 on the course and its member list."
     path: "02-course-negative.http"
     test: "deleteCourseAfterNegatives"
 
   - name: "Course Management Matrix"
-    description: "Each teacher-only course endpoint is tried by a student, a TA with view_members, and an outsider. Every attempt is refused, and the course, the TA and the student are unchanged afterwards."
+    description: "Each teacher-only course endpoint is tried by a student, a TA, and an outsider, and every attempt is refused. Every member can read the member list, and an outsider gets 404. Afterwards the course, the TA and the student are unchanged."
     path: "03-course-management-matrix.http"
     test: "deleteMatrixCourse"
 

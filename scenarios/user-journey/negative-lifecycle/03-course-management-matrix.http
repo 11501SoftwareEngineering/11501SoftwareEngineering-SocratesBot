@@ -1,10 +1,11 @@
 # ============================================
 # Case 3: Course management matrix
 # ============================================
-# Each endpoint that only the course teacher may call is tried by a student, a
-# TA with view_members, and an outsider. Each attempt must be refused (R11).
-# The TA check call writes nothing, so a wrongly allowed request still leaves
-# no TA behind. A row that does go through would fail the final checks.
+# The endpoints that only the course teacher may call are tried by a student, a
+# TA, and an outsider. Each attempt must be refused (R11). The member list is
+# open to every course member, so rows 4 and 5 check the other side: members
+# read it, and an outsider gets 404. The TA check call writes nothing, so a
+# wrongly allowed request still leaves no TA behind.
 #
 # The TA and the outsider also try the rows with their own user ids in the
 # path. The refusal comes from the role check, which runs before the target
@@ -234,14 +235,16 @@ Authorization: {{outsiderToken}}
 ###
 
 # ============================================
-# Row 4: GET /courses/{courseId}/members?role=ta
+# Rows 4 and 5: GET /courses/{courseId}/members
 # ============================================
+# Every course member reads the member list, with or without a role filter. A
+# student and a TA get 200. An outsider is not a member and gets 404.
 # @name matrixListTasStudent
 # @ref matrixRemoveStudentOutsider
 GET {{BASE_URL}}/courses/{{courseId}}/members?role=ta
 Authorization: {{studentAToken}}
 
-?? status == 403
+?? status == 200
 
 ###
 
@@ -250,7 +253,7 @@ Authorization: {{studentAToken}}
 GET {{BASE_URL}}/courses/{{courseId}}/members?role=ta
 Authorization: {{taToken}}
 
-?? status == 403
+?? status == 200
 
 ###
 
@@ -259,20 +262,16 @@ Authorization: {{taToken}}
 GET {{BASE_URL}}/courses/{{courseId}}/members?role=ta
 Authorization: {{outsiderToken}}
 
-?? status == 403
+?? status == 404
 
 ###
 
-# ============================================
-# Row 5: GET /courses/{courseId}/members (no role)
-# ============================================
-# Without a role the list holds students and TAs, so it is the teacher's alone.
 # @name matrixListAllStudent
 # @ref matrixListTasOutsider
 GET {{BASE_URL}}/courses/{{courseId}}/members
 Authorization: {{studentAToken}}
 
-?? status == 403
+?? status == 200
 
 ###
 
@@ -281,7 +280,7 @@ Authorization: {{studentAToken}}
 GET {{BASE_URL}}/courses/{{courseId}}/members
 Authorization: {{taToken}}
 
-?? status == 403
+?? status == 200
 
 ###
 
@@ -290,7 +289,7 @@ Authorization: {{taToken}}
 GET {{BASE_URL}}/courses/{{courseId}}/members
 Authorization: {{outsiderToken}}
 
-?? status == 403
+?? status == 404
 
 ###
 
