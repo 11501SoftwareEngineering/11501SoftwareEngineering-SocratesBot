@@ -10,7 +10,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.services.model_client import (
     ModelCallError,
     ModelTimeoutError,
@@ -103,6 +103,23 @@ async def test_passed_api_key_is_the_openrouter_bearer(
     )
 
     assert parsed == {"topic": "kept"}
+
+
+async def test_server_key_from_env_is_sent_without_surrounding_whitespace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", f" {KEY} \n")
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", Settings().OPENAI_API_KEY)
+    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    seen: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["authorization"] = request.headers["authorization"]
+        return _completion({"topic": "kept"})
+
+    await _client(handler).complete_json(instructions="Write JSON", material="notes")
+
+    assert seen["authorization"] == f"Bearer {KEY}"
 
 
 async def test_refusal_is_not_logged(

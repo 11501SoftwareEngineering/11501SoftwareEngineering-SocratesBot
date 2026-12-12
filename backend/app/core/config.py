@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Self
 
-from pydantic import Field, SecretStr, computed_field, model_validator
+from pydantic import BeforeValidator, Field, SecretStr, computed_field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -74,7 +74,8 @@ class Settings(BaseSettings):
     COOKIE_SAMESITE: NonEmptyStr = "none"
 
     # LLM API via OpenRouter. The model id stays in server config; clients never send or read it.
-    OPENAI_API_KEY: SecretStr
+    # Stripped: whitespace in a header value fails the request and puts the key in its span.
+    OPENAI_API_KEY: Annotated[SecretStr, BeforeValidator(str.strip)]
     OPENAI_API_KEYS: SecretStr = SecretStr("")
     ANTHROPIC_API_KEY: SecretStr
     OPENAI_MODEL: NonEmptyStr = "openai/gpt-6-luna"
