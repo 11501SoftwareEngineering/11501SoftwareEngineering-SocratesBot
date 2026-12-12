@@ -33,6 +33,10 @@ if not (Path(__file__).resolve().parents[1] / ".env").is_file():
 os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = ""
 
 
+def messages_and_fields(caplog: pytest.LogCaptureFixture) -> str:
+    return "\n".join(f"{r.getMessage()} {vars(r)}" for r in caplog.records)
+
+
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     from app.core.config import settings

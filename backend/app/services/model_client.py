@@ -405,27 +405,27 @@ class OpenAIChatClient:
         }
         if limits.low_reasoning and model_id in REASONING_MODELS:
             payload["reasoning"] = {"effort": "low"}
-        ai_diagnostics.call_started(name, model_id, payload, instructions)
         headers = {"Authorization": f"Bearer {key}"}
-        try:
-            async with asyncio.timeout(limits.timeout_s):
-                response = await self._send(
-                    payload,
-                    headers,
-                    limits.timeout_s,
-                    usage_key=api_key,
-                    usage_task=name,
-                )
-        except TimeoutError:
-            logger.info("model provider timed out")
-            await ai_usage.fail_last("timeout")
-            raise ModelTimeoutError() from None
-        if response.status_code >= 400:
-            logger.info("model provider status %s", response.status_code)
-            raise ModelCallError(response.status_code) from None
-        parsed = _parse_completion(response)
-        ai_diagnostics.emit("json_parsed")
-        return parsed
+        with ai_diagnostics.model_call(name, model_id, payload, instructions):
+            try:
+                async with asyncio.timeout(limits.timeout_s):
+                    response = await self._send(
+                        payload,
+                        headers,
+                        limits.timeout_s,
+                        usage_key=api_key,
+                        usage_task=name,
+                    )
+            except TimeoutError:
+                logger.info("model provider timed out")
+                await ai_usage.fail_last("timeout")
+                raise ModelTimeoutError() from None
+            if response.status_code >= 400:
+                logger.info("model provider status %s", response.status_code)
+                raise ModelCallError(response.status_code) from None
+            parsed = _parse_completion(response)
+            ai_diagnostics.emit("json_parsed")
+            return parsed
 
     async def _send(
         self,

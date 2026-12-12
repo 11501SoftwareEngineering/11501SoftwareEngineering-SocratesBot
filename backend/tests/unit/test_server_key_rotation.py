@@ -18,6 +18,7 @@ from app.services import ai_diagnostics, ai_usage
 from app.services.ai_usage import AttributedKey
 from app.services.key_pool import KeyPool, _pool_for, cooldown_seconds, parse_keys
 from app.services.model_client import ModelCallError, OpenAIChatClient
+from tests.conftest import messages_and_fields
 
 
 @pytest.fixture
@@ -336,9 +337,9 @@ async def test_logs_and_traces_redact_entire_pool(monkeypatch, tmp_path, caplog)
 
     with pytest.raises(ModelCallError):
         await call(OpenAIChatClient(transport=httpx.MockTransport(handler)))
-    output = caplog.text + "".join(
+    output = messages_and_fields(caplog) + "".join(
         p.read_text(encoding="utf-8") for p in tmp_path.glob("*.jsonl")
     )
     for secret in ("alpha", "beta", "gamma", "delta", "legacy"):
         assert secret not in output
-    assert "server_key_cooling" in caplog.text
+    assert "server_key_cooling" in messages_and_fields(caplog)
