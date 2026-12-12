@@ -77,6 +77,7 @@ export default {
     adminCourses: '강의 관리',
     adminCourse: '강의 상세',
     adminAi: 'AI 사용량 및 이벤트',
+    adminIncidents: 'AI 장애 분석',
     adminGrafana: '모니터링',
     teacherCourses: '내 강좌',
     aiSettings: 'AI 사용량 및 키',
@@ -366,6 +367,42 @@ export default {
         '「{name}」을(를) 이 강좌에서 내보냅니다. 이전 대화는 남고, 초대 코드로 다시 참여할 수 없습니다.',
       removeTaDescription:
         '「{name}」의 조교 권한과 이 강좌의 대화가 삭제되며, 초대 코드로 다시 참여할 수 없습니다.',
+    },
+    incidents: {
+      title: 'AI 장애 분석',
+      intro:
+        '실패한 요청에 대한 AI 보고서를 만듭니다: 오류 분류, 근본 원인, 수정할 위치, 수정 제안, 오류를 재현하는 스크립트. Grafana의 트레이스나 로그 줄에 있는 AI 분석 링크로 열거나, 응답 헤더 X-Request-ID 값을 붙여 넣으세요.',
+      traceId: '트레이스 ID',
+      traceIdHint: '응답 헤더 X-Request-ID 값',
+      traceIdInvalid: '트레이스 ID는 16진수 32자입니다',
+      start: '분석하기',
+      startFailed: '분석을 시작할 수 없습니다',
+      loadFailed: '분석을 불러올 수 없습니다',
+      expired:
+        '이 분석을 찾을 수 없습니다: 백엔드는 종료 후 1시간만 보관하거나 다시 시작되었습니다. 다시 분석하세요.',
+      category: '오류 분류',
+      rootCause: '근본 원인',
+      location: '수정할 위치',
+      fix: '수정 제안',
+      download: '사건 JSON 다운로드',
+      openReport: 'Grafana에서 전체 보고서 보기',
+      repro: '로컬에서 재현',
+      reproHint:
+        '사건 JSON을 다운로드한 뒤 저장소 루트에서 이 명령을 실행하세요. 스크립트는 로컬 백엔드를 호출하며, 실패하면 모델이 수정하거나 다시 설계합니다(최대 3회).',
+      copyCommand: '명령 복사',
+      commandCopied: '명령을 복사했습니다',
+      status: {
+        queued: '대기 중',
+        collecting: '증거 수집 중',
+        analyzing: '분석 중',
+        done: '완료',
+        failed: '실패',
+      },
+      modes: {
+        MODE_CLIENT_CONFIG: '호출 측 또는 설정',
+        MODE_DATABASE_LOGIC: '프로그램 로직 또는 데이터',
+        MODE_PERFORMANCE_CONCURRENCY: '성능 또는 동시성',
+      },
     },
     ai: {
       title: 'AI 사용량 및 이벤트',

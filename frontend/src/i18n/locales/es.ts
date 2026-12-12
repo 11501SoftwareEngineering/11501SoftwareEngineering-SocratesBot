@@ -78,6 +78,7 @@ export default {
     adminCourses: 'Cursos',
     adminCourse: 'Curso',
     adminAi: 'Uso y eventos de IA',
+    adminIncidents: 'Análisis de incidentes con IA',
     adminGrafana: 'Monitorización',
     teacherCourses: 'Mis cursos',
     aiSettings: 'Uso de IA y claves',
@@ -371,6 +372,42 @@ export default {
         '“{name}” saldrá de este curso. Sus conversaciones se conservan y no podrá volver a unirse con el código de invitación.',
       removeTaDescription:
         '“{name}” perderá sus permisos de asistente y sus conversaciones en este curso, y no podrá volver a unirse con el código de invitación.',
+    },
+    incidents: {
+      title: 'Análisis de incidentes con IA',
+      intro:
+        'Genera un informe con IA de una solicitud fallida: la categoría del error, la causa raíz, dónde corregirlo, una corrección sugerida y un script que reproduce el error. Usa el enlace de análisis con IA en un trace o una línea de log en Grafana, o pega el valor del encabezado de respuesta X-Request-ID.',
+      traceId: 'ID de trace',
+      traceIdHint: 'Valor del encabezado de respuesta X-Request-ID',
+      traceIdInvalid: 'Un ID de trace tiene 32 caracteres hexadecimales',
+      start: 'Analizar',
+      startFailed: 'No se pudo iniciar el análisis',
+      loadFailed: 'No se pudo cargar el análisis',
+      expired:
+        'Este análisis ya no existe: el backend lo conserva una hora después de terminar, o se reinició. Vuelve a analizar.',
+      category: 'Categoría del error',
+      rootCause: 'Causa raíz',
+      location: 'Dónde corregir',
+      fix: 'Corrección sugerida',
+      download: 'Descargar JSON del incidente',
+      openReport: 'Informe completo en Grafana',
+      repro: 'Reproducir en local',
+      reproHint:
+        'Tras descargar el JSON del incidente, ejecuta este comando en la raíz del repositorio. El script llama a tu backend local; si falla, el modelo lo corrige o lo rediseña, hasta 3 veces.',
+      copyCommand: 'Copiar comando',
+      commandCopied: 'Comando copiado',
+      status: {
+        queued: 'En cola',
+        collecting: 'Recopilando evidencia',
+        analyzing: 'Analizando',
+        done: 'Listo',
+        failed: 'Falló',
+      },
+      modes: {
+        MODE_CLIENT_CONFIG: 'Cliente o configuración',
+        MODE_DATABASE_LOGIC: 'Lógica del código o datos',
+        MODE_PERFORMANCE_CONCURRENCY: 'Rendimiento o concurrencia',
+      },
     },
     ai: {
       title: 'Uso de IA y eventos',

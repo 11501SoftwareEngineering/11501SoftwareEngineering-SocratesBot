@@ -124,6 +124,7 @@ describe('管理員主控台', () => {
             { path: 'courses', name: 'AdminCourses', component: stub },
             { path: 'courses/:courseId', name: 'AdminCourse', component: stub },
             { path: 'ai', name: 'AdminAi', component: stub },
+            { path: 'incidents', name: 'AdminIncidents', component: stub },
           ],
         },
       ],
@@ -137,6 +138,7 @@ describe('管理員主控台', () => {
       '/admin/users',
       '/admin/courses',
       '/admin/ai',
+      '/admin/incidents',
     ])
     expect(wrapper.find('[aria-current="page"]').text()).toBe('帳號管理')
 
@@ -157,6 +159,7 @@ describe('管理員主控台', () => {
             { path: 'users', name: 'AdminUsers', component: stub },
             { path: 'courses', name: 'AdminCourses', component: stub },
             { path: 'ai', name: 'AdminAi', component: stub },
+            { path: 'incidents', name: 'AdminIncidents', component: stub },
           ],
         },
       ],
@@ -178,6 +181,7 @@ describe('管理員主控台', () => {
       '帳號管理',
       '課程管理',
       'AI 用量與事件',
+      'AI 事件分析',
     ])
 
     ;(links[1] as HTMLAnchorElement).click()
@@ -206,6 +210,7 @@ describe('管理員主控台', () => {
             { path: 'users', name: 'AdminUsers', component: stub },
             { path: 'courses', name: 'AdminCourses', component: stub },
             { path: 'ai', name: 'AdminAi', component: stub },
+            { path: 'incidents', name: 'AdminIncidents', component: stub },
           ],
         },
       ],

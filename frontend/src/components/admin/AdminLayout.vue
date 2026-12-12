@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 管理員頁面的共用版型：左側選單（帳號管理｜課程管理｜AI 用量與事件｜監控儀表板）＋右側內容。
+ * 管理員頁面的共用版型：左側選單（帳號管理｜課程管理｜AI 用量與事件｜AI 事件分析｜監控儀表板）＋右側內容。
  *   監控儀表板是 Grafana（另開分頁），只在有設定 VITE_GRAFANA_URL 時顯示
  *   寬螢幕（lg 以上）：選單貼齊畫面左邊，內容填滿剩下的寬度；可以收起來
  *   窄螢幕：選單收起來，點了從左邊滑出；換頁、按 Esc、點旁邊就關
@@ -42,6 +42,12 @@ const items = computed(() => [
     routes: ['AdminCourses', 'AdminCourse'],
   },
   { key: 'ai', label: t('routes.adminAi'), to: 'AdminAi', routes: ['AdminAi'] },
+  {
+    key: 'incidents',
+    label: t('routes.adminIncidents'),
+    to: 'AdminIncidents',
+    routes: ['AdminIncidents'],
+  },
 ])
 
 const activeKey = computed(
