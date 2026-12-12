@@ -46,5 +46,5 @@ jobs:
           python "$tree_backend/scripts/export_openapi.py" \
           -o "$tree_backend/openapi.json"
       openapi-path: backend/openapi.json
-      title: SocratesBot API
+      title: Squicrates API
       renderer: both
