@@ -76,6 +76,7 @@ httpyac send scenarios/smoke/health.http --all
 | `negative-topic-lifecycle` | 負面 | 是 |
 | `course-blacklist` | 正面 | 否 |
 | `admin-and-ai-settings` | 正面 | 否 |
+| `course-management` | 正面 | 否 |
 
 各 journey 的 case 與指令見它自己的 README。
 
