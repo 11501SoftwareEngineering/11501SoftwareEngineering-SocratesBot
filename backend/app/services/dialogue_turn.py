@@ -40,7 +40,11 @@ from app.services.dialogue_progress import (
     reset_milestones,
     validate_progress,
 )
-from app.services.model_client import ModelCallError, ModelClient
+from app.services.model_client import (
+    ModelCallError,
+    ModelClient,
+    ModelTimeoutError,
+)
 from app.services.reply_stream import JsonFieldReader
 from app.services.token_budget import (
     ContextWindowExceeded,
@@ -364,19 +368,36 @@ async def _bounded_reply(
     With ``on_reply_text`` and a client that can stream, the text of ``field`` is
     passed on while the model writes it. Otherwise this is ``_bounded_object``.
     The returned object is validated by the caller exactly as before.
+
+    If the provider refuses the stream before any text was passed on (for
+    example HTTP 400 or a plain JSON body), the student has seen nothing yet, so
+    the call is retried once without streaming. A timeout is not retried, and
+    neither is a failure after text was already sent. Each attempt writes its own
+    AI usage record.
     """
     stream_object = getattr(client, "stream_object", None)
     if on_reply_text is None or stream_object is None:
         return await _bounded_object(client, **kwargs)
     _check_budget(kwargs)
     reader = JsonFieldReader(field)
+    text_sent = False
 
     async def forward(raw: str) -> None:
+        nonlocal text_sent
         text = reader.feed(raw)
         if text:
+            text_sent = True
             await on_reply_text(text)
 
-    return await stream_object(on_content=forward, **kwargs)
+    try:
+        return await stream_object(on_content=forward, **kwargs)
+    except ModelTimeoutError:
+        raise
+    except ModelCallError:
+        if text_sent:
+            raise
+        ai_diagnostics.emit("stream_fallback")
+        return await _bounded_object(client, **kwargs)
 
 
 async def _report(on_progress: ProgressSink | None, stage: ProgressStage) -> None:

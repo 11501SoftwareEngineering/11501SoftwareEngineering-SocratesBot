@@ -401,3 +401,70 @@ async def test_reply_is_saved_even_if_the_client_disconnects(monkeypatch):
     assert finished.is_set()
     assert session.id not in dialogue._BUSY
     assert task not in dialogue._REPLY_TASKS
+
+
+# --- stream refused before any text: retry once without streaming ---
+
+
+class RefusingStreamClient(StreamingClient):
+    """stream_object fails (optionally after sending some text) with ``error``."""
+
+    def __init__(self, error: Exception, *responses: dict, send: str = "") -> None:
+        super().__init__(*responses)
+        self._error = error
+        self._send = send
+
+    async def stream_object(self, *, name: str, on_content, **_: Any) -> dict:
+        self.calls.append(f"stream:{name}")
+        if self._send:
+            await on_content(self._send)
+        raise self._error
+
+
+async def test_refused_stream_before_any_text_retries_without_streaming() -> None:
+    from app.services.model_client import ModelCallError
+
+    client = RefusingStreamClient(
+        ModelCallError(400), VALIDITY_YES, _status(), PLANNING
+    )
+    pieces: list[str] = []
+
+    turn = await _run(client, pieces)
+
+    assert client.calls == [
+        "dialogue_validity",
+        "dialogue_status",
+        "stream:dialogue_planning",
+        "dialogue_planning",
+    ]
+    assert pieces == []
+    assert turn.reply == PLANNING["content"]
+
+
+async def test_stream_failure_after_text_was_sent_is_not_retried() -> None:
+    from app.services.model_client import ModelCallError
+
+    client = RefusingStreamClient(
+        ModelCallError(502), VALIDITY_YES, _status(), send='{"content":"Hello'
+    )
+    pieces: list[str] = []
+
+    with pytest.raises(ModelCallError):
+        await _run(client, pieces)
+
+    assert "".join(pieces) == "Hello"
+    assert client.calls[-1] == "stream:dialogue_planning"
+
+
+async def test_stream_timeout_is_not_retried() -> None:
+    from app.services.model_client import ModelTimeoutError
+
+    client = RefusingStreamClient(
+        ModelTimeoutError(), VALIDITY_YES, _status(), PLANNING
+    )
+
+    with pytest.raises(ModelTimeoutError):
+        await _run(client, [])
+
+    assert client.calls.count("dialogue_planning") == 0
+    assert client.calls[-1] == "stream:dialogue_planning"

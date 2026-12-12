@@ -23,6 +23,13 @@ logger = logging.getLogger("app.model")
 ContentSink = Callable[[str], Awaitable[None]]
 # A provider can ask for a long pause. This request does not wait past two seconds.
 _MAX_RETRY_SECONDS = 2.0
+
+# Streamed calls use two limits instead of one fixed budget: a long reply plus
+# reasoning time can be legitimately slow, but a stalled stream must not hang.
+# The total cap stays below the frontend's STREAM_IDLE_TIMEOUT_MS (150 s) so the
+# server reports ModelTimeoutError before the browser gives up on the stream.
+STREAM_IDLE_TIMEOUT_S = 30.0
+STREAM_TOTAL_TIMEOUT_S = 120.0
 # httpx debug logs can print the Authorization header.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
@@ -448,12 +455,17 @@ class OpenAIChatClient:
             payload["stream_options"] = {"include_usage": True}
         ai_diagnostics.call_started(name, model_id, payload, instructions)
         headers = {"Authorization": f"Bearer {key}"}
+        # Streamed calls: overall cap here, idle timeout between chunks in
+        # ``_collect_stream``. Non-streamed calls keep the task's single budget.
+        total_timeout_s = (
+            limits.timeout_s if on_content is None else STREAM_TOTAL_TIMEOUT_S
+        )
         try:
-            async with asyncio.timeout(limits.timeout_s):
+            async with asyncio.timeout(total_timeout_s):
                 response = await self._send(
                     payload,
                     headers,
-                    limits.timeout_s,
+                    total_timeout_s,
                     usage_key=api_key,
                     usage_task=name,
                     on_content=on_content,
@@ -549,7 +561,12 @@ class OpenAIChatClient:
                     )
                 else:
                     current_response = await _post_streaming(
-                        client, url, headers, payload, on_content
+                        client,
+                        url,
+                        headers,
+                        payload,
+                        on_content,
+                        idle_timeout_s=STREAM_IDLE_TIMEOUT_S,
                     )
                 response = current_response
                 ai_diagnostics.response_received(
@@ -613,6 +630,8 @@ async def _post_streaming(
     headers: dict[str, str],
     payload: dict[str, Any],
     on_content: ContentSink,
+    *,
+    idle_timeout_s: float = STREAM_IDLE_TIMEOUT_S,
 ) -> httpx.Response:
     """POST with ``stream: true``; return a response shaped like a normal completion.
 
@@ -623,11 +642,16 @@ async def _post_streaming(
         if streamed.status_code >= 400:
             await streamed.aread()
             return streamed
-        return await _collect_stream(streamed, on_content)
+        return await _collect_stream(
+            streamed, on_content, idle_timeout_s=idle_timeout_s
+        )
 
 
 async def _collect_stream(
-    response: httpx.Response, on_content: ContentSink
+    response: httpx.Response,
+    on_content: ContentSink,
+    *,
+    idle_timeout_s: float = STREAM_IDLE_TIMEOUT_S,
 ) -> httpx.Response:
     """Read OpenAI-style ``chat.completion.chunk`` events into one completion.
 
@@ -635,12 +659,24 @@ async def _collect_stream(
     result carries the joined content, the last finish reason, the provider's
     usage and any error object, so the rest of the client (validation, AI usage
     records, diagnostics) handles it exactly like a non-streamed response.
+
+    Nothing arriving for ``idle_timeout_s`` (keep-alive comments count as
+    activity) raises ``ModelTimeoutError``; the overall cap is applied by the
+    caller.
     """
     content: list[str] = []
     refusal: list[str] = []
     body: dict[str, Any] = {}
     finish_reason = None
-    async for line in response.aiter_lines():
+    lines = response.aiter_lines().__aiter__()
+    while True:
+        try:
+            line = await asyncio.wait_for(lines.__anext__(), idle_timeout_s)
+        except StopAsyncIteration:
+            break
+        except TimeoutError:
+            logger.info("model provider stream idle")
+            raise ModelTimeoutError() from None
         # Blank lines separate events; ":" lines are keep-alive comments.
         if not line.startswith("data:"):
             continue

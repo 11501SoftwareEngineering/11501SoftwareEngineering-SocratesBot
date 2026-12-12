@@ -486,3 +486,73 @@ async def test_stream_object_error_status_does_not_stream(
 
     assert caught.value.status_code == 502
     assert pieces == []
+
+
+class _StalledStream(httpx.AsyncByteStream):
+    """An SSE body that sends ``first`` and then stops, or keeps sending comments."""
+
+    def __init__(self, first: bytes, *, ping_every: float | None, stall_s: float = 5):
+        self._first = first
+        self._ping_every = ping_every
+        self._stall_s = stall_s
+
+    async def __aiter__(self):
+        yield self._first
+        if self._ping_every is None:
+            await asyncio.sleep(self._stall_s)
+            return
+        while True:
+            await asyncio.sleep(self._ping_every)
+            yield b": still thinking\n\n"
+
+
+def _sse_line(chunk: dict) -> bytes:
+    return f"data: {json.dumps(chunk)}\n\n".encode()
+
+
+def _sse_handler(stream: httpx.AsyncByteStream):
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, headers={"content-type": "text/event-stream"}, stream=stream
+        )
+
+    return handler
+
+
+async def test_stream_object_idle_timeout_between_chunks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr("app.services.model_client.STREAM_IDLE_TIMEOUT_S", 0.05)
+    first = _sse_line(_delta('{"content":"a'))
+    pieces: list[str] = []
+
+    with pytest.raises(ModelTimeoutError):
+        await _stream_object(
+            _sse_handler(_StalledStream(first, ping_every=None)), pieces
+        )
+
+    assert pieces == ['{"content":"a']
+
+
+async def test_stream_object_overall_cap_beats_keep_alive_comments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr("app.services.model_client.STREAM_IDLE_TIMEOUT_S", 5.0)
+    monkeypatch.setattr("app.services.model_client.STREAM_TOTAL_TIMEOUT_S", 0.2)
+    first = _sse_line(_delta("{"))
+
+    with pytest.raises(ModelTimeoutError):
+        await _stream_object(_sse_handler(_StalledStream(first, ping_every=0.02)), [])
+
+
+def test_stream_total_cap_is_below_the_frontend_idle_timeout() -> None:
+    from app.services.model_client import (
+        STREAM_IDLE_TIMEOUT_S,
+        STREAM_TOTAL_TIMEOUT_S,
+    )
+
+    assert STREAM_IDLE_TIMEOUT_S < STREAM_TOTAL_TIMEOUT_S < 150
