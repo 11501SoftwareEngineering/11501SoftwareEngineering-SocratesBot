@@ -12,6 +12,7 @@ services:
     environment:
       POSTGRES_HOST: db
       REDIS_HOST: squicrates-redis-prod
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://socrates-alloy:4318
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:

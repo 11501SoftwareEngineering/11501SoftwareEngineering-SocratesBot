@@ -27,3 +27,40 @@ datasources:
     jsonData:
       timeInterval: 15s
     editable: false
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: ${MONITORING_LOKI_URL}
+    jsonData:
+      maxLines: 1000
+      derivedFields:
+        - name: trace_id
+          matcherType: label
+          # Anchored: the trace-to-logs query adds log_line_contains_trace_id.
+          matcherRegex: ^trace_id$
+          datasourceUid: tempo
+          url: $${__value.raw}
+          urlDisplayLabel: 查看 trace
+    editable: false
+
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: ${MONITORING_TEMPO_URL}
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: -5m
+        spanEndTimeShift: 5m
+        filterByTraceID: true
+        tags:
+          - key: service.name
+            value: service_name
+      lokiSearch:
+        datasourceUid: loki
+      nodeGraph:
+        enabled: true
+    editable: false
