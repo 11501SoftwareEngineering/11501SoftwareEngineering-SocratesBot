@@ -136,7 +136,9 @@ const lookupOpen = ref(
 )
 const lookupPanel = useTemplateRef<InstanceType<typeof LookupPanel>>('lookupPanel')
 /** 還能查詢：對話開著、沒有在播結束動畫 */
-const canLookup = computed(() => !!sessionId.value && !finished.value && !closed.value && !ending.value)
+const canLookup = computed(
+  () => !!sessionId.value && !finished.value && !closed.value && !ending.value,
+)
 
 /** 選取短短的詞就問「這個詞是什麼意思」，選取一長段就問「這段話是什麼意思」 */
 const TERM_MAX_LENGTH = 40
@@ -284,7 +286,9 @@ function lookupSelection() {
                   @click="retryTranslation"
                 >
                   <SpinnerIcon v-if="reloadingMessages" class="animate-spin" />
-                  {{ reloadingMessages ? t('chat.translationRetrying') : t('chat.translationRetry') }}
+                  {{
+                    reloadingMessages ? t('chat.translationRetrying') : t('chat.translationRetry')
+                  }}
                   <RefreshIcon v-if="!reloadingMessages" />
                 </Button>
               </div>
