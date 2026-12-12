@@ -56,7 +56,7 @@ def task_stage(name: str) -> str:
         return "setup"
     if name.startswith("dialogue_"):
         return "dialogue"
-    if name == "personal_report":
+    if name in {"personal_report", "personal_report_translation"}:
         return "report"
     if name in {"class_summary", "summary_discussion"}:
         return "summary"

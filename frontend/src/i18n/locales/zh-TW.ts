@@ -667,6 +667,8 @@ export default {
     summary: '全班摘要',
     chatError: '無法取得對話紀錄',
     personalError: '無法取得個人報告',
+    translationFailed: '報告或開場訊息暫時翻譯不出來，請再試一次，或先載入原文。',
+    showingOriginal: '目前顯示報告與開場訊息的原文，你可以再試一次翻譯。',
     summaryError: '無法取得全班摘要',
     me: '我',
     failedTitle: '報告產生失敗',

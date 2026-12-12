@@ -675,6 +675,10 @@ export default {
     summary: '학급 정리',
     chatError: '대화 기록을 불러오지 못했습니다',
     personalError: '개인 보고서를 불러오지 못했습니다',
+    translationFailed:
+      '보고서 또는 첫 메시지를 번역하지 못했습니다. 다시 시도하거나 원문을 확인하세요.',
+    showingOriginal:
+      '보고서와 첫 메시지의 원문을 표시하고 있습니다. 번역을 다시 시도할 수 있습니다.',
     summaryError: '학급 정리를 불러오지 못했습니다',
     me: '나',
     failedTitle: '보고서를 만들지 못했습니다',

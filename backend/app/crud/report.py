@@ -55,6 +55,30 @@ async def get_attempt(db: AsyncSession, attempt_id: UUID) -> ReportAttempt | Non
     return await db.get(ReportAttempt, attempt_id)
 
 
+async def read_translation(db: AsyncSession, attempt_id: UUID, cache_key: str):
+    return await db.scalar(
+        select(ReportAttempt.generation_meta[cache_key]).where(
+            ReportAttempt.id == attempt_id, ReportAttempt.status == "ready"
+        )
+    )
+
+
+async def save_translation(
+    db: AsyncSession, attempt_id: UUID, cache_key: str, value: dict
+):
+    result = await db.execute(
+        update(ReportAttempt)
+        .where(ReportAttempt.id == attempt_id, ReportAttempt.status == "ready")
+        .values(
+            generation_meta=func.coalesce(
+                ReportAttempt.generation_meta, literal({}, JSONB)
+            ).op("||")(literal({cache_key: value}, JSONB))
+        )
+    )
+    if result.rowcount != 1:
+        raise ValueError("Ready report no longer exists")
+
+
 async def mark_processing(db: AsyncSession, attempt_id: UUID) -> None:
     await db.execute(
         update(ReportAttempt)

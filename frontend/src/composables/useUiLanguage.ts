@@ -58,7 +58,10 @@ export function useUiLanguage() {
     try {
       await authApi.updatePreferences(value as UiLanguage)
       void queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'sessions' && query.queryKey[2] === 'messages',
+        predicate: (query) =>
+          (query.queryKey[0] === 'sessions' &&
+            ['messages', 'report'].includes(String(query.queryKey[2]))) ||
+          (query.queryKey[0] === 'topics' && query.queryKey[2] === 'reports'),
       })
     } catch {
       authStore.user = { ...authStore.user, preferred_language: previous }

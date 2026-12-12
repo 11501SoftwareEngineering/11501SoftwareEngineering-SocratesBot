@@ -675,6 +675,9 @@ export default {
     summary: 'クラスのまとめ',
     chatError: '対話の記録を取得できませんでした',
     personalError: '個人レポートを取得できませんでした',
+    translationFailed:
+      'レポートまたは最初のメッセージを翻訳できませんでした。再試行するか、原文を表示してください。',
+    showingOriginal: 'レポートと最初のメッセージの原文を表示しています。翻訳を再試行できます。',
     summaryError: 'クラスのまとめを取得できませんでした',
     me: '自分',
     failedTitle: 'レポートを作成できませんでした',
