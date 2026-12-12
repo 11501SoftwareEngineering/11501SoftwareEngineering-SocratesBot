@@ -10,13 +10,14 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.services.model_client import (
     ModelCallError,
     ModelTimeoutError,
     OpenAIChatClient,
     TaskLimits,
 )
+from tests.conftest import messages_and_fields
 
 pytestmark = pytest.mark.anyio
 
@@ -79,9 +80,9 @@ async def test_provider_error_logs_status_only(
 
     assert caught.value.status_code == 502
     assert str(caught.value) == "model call failed"
-    assert KEY not in caplog.text
-    assert DIALOGUE not in caplog.text
-    assert "502" in caplog.text
+    assert KEY not in messages_and_fields(caplog)
+    assert DIALOGUE not in messages_and_fields(caplog)
+    assert "502" in messages_and_fields(caplog)
 
 
 async def test_passed_api_key_is_the_openrouter_bearer(
@@ -105,6 +106,23 @@ async def test_passed_api_key_is_the_openrouter_bearer(
     assert parsed == {"topic": "kept"}
 
 
+async def test_server_key_from_env_is_sent_without_surrounding_whitespace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", f" {KEY} \n")
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", Settings().OPENAI_API_KEY)
+    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    seen: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["authorization"] = request.headers["authorization"]
+        return _completion({"topic": "kept"})
+
+    await _client(handler).complete_json(instructions="Write JSON", material="notes")
+
+    assert seen["authorization"] == f"Bearer {KEY}"
+
+
 async def test_refusal_is_not_logged(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -123,8 +141,8 @@ async def test_refusal_is_not_logged(
             instructions="Write JSON", material=DIALOGUE
         )
 
-    assert KEY not in caplog.text
-    assert DIALOGUE not in caplog.text
+    assert KEY not in messages_and_fields(caplog)
+    assert DIALOGUE not in messages_and_fields(caplog)
 
 
 def _completion(content: dict, finish_reason: str = "stop") -> httpx.Response:
@@ -167,8 +185,8 @@ async def test_retries_429_only_before_a_completion_body(
 
     assert parsed == {"topic": "kept"}
     assert calls == 2
-    assert KEY not in caplog.text
-    assert DIALOGUE not in caplog.text
+    assert KEY not in messages_and_fields(caplog)
+    assert DIALOGUE not in messages_and_fields(caplog)
 
 
 async def test_length_finish_is_failed(
@@ -187,8 +205,8 @@ async def test_length_finish_is_failed(
         )
 
     assert caught.value.status_code == 200
-    assert KEY not in caplog.text
-    assert DIALOGUE not in caplog.text
+    assert KEY not in messages_and_fields(caplog)
+    assert DIALOGUE not in messages_and_fields(caplog)
 
 
 async def test_retry_after_above_two_seconds_is_not_waited(

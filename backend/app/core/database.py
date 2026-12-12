@@ -19,9 +19,12 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
+_SQL_DEBUG = settings.APP_ENV == "development" and settings.SQL_ECHO
+
 engine = create_async_engine(
     settings.DATABASE_URL.get_secret_value(),
-    echo=settings.APP_ENV == "development" and settings.SQL_ECHO,
+    echo=_SQL_DEBUG,
+    hide_parameters=not _SQL_DEBUG,
     pool_pre_ping=True,
 )
 

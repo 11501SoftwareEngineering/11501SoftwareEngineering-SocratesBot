@@ -12,6 +12,7 @@ from app.services.dialogue import _model_http
 from app.services.dialogue_progress import validate_progress
 from app.services.dialogue_turn import StatusOut, _parse, catch_up_progress
 from app.services.model_client import ModelCallError, _parse_completion, limits_for
+from tests.conftest import messages_and_fields
 from tests.unit.test_dialogue_turn import _topic
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "ai_status"
@@ -69,7 +70,7 @@ async def test_catchup_uses_configured_output_reserve_and_identifies_path(caplog
         client.complete_object.await_args.kwargs["max_tokens"]
         == prompt.max_output_tokens
     )
-    assert "progress_catch_up_started" in caplog.text
+    assert "progress_catch_up_started" in messages_and_fields(caplog)
 
 
 @pytest.fixture

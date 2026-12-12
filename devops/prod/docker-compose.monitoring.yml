@@ -1,4 +1,5 @@
-# Monitoring: Grafana + Prometheus + exporters (make -C devops monitoring-prod).
+# Monitoring: Grafana + Prometheus + exporters, and Alloy → Tempo / Loki for
+# the backend's traces and logs (make -C devops monitoring-prod).
 # Passwords come from prod/monitoring.env (copy monitoring.env.example):
 #   docker compose --env-file prod/monitoring.env -f prod/docker-compose.monitoring.yml ...
 # No ports are published; Grafana is reached through nginx at /grafana/.
@@ -46,6 +47,8 @@ services:
       MONITORING_PG_HOST: db:5432
       MONITORING_PG_DB: production
       MONITORING_PROMETHEUS_URL: http://socrates-prometheus:9090
+      MONITORING_LOKI_URL: http://socrates-loki:3100
+      MONITORING_TEMPO_URL: http://socrates-tempo:3200
       GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?set in prod/monitoring.env}
     volumes:
       - grafana_data_prod:/var/lib/grafana
@@ -108,9 +111,52 @@ services:
     environment:
       REDIS_ADDR: redis://squicrates-redis-prod:6379
 
+  alloy:
+    <<: *hardening
+    image: grafana/alloy:v1.22.0
+    container_name: socrates-alloy
+    user: alloy
+    tmpfs:
+      - /var/lib/alloy/data:uid=473,gid=473
+    environment:
+      ALLOY_TEMPO_ENDPOINT: socrates-tempo:4317
+      ALLOY_LOKI_ENDPOINT: http://socrates-loki:3100/otlp
+    volumes:
+      - ../monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+
+  tempo:
+    <<: *hardening
+    image: grafana/tempo:3.1.1
+    container_name: socrates-tempo
+    command: ["-config.file=/etc/tempo.yml", "-config.expand-env=true"]
+    tmpfs:
+      - /tmp
+    environment:
+      TEMPO_RETENTION: 168h
+    volumes:
+      - ../monitoring/tempo/tempo.yml:/etc/tempo.yml:ro
+      - tempo_data_prod:/var/tempo
+    healthcheck:
+      test: ["CMD", "/tempo", "-health"]
+      interval: 10s
+      start_period: 30s
+
+  loki:
+    <<: *hardening
+    image: grafana/loki:3.7.11
+    container_name: socrates-loki
+    command: ["-config.file=/etc/loki/loki.yml", "-config.expand-env=true"]
+    environment:
+      LOKI_RETENTION: 720h
+    volumes:
+      - ../monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki_data_prod:/loki
+
 volumes:
   grafana_data_prod:
   prometheus_data_prod:
+  tempo_data_prod:
+  loki_data_prod:
 
 networks:
   db-network-prod:
