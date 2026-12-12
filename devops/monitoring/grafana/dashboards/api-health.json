@@ -1168,6 +1168,7 @@
         },
         {
           "refId": "B",
+          "exemplar": true,
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1240,6 +1241,7 @@
       "targets": [
         {
           "refId": "A",
+          "exemplar": true,
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
