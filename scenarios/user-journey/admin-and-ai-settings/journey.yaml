@@ -1,7 +1,7 @@
 name: "Admin And AI Settings"
-description: "The admin creates a teacher, the teacher changes the one-time password and sets a default model, and the admin resets, renames and deletes the account. Students and teachers are refused on the admin endpoints. No model calls, so it runs without an LLM."
+description: "The admin creates a teacher, the teacher changes the one-time password and sets a default model, and the admin resets, renames and deletes the account. The admin also reads the AI usage per teacher and the paged event list, and a reversed date range is refused. Students and teachers are refused on the admin endpoints. No model calls, so it runs without an LLM."
 cases:
   - name: "Teacher Account And AI Settings"
-    description: "Create a teacher (a duplicate and an ADMIN role are refused), change the one-time password, read the AI settings and usage, set an unknown and a catalog default model, refuse students and teachers on the admin endpoints, then reset, rename and delete the account."
+    description: "Create a teacher (a duplicate and an ADMIN role are refused), change the one-time password, read the AI settings and usage, set an unknown and a catalog default model, read the AI usage per teacher and the event list, refuse a reversed date range, refuse students and teachers on the admin endpoints, then reset, rename and delete the account."
     path: "01-admin-and-settings.http"
     test: "teacherGoneAfterDelete"

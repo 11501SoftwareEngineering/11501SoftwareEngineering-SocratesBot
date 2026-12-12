@@ -54,12 +54,58 @@ Authorization: {{adminToken}}
 
 ###
 
+# The per-teacher AI usage lists every teacher, with or without usage.
+# @name adminAiTeachers
+# @ref listTeachers
+GET {{BASE_URL}}/admin/ai/teachers
+Authorization: {{adminToken}}
+
+{{
+    test.status(200);
+
+    const { ok } = require('assert');
+
+    const rows = JSON.parse(response.body);
+    ok(Array.isArray(rows), 'one row per teacher');
+    ok(rows.every((r) => r.teacher && r.teacher.id && 'request_count' in r), 'rows carry usage fields');
+}}
+
+###
+
+# The event list is paged, and its stats cover the whole filter.
+# @name adminAiEvents
+# @ref adminAiTeachers
+GET {{BASE_URL}}/admin/ai/events?page=1&page_size=5
+Authorization: {{adminToken}}
+
+{{
+    test.status(200);
+
+    const { ok } = require('assert');
+
+    const data = JSON.parse(response.body);
+    ok(Array.isArray(data.items) && typeof data.total === 'number', 'paged events');
+    ok('request_count' in data.stats, 'stats for the whole filter');
+}}
+
+###
+
+# A start date after the end date is refused.
+# @name adminAiRangeRefused
+# @ref adminAiEvents
+GET {{BASE_URL}}/admin/ai/events?start=2027-01-02&end=2027-01-01
+Authorization: {{adminToken}}
+
+?? status == 422
+
+###
+
 # ============================================
 # The admin creates a teacher
 # ============================================
 # Creating an account returns a one-time password and sets must_change_password.
 # @name createTeacher
-# @ref listTeachers
+# @ref adminAiRangeRefused
 {{
     exports.teacherAccount = `scn-adm-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }}
