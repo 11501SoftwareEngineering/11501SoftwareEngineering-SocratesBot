@@ -1,0 +1,22 @@
+name: "Negative Lifecycle"
+description: "Negative coverage for accounts, courses, the course management matrix, and topic requests refused before any model call. No model calls, so it runs without an LLM."
+cases:
+  - name: "Account Negatives"
+    description: "Duplicate, incomplete and short registrations, one wrong-password login then the right one, requests without valid credentials, refused password changes and preferences, and a check that the refused changes changed nothing."
+    path: "01-account-negative.http"
+    test: "confirmPasswordUnchanged"
+
+  - name: "Course Negatives"
+    description: "Students cannot create courses, bad, unknown and repeated invite codes are refused, a teacher cannot join as a student, TA assignment is validated, a TA cannot manage itself, a left or removed student cannot rejoin, and an outsider cannot read the course or its members."
+    path: "02-course-negative.http"
+    test: "deleteCourseAfterNegatives"
+
+  - name: "Course Management Matrix"
+    description: "Each teacher-only course endpoint is tried by a student, a TA with view_members, and an outsider. Every attempt is refused, and the course, the TA and the student are unchanged afterwards."
+    path: "03-course-management-matrix.http"
+    test: "deleteMatrixCourse"
+
+  - name: "Topics Before The Model"
+    description: "Topic creation is refused by role, by the description quality rules, by the age band and turn cap, and by the model catalog, all before any model call. Topic ids that match nothing answer 404, and deleting one answers 204."
+    path: "04-topic-before-model.http"
+    test: "deleteCourseAfterTopicNegatives"

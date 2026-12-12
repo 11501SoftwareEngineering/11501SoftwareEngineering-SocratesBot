@@ -1,0 +1,449 @@
+# ============================================
+# Case 2: Course negatives
+# ============================================
+# The seed teacher creates a course. Joins by invite code, TA assignments, leaves
+# and removals, and outsider reads are refused where the spec says so. The
+# requests form one chain in file order; the last one deletes the course.
+#
+# A student who leaves or is removed cannot rejoin with the invite code (P1,
+# P2). The spec says so, and the scenario asserts the current refusal. Whether
+# the PM wants a different rule is an open question in docs/規格待確認事項.md.
+
+# @import ../shared/common.http
+
+###
+
+# ============================================
+# The teacher creates the course
+# ============================================
+# @name createCourse
+# @ref teacherLogin
+{{
+    exports.courseName = `Negative course ${Date.now().toString(36)}`;
+}}
+POST {{BASE_URL}}/courses
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "name": "{{courseName}}",
+    "description": "Created by the negative-lifecycle journey"
+}
+
+{{
+    test.status(200);
+
+    const data = JSON.parse(response.body);
+    exports.courseId = data.course_id;
+    exports.inviteCode = data.invite_code;
+}}
+
+###
+
+# ============================================
+# Course creation refusals
+# ============================================
+# @name studentCreateCourse
+# @ref createCourse
+# @ref loginStudentA
+POST {{BASE_URL}}/courses
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "name": "Created by a student",
+    "description": "Students may not create courses"
+}
+
+?? status == 403
+
+###
+
+# @name teacherCreateCourseNoName
+# @ref studentCreateCourse
+POST {{BASE_URL}}/courses
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "description": "A course needs a name"
+}
+
+?? status == 422
+
+###
+
+# ============================================
+# Join refusals
+# ============================================
+# @name joinInvalidCode
+# @ref teacherCreateCourseNoName
+# @ref loginStudentA
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "bad"
+}
+
+?? status == 422
+
+###
+
+# A well-formed code that belongs to no course.
+# @name joinUnknownCode
+# @ref joinInvalidCode
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "ZZZZZZZZ"
+}
+
+?? status == 404
+
+###
+
+# A teacher account cannot join as a student.
+# @name joinAsTeacher
+# @ref joinUnknownCode
+# @ref teacherLogin
+POST {{BASE_URL}}/courses/join
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+?? status == 403
+
+###
+
+# @name joinStudentA
+# @ref joinAsTeacher
+# @ref loginStudentA
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+{{
+    test.status(200);
+}}
+
+###
+
+# @name joinStudentAAgain
+# @ref joinStudentA
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+?? status == 400
+
+###
+
+# ============================================
+# TA assignment refusals
+# ============================================
+# The check call writes nothing, so the refusals here cannot leave a TA behind.
+# @name assignUnknownAccount
+# @ref joinStudentAAgain
+# @ref teacherLogin
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "account_id": "scn-no-such-account",
+    "check": true
+}
+
+?? status == 404
+
+###
+
+# The seed teacher's account is not a student account.
+# @name assignTeacherAccount
+# @ref assignUnknownAccount
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{TEACHER_ACCOUNT_ID}}",
+    "check": true
+}
+
+?? status == 400
+
+###
+
+# @name assignUnknownPermission
+# @ref assignTeacherAccount
+# @ref registerTa
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{taAccount}}",
+    "permissions": ["edit_everything"],
+    "check": true
+}
+
+?? status == 422
+
+###
+
+# @name assignNonBooleanCheck
+# @ref assignUnknownPermission
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{taAccount}}",
+    "check": "yes"
+}
+
+?? status == 422
+
+###
+
+# The TA gets edit_topics only. Later requests use that to show what it cannot do.
+# @name assignTa
+# @ref assignNonBooleanCheck
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{taAccount}}",
+    "permissions": ["edit_topics"]
+}
+
+{{
+    test.status(200);
+
+    exports.taUserId = JSON.parse(response.body).user_id;
+}}
+
+###
+
+# @name assignTaAgain
+# @ref assignTa
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{taAccount}}",
+    "permissions": ["edit_topics"]
+}
+
+?? status == 400
+
+###
+
+# A TA of the course cannot join it as a student.
+# @name taJoinsOwnCourse
+# @ref assignTaAgain
+# @ref loginTa
+POST {{BASE_URL}}/courses/join
+Authorization: {{taToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+?? status == 400
+
+###
+
+# ============================================
+# What the TA cannot do
+# ============================================
+# Without view_members the TA cannot list students.
+# @name taReadsStudents
+# @ref taJoinsOwnCourse
+GET {{BASE_URL}}/courses/{{courseId}}/members?role=student
+Authorization: {{taToken}}
+
+?? status == 403
+
+###
+
+# A TA may not change its own permissions.
+# @name taUpdatesOwnPermissions
+# @ref taReadsStudents
+PUT {{BASE_URL}}/courses/{{courseId}}/tas/{{taUserId}}
+Authorization: {{taToken}}
+Content-Type: application/json
+
+{
+    "permissions": ["edit_topics", "view_members"]
+}
+
+?? status == 403
+
+###
+
+# A TA may not leave through the student endpoint.
+# @name taLeavesCourse
+# @ref taUpdatesOwnPermissions
+DELETE {{BASE_URL}}/courses/{{courseId}}/member
+Authorization: {{taToken}}
+
+?? status == 403
+
+###
+
+# The teacher may not leave its own course this way.
+# @name teacherLeavesCourse
+# @ref taLeavesCourse
+# @ref teacherLogin
+DELETE {{BASE_URL}}/courses/{{courseId}}/member
+Authorization: {{teacherToken}}
+
+?? status == 403
+
+###
+
+# ============================================
+# Leaving and removal
+# ============================================
+# @name joinStudentB
+# @ref teacherLeavesCourse
+# @ref loginStudentB
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentBToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+{{
+    test.status(200);
+}}
+
+###
+
+# The teacher's member list gives the user ids that the next steps need.
+# @name listStudents
+# @ref joinStudentB
+# @ref teacherLogin
+GET {{BASE_URL}}/courses/{{courseId}}/members?role=student
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { ok } = require('assert');
+
+    const members = JSON.parse(response.body);
+    const a = members.find((m) => m.account_id === studentAAccount);
+    const b = members.find((m) => m.account_id === studentBAccount);
+    ok(a && b, 'both students are listed');
+    exports.studentAUserId = a.user_id;
+    exports.studentBUserId = b.user_id;
+}}
+
+###
+
+# @name studentALeaves
+# @ref listStudents
+# @ref loginStudentA
+DELETE {{BASE_URL}}/courses/{{courseId}}/member
+Authorization: {{studentAToken}}
+
+?? status == 204
+
+###
+
+# A student who left cannot come back with the invite code (P1).
+# @name studentARejoin
+# @ref studentALeaves
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+?? status == 400
+
+###
+
+# @name teacherRemovesStudentB
+# @ref studentARejoin
+# @ref teacherLogin
+DELETE {{BASE_URL}}/courses/{{courseId}}/students/{{studentBUserId}}
+Authorization: {{teacherToken}}
+
+?? status == 204
+
+###
+
+# A student the teacher removed cannot come back with the invite code (P2).
+# @name studentBRejoin
+# @ref teacherRemovesStudentB
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentBToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+?? status == 400
+
+###
+
+# ============================================
+# Outsider reads
+# ============================================
+# An account that is not a member sees neither the course nor its member list.
+# @name outsiderReadsCourse
+# @ref studentBRejoin
+# @ref loginOutsider
+GET {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{outsiderToken}}
+
+?? status == 404
+
+###
+
+# @name outsiderReadsMembers
+# @ref outsiderReadsCourse
+GET {{BASE_URL}}/courses/{{courseId}}/members
+Authorization: {{outsiderToken}}
+
+?? status == 403
+
+###
+
+# ============================================
+# Cleanup
+# ============================================
+# The last request of the chain. Its name is the case's test.
+# @name deleteCourseAfterNegatives
+# @ref outsiderReadsMembers
+# @ref teacherLogin
+DELETE {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{teacherToken}}
+
+?? status == 204
