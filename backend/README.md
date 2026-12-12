@@ -283,3 +283,34 @@ Stage2 truncation follow-up: status prompt `stage2_status-1.0.1` provides3000 ou
 Stage2 relevance follow-up: validity prompt `stage2_validity-1.0.2` accepts relevant answers without reasons, including uncertainty and premise challenges. Status still evaluates evidence and goal readiness. See [gate correction and verification limits](../docs/AI_BACKEND_CONTRACT.md#stage2-relevance-gate-correction-pr275). Restart to load the new prompt.
 
 Server key rotation: set optional OPENAI_API_KEYS to a comma-separated server pool and restart. Teacher keys keep priority;429/402 cool the failed server key and try another, at most3 distinct keys per model call. Without a pool, OPENAI_API_KEY behavior is preserved. See [configuration, sequence and operational limits](../docs/AI_BACKEND_CONTRACT.md#server-key-rotation). State is per worker; additional keys do not guarantee extra OpenRouter capacity.
+
+## AI 事件分析
+
+管理員後台的「AI 事件分析」對一個失敗請求的 trace 產生報告：錯誤類別、根因、要修改的檔案與函式、修正建議，以及重現錯誤的 Python 腳本。完整報告在 Grafana 的「AI 事件分析」儀表板看，見 `devops/prod/README.md` 的「監控（Grafana）」。
+
+- **流程**：`POST /api/v1/admin/incident-analyses` 收到 trace id 後，從 Tempo 與 Loki 收集證據：觸發的請求、時間軸、span 樹、前一分鐘的其他請求、錯誤日誌，以及 traceback 中屬於 `app/` 的程式碼片段（`app/services/incident_evidence.py`）。接著依序呼叫模型三次：分流（三種模式選一）、該模式的專家分析、產生重現腳本（`app/services/incident_runner.py`）。狀態依序是 `queued`、`collecting`、`analyzing`、`done`，任何一步出錯就變成 `failed` 並附上原因
+- **模型**：用 AI 機器人的 `OPENAI_BASE_URL`、server key 與 `OPENAI_MODEL`；`INCIDENT_ANALYSIS_MODEL` 可另外指定。Prompt 是 `app/core/prompts/incident_*.toml`，用繁體中文並寫明 JSON 格式；模型回覆不符合格式時，分析直接失敗，不會留下結果
+- **權限**：跟其他管理員 API 一樣，只有 `SUPER_ADMIN_ACCOUNTS` 裡的帳號能用
+- **儲存**：不寫資料庫。進行中的分析只在這個 process 的記憶體，最多同時 2 個（`INCIDENT_ANALYSIS_MAX_CONCURRENT`），結束後保留 1 小時讓頁面讀回；同一個 trace 進行中時，再次開始會回傳同一個分析。每個結束的分析記一筆 `incident_report` 日誌（含完整報告與腳本），由 Loki 保存
+
+### 在本機重現報告裡的錯誤
+
+正式環境只產生腳本，不會執行。要在自己的電腦上執行：
+
+1. 在管理員後台「AI 事件分析」的結果按「下載事件 JSON」（分析結束後 1 小時內）。
+2. 啟動本機後端（`make -C backend dev`），並確認 `dev-teacher` 能登入（`make -C backend seed`）。
+3. 在 repo 根目錄執行：
+
+   ```bash
+   make -C backend repro INCIDENT="$HOME/Downloads/incident-<id>.json" BASE_URL=http://localhost:8000
+   ```
+
+`INCIDENT` 請給絕對路徑，因為 `make -C` 會先切換到 `backend/`。
+
+腳本以子行程執行，只拿到 `BASE_URL`、`REPRO_ACCOUNT_ID`、`REPRO_PASSWORD`（預設 `dev-teacher`、`password1`），你環境裡的 key 不會傳給它。每次執行的結果分三種：
+
+- 輸出中出現報告的預期訊號（例如 `HTTP 500 Internal Server Error`）：重現成功，結束。
+- 腳本崩潰（exit code 非 0）：把腳本與錯誤輸出交給模型修正（Fix），再跑一次。
+- 跑完卻沒有預期訊號，或超過 `--timeout` 秒：交給模型重新設計（Rethink），再跑一次。
+
+最多 3 次。每次的 `repro.py` 與 `output.txt` 存在指令印出的目錄 `backend/.local/incident-repro/<時間>-<id>/attempt-<n>/`。Fix 與 Rethink 用的是你本機 `backend/.env` 的模型設定，會產生用量。

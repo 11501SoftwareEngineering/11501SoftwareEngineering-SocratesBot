@@ -170,7 +170,67 @@ export const adminConsoleKeys = {
   user: (id: string) => ['adminConsole', 'user', id] as const,
   courses: (params: AdminListParams) => ['adminConsole', 'courses', compact(params)] as const,
   course: (id: string) => ['adminConsole', 'course', id] as const,
+  incidentAnalysis: (id: string) => ['adminConsole', 'incidentAnalysis', id] as const,
 }
+
+export type IncidentStatus = 'queued' | 'collecting' | 'analyzing' | 'done' | 'failed'
+export const ACTIVE_INCIDENT_STATUSES: IncidentStatus[] = ['queued', 'collecting', 'analyzing']
+export type IncidentMode =
+  'MODE_CLIENT_CONFIG' | 'MODE_DATABASE_LOGIC' | 'MODE_PERFORMANCE_CONCURRENCY'
+
+interface IncidentEvidence {
+  trigger: { method: string; route: string; status_code: number | null; duration_ms: number }
+}
+interface IncidentTriage {
+  mode: IncidentMode
+  keywords: string[]
+  primary_error: string
+}
+interface IncidentFindings {
+  category: string
+  root_cause: string
+  location: { file: string; function: string; line: number }
+  fix: string
+  expected_signature: { status_code: number; error_fragment: string }
+}
+interface IncidentBase {
+  id: string
+  trace_id: string
+  created_at: string
+  finished_at: string | null
+  error: null
+  evidence: null
+  triage: null
+  analysis: null
+  script: null
+}
+interface IncidentPending extends IncidentBase {
+  status: 'queued' | 'collecting'
+}
+interface IncidentAnalyzing extends Omit<IncidentBase, 'evidence'> {
+  status: 'analyzing'
+  evidence: IncidentEvidence | null
+}
+export interface IncidentDone extends Omit<
+  IncidentBase,
+  'evidence' | 'triage' | 'analysis' | 'script'
+> {
+  status: 'done'
+  evidence: IncidentEvidence
+  triage: IncidentTriage
+  analysis: IncidentFindings
+  script: string
+}
+interface IncidentFailed extends Omit<IncidentBase, 'error' | 'evidence'> {
+  status: 'failed'
+  error: string
+  evidence: IncidentEvidence | null
+}
+/**
+ * Each status carries what the backend guarantees for it (Incident._fields_match_status).
+ * Only the fields the page shows; the downloaded JSON is the whole response.
+ */
+export type IncidentAnalysis = IncidentPending | IncidentAnalyzing | IncidentDone | IncidentFailed
 
 export interface AdminUserCreatePayload {
   account_id: string
@@ -256,5 +316,16 @@ export const adminConsoleApi = {
   /** 將學生或助教退出課程 */
   async removeCourseMember(courseId: string, userId: string) {
     await apiClient.delete(`/admin/courses/${enc(courseId)}/members/${enc(userId)}`)
+  },
+  async startIncidentAnalysis(traceId: string) {
+    const res = await apiClient.post<IncidentAnalysis>('/admin/incident-analyses', {
+      trace_id: traceId,
+    })
+    return res.data
+  },
+  /** 404 an hour after the analysis ends. */
+  async getIncidentAnalysis(id: string) {
+    const res = await apiClient.get<IncidentAnalysis>(`/admin/incident-analyses/${enc(id)}`)
+    return res.data
   },
 }

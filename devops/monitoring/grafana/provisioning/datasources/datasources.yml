@@ -46,6 +46,13 @@ datasources:
           datasourceUid: tempo
           url: $${__value.raw}
           urlDisplayLabel: 查看 trace
+        # The frontend's admin page sits outside /grafana/, which Grafana prefixes to every path.
+        - name: 用 AI 分析
+          matcherType: label
+          matcherRegex: ^trace_id$
+          url: /grafana/../admin/incidents?trace_id=$${__value.raw}
+          urlDisplayLabel: 用 AI 分析
+          targetBlank: true
     editable: false
 
   - name: Tempo

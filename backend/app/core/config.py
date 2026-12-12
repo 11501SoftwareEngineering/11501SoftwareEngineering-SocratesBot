@@ -84,6 +84,12 @@ class Settings(BaseSettings):
     # Legacy configuration compatibility; course validity uses the activity model.
     OPENAI_VALIDITY_MODEL: NonEmptyStr = "openai/gpt-6-luna"
     OPENAI_BASE_URL: NonEmptyStr = "https://openrouter.ai/api/v1"
+    # AI incident analysis (admin console): where the backend reads its own traces and logs.
+    INCIDENT_ANALYSIS_TEMPO_URL: NonEmptyStr = "http://localhost:3200"
+    INCIDENT_ANALYSIS_LOKI_URL: NonEmptyStr = "http://localhost:3100"
+    # Empty: the bot's OPENAI_MODEL.
+    INCIDENT_ANALYSIS_MODEL: str = ""
+    INCIDENT_ANALYSIS_MAX_CONCURRENT: int = Field(default=2, ge=1)
     DIALOGUE_CONTEXT_TOKEN_BUDGET: int = Field(default=12_000, ge=1_024)
     REPORT_CONTEXT_TOKEN_BUDGET: int = Field(default=32_000, ge=1_024)
 

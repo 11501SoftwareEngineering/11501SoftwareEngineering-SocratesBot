@@ -78,6 +78,7 @@ export default {
     adminCourses: 'Kurse',
     adminCourse: 'Kurs',
     adminAi: 'KI-Nutzung & Ereignisse',
+    adminIncidents: 'KI-Fehleranalyse',
     adminGrafana: 'Monitoring',
     teacherCourses: 'Meine Kurse',
     aiSettings: 'KI-Nutzung und Schlüssel',
@@ -375,6 +376,42 @@ export default {
         '„{name}“ wird aus diesem Kurs entfernt. Bisherige Gespräche bleiben erhalten; ein erneuter Beitritt per Einladungscode ist nicht möglich.',
       removeTaDescription:
         '„{name}“ verliert die Tutor-Rechte und die Gespräche in diesem Kurs; ein erneuter Beitritt per Einladungscode ist nicht möglich.',
+    },
+    incidents: {
+      title: 'KI-Fehleranalyse',
+      intro:
+        'Erstellt einen KI-Bericht zu einer fehlgeschlagenen Anfrage: Fehlerkategorie, Ursache, zu ändernde Stelle, Korrekturvorschlag und ein Skript, das den Fehler reproduziert. Nutzen Sie den KI-Analyse-Link an einem Trace oder einer Logzeile in Grafana oder fügen Sie den Wert des Antwort-Headers X-Request-ID ein.',
+      traceId: 'Trace-ID',
+      traceIdHint: 'Wert des Antwort-Headers X-Request-ID',
+      traceIdInvalid: 'Eine Trace-ID besteht aus 32 Hexadezimalzeichen',
+      start: 'Analysieren',
+      startFailed: 'Die Analyse konnte nicht gestartet werden',
+      loadFailed: 'Die Analyse konnte nicht geladen werden',
+      expired:
+        'Diese Analyse ist nicht mehr vorhanden: Das Backend behält sie eine Stunde nach dem Ende, oder es wurde neu gestartet. Bitte erneut analysieren.',
+      category: 'Fehlerkategorie',
+      rootCause: 'Ursache',
+      location: 'Zu ändernde Stelle',
+      fix: 'Korrekturvorschlag',
+      download: 'Vorfall-JSON herunterladen',
+      openReport: 'Vollständiger Bericht in Grafana',
+      repro: 'Lokal reproduzieren',
+      reproHint:
+        'Laden Sie das Vorfall-JSON herunter und führen Sie diesen Befehl im Stammverzeichnis des Repositorys aus. Das Skript ruft Ihr lokales Backend auf; schlägt es fehl, korrigiert oder überarbeitet das Modell es, höchstens dreimal.',
+      copyCommand: 'Befehl kopieren',
+      commandCopied: 'Befehl kopiert',
+      status: {
+        queued: 'In der Warteschlange',
+        collecting: 'Belege werden gesammelt',
+        analyzing: 'Wird analysiert',
+        done: 'Fertig',
+        failed: 'Fehlgeschlagen',
+      },
+      modes: {
+        MODE_CLIENT_CONFIG: 'Aufrufer oder Konfiguration',
+        MODE_DATABASE_LOGIC: 'Programmlogik oder Daten',
+        MODE_PERFORMANCE_CONCURRENCY: 'Leistung oder Nebenläufigkeit',
+      },
     },
     ai: {
       title: 'KI-Nutzung & Ereignisse',
