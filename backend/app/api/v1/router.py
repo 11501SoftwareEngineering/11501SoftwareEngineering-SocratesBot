@@ -5,6 +5,7 @@ from app.api.v1.routes import (
     auth,
     courses,
     health,
+    incident_analyses,
     inquiry,
     reports,
     student_sessions,
@@ -24,3 +25,4 @@ api_router.include_router(topics.router)
 api_router.include_router(inquiry.router)
 api_router.include_router(reports.router)
 api_router.include_router(summaries.router)
+api_router.include_router(incident_analyses.router)
