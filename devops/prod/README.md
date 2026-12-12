@@ -6,6 +6,7 @@
 
 - `backend/.env`：依照 `backend/.env.example`，`APP_ENV=production`
 - `devops/prod/db_default_user_password.txt`：第一行放 PostgreSQL 密碼，與 `backend/.env` 的 `POSTGRES_PASSWORD` 相同
+- `devops/prod/monitoring.env`：複製 `monitoring.env.example`，三個密碼都用 `openssl rand -hex 24` 產生（見下方「監控」）
 
 在 repo 根目錄執行：
 
@@ -14,29 +15,52 @@ git pull
 sudo make -C devops deploy
 ```
 
-第一次部署（還沒有 `socrates-cloudflared` 容器）需要用 `sudo -E` 帶入 tunnel 的 connector token（`eyJ` 開頭，不是 tunnel ID），之後 `deploy` 會沿用容器裡的 token。看到「貼上 tunnel token：」後貼上 token（顯示為 `*`）再按 Enter，token 不會留在 shell history 或指令列：
-
-```
-cd ~/11501SoftwareEngineering-SocratesBot && CLOUDFLARE_TUNNEL_TOKEN="$(systemd-ask-password '貼上 tunnel token：')" && export CLOUDFLARE_TUNNEL_TOKEN && sudo -E make -C devops deploy
-```
-
 `deploy` 依序執行：
 
-1. `prod-check`、`tunnel-check`：檢查 sudo、`backend/.env`（`APP_ENV`、DB 密碼一致、JWT/Teacher 金鑰）與 tunnel token，問題一次列出
+1. `prod-check`：檢查 sudo、`backend/.env`（`APP_ENV`、DB 密碼一致、JWT/Teacher 金鑰），問題一次列出
 2. `db-prod`：`db-network-prod` 網段不是 `10.200.200.0/24` 就重建、Redis volume 擁有者改為 999，啟動 PostgreSQL / Redis 並等待 healthy
 3. `frontend-prod-build`：`frontend/dist` 改為 uid 1000 所有，build 並輸出
 4. `backend-prod-deploy`：build 映像 → 容器內 `alembic upgrade head` → 重建並等待 healthy → nginx 在跑就 reload，重新解析 backend
-5. `tunnel-prod`：重建 Cloudflare Tunnel
+5. `monitoring-prod`：更新監控用的 DB 角色權限（`monitoring-db-roles`），啟動 Grafana、Prometheus 與 exporters
 6. `nginx-prod`：重建 nginx（重新解析 backend、套用新的 `nginx.conf`）
 7. `prod-status`：列出容器，檢查首頁與 nginx → backend → PostgreSQL/Redis，且沒有容器在 Restarting
 
-每一步都可以單獨執行，例如只更新前端：`sudo make -C devops frontend-prod-build`。`sudo make -C devops db-prod-down` 會依序停掉 tunnel → nginx → backend → db；tunnel 容器刪掉後，下次部署要照第一次部署的方式帶入 token。
+每一步都可以單獨執行，例如只更新前端：`sudo make -C devops frontend-prod-build`。`sudo make -C devops db-prod-down` 會依序停掉 nginx → 監控 → backend → db。
 
 注意：
 
 - 所有 compose 檔共用 project `prod`，orphan 警告已關閉，不要加 `--remove-orphans`（會停掉其他服務）
 - 不要用 `down -v`，會刪掉 PostgreSQL 與 Redis 的資料
 - backend 的 env 含 secrets，貼 log 時只 grep 錯誤行
+
+## 監控（Grafana）
+
+網址：`https://squicrates.ntnu.cc/grafana/`，管理員頁左側選單的「監控儀表板」也會連過去。
+
+- **登入**：Grafana 使用自己的帳號系統，與本系統的帳號分開，因此後端或資料庫停止運作時仍可登入。nginx 只負責轉發 `/grafana/`，並對 `/grafana/login` 的登入請求（POST）套用與系統登入相同的頻率限制（每分鐘 20 次），但兩者分開計算
+  - 初始管理員帳號為 `grafana-admin`，密碼為 `monitoring.env` 中的 `GRAFANA_ADMIN_PASSWORD`。此設定僅在 Grafana 首次啟動時寫入
+  - 帳號名稱與密碼可在登入 Grafana 後自行修改
+  - 帳號資料儲存在 `grafana_data_prod` volume 中，重新啟動或重新部署都會保留。只有刪除 volume 後，才會恢復為初始帳號與密碼
+  - 其他使用者由管理員在 Grafana 中建立，預設角色為 Viewer（僅能檢視）；需要編輯儀表板者，可調整為 Editor。不開放自行註冊
+  - 忘記管理員密碼時，可執行 `sudo docker exec socrates-grafana grafana cli admin reset-admin-password '<新密碼>'` 重設
+- **元件**（`docker-compose.monitoring.yml`，都在 `db-network-prod` 上、不對外開 port）
+  - Grafana：儀表板放在 `devops/monitoring/grafana/dashboards/*.json`，用 provisioning 載入，UI 上改了不會存回去。要改儀表：在 UI 調整 → 匯出 JSON → 覆蓋檔案並 commit
+  - Prometheus（保留 30 天）：抓 backend `/metrics`、`/api/v1/health` 探測（blackbox exporter）、postgres_exporter、redis_exporter。backend 的 `/metrics` 只在內部網路，nginx 對外回 404
+  - nginxlog exporter：nginx 用 syslog（UDP，固定 IP `10.200.200.251`）送一份精簡的 access log 過來，轉成指標，用來看 nginx 自己擋下的請求（例如 `limit_req` 的 429，這些不會到後端）。原本的 `access.log` 照舊
+- **儀表板**：AI 呼叫監控（趨勢與異常；各老師、課程的用量和單筆事件在管理員頁的「AI 用量與事件」）、平台使用狀況（讀 PostgreSQL）、API 健康度（總覽、流量、路由明細、錯誤、延遲；不含健康檢查的請求）、PostgreSQL、Redis（讀 Prometheus）
+- **DB 角色**（`devops/monitoring/sql/monitoring_roles.sql`）
+  - `grafana_ro`：唯讀、30 秒查詢上限，只能讀統計需要的表與欄位，讀不到對話內容、密碼、token、AI key
+  - `postgres_exporter`：只有內建的 `pg_monitor`
+  - **每次 migration 後要重跑** `sudo make -C devops monitoring-db-roles`（`deploy` 會自動跑），新的表或欄位才會有權限
+- 單獨更新：`sudo make -C devops monitoring-prod`；停止：`sudo make -C devops monitoring-prod-down`（資料在 volume，不會刪）
+
+### 本機（dev）
+
+1. `devops/dev/monitoring.env`：一樣複製 `prod/monitoring.env.example` 並填入密碼
+2. 啟動 DB（`make -C devops db-dev` 或 `docker compose -f devops/dev/docker-compose.db.yml up -d`）；要看 API 的指標再啟動本機後端（`make -C backend dev`）
+3. `make -C devops monitoring-dev`（會先建立 DB 角色；`make db-reset` 之後要再跑一次 `make -C devops monitoring-dev-db-roles`）
+4. 開啟 `http://localhost:8080/grafana/`，以 `grafana-admin` 和 `dev/monitoring.env` 中的 `GRAFANA_ADMIN_PASSWORD` 登入（若已在 Grafana 中修改過，請使用修改後的帳號密碼）；Prometheus 位於 `http://localhost:9090`。dev nginx 也會將 `/api/` 轉發至本機後端，登入 API 套用與正式環境相同的頻率限制，可以對 `http://localhost:8080/api/v1/auth/login` 發送請求，測試 nginx 回傳的 429
+5. 停止：`make -C devops monitoring-dev-down`
 
 ## 單一步驟部署
 
@@ -55,7 +79,7 @@ sudo make -C devops db-prod
 sudo docker run --rm -v prod_redis_data_prod:/data alpine chown -R 999:999 /data
 ```
 
-4. If `db-network-prod` already exists with a different subnet, stop the stack (`sudo make -C devops db-prod-down`), then bring it back up with `sudo make -C devops db-prod`. Restart nginx and the tunnel afterwards.
+4. If `db-network-prod` already exists with a different subnet, stop the stack (`sudo make -C devops db-prod-down`), then bring it back up with `sudo make -C devops db-prod`. Restart nginx afterwards.
 
 ### Backend:
 1. At `/backend/.env`, followed by `/backend/.env.example`

@@ -9,6 +9,7 @@ export const FORM_FIELD_LAYOUT: InjectionKey<'page' | 'dialog'> = Symbol('form-f
  * 表單欄位：左邊粗體標籤「帳號：」，右邊輸入框，下面右對齊顯示提示或錯誤訊息。
  * 對應 Figma 登入、註冊、新增課程等畫面的欄位排法；手機寬度時標籤會換到輸入框上面。
  * 加 inline 時手機上也維持「標籤在左、輸入框在右」（Figma 手機版登入頁 node 429:1405）。
+ * 出現新的錯誤訊息時，欄位會左右搖一下（useTactile 的 shake，減少動態時不動）。
  *
  * 用法（slot 會給你 id 和 aria 屬性，綁到輸入框上）：
  *   <FormField label="帳號" hint="英文或數字" :error="errors.account">
@@ -17,8 +18,9 @@ export const FORM_FIELD_LAYOUT: InjectionKey<'page' | 'dialog'> = Symbol('form-f
  *     </template>
  *   </FormField>
  */
-import { computed, inject, useId } from 'vue'
+import { computed, inject, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { shake } from '@/composables/useTactile'
 
 const { t, locale } = useI18n()
 
@@ -46,10 +48,21 @@ const fieldAttrs = computed(() => ({
   'aria-invalid': props.error ? true : undefined,
   'aria-describedby': message.value ? messageId : undefined,
 }))
+
+const root = ref<HTMLElement | null>(null)
+/** 錯誤訊息變成新的內容（例如按送出才驗證失敗）：搖一下欄位裡的輸入框 */
+watch(
+  () => props.error,
+  (error, previous) => {
+    if (!error || error === previous) return
+    void nextTick(() => shake(root.value?.querySelector<HTMLElement>('input, textarea, select')))
+  },
+)
 </script>
 
 <template>
   <div
+    ref="root"
     class="grid gap-x-3 gap-y-1"
     :class="
       stacked

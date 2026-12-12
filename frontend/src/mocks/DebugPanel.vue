@@ -64,9 +64,10 @@ const ACCOUNTS = [
   { account: 's001', label: '學生 王小明', note: '一題完成、一題進行中' },
   { account: 's011', label: '助教 許家豪', note: '哲學概論的助教' },
   { account: 's012', label: '學生 鄭心怡', note: '還沒加入課程（代碼 PHSP3456）' },
+  { account: 's013', label: '學生 謝宜蓁', note: '被哲學概論列入黑名單，不能用代碼加入' },
   { account: 'wang', label: '老師 王老師', note: '兩門課、已設定 API key' },
   { account: 'chen', label: '老師 陳老師', note: '第一次登入，要先改密碼' },
-  { account: 'admin', label: '管理員', note: '管理老師帳號' },
+  { account: 'admin', label: '管理員', note: '管理後台' },
 ]
 
 const busy = ref(false)
@@ -122,7 +123,9 @@ function handleScenarioChange() {
 }
 
 const activeCount = computed(
-  () => Object.values(scenarios.groups).filter((mode) => mode !== 'normal').length,
+  () =>
+    Object.values(scenarios.groups).filter((mode) => mode !== 'normal').length +
+    (scenarios.maintenance ? 1 : 0),
 )
 
 const tabs = [
@@ -213,6 +216,15 @@ const btn =
         <!-- 情境 -->
         <template v-else-if="tab === 'scenario'">
           <p class="text-muted-foreground">讓某一組 API 故意出狀況，檢查畫面有沒有處理好。</p>
+          <label
+            class="flex items-center gap-2 rounded-md border border-border p-2"
+            :class="scenarios.maintenance && 'border-destructive font-bold'"
+          >
+            <input v-model="scenarios.maintenance" type="checkbox" />
+            <span class="flex-1"
+              >模擬系統更新中（全部 API 回 503，含 /health；取消勾選後 15 秒內自動恢復）</span
+            >
+          </label>
           <div v-for="(label, key) in API_GROUPS" :key="key" class="flex items-center gap-2">
             <label :for="`scenario-${key}`" class="min-w-0 flex-1 truncate">{{ label }}</label>
             <select

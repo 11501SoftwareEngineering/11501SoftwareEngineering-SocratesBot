@@ -44,6 +44,65 @@ def report(eligible=True, outcome="partial"):
     return from_native(str(uuid4()), metadata(eligible, outcome))
 
 
+def long_metadata():
+    data = metadata()
+    source = data["report_source"]
+    source["material"]["approvedInquiryBrief"]["targetExchanges"] = 15
+    source["material"]["transcript"] = [
+        {"id": f"m{i}", "role": "user", "content": f"Student answer {i}", "exchange": i}
+        for i in range(1, 16)
+    ]
+    source["exchanges"] = [
+        {
+            "message_id": f"m{i}",
+            "turn": i,
+            "quote": f"Student answer {i}",
+            "question": f"Question {i}",
+        }
+        for i in range(1, 16)
+    ]
+    return data
+
+
+@pytest.mark.parametrize("field", ["assumptions", "alternatives"])
+def test_synthesis_keeps_latest_ten_distinct_evidence_texts(field):
+    data = long_metadata()
+    progress = data["report_source"]["material"]["finalProgress"]
+    progress[field] = [
+        {"text": f"Evidence {i}", "evidenceExchanges": [i]} for i in range(1, 13)
+    ] + [{"text": "Evidence 2", "evidenceExchanges": [15]}]
+    data["source_digest"] = source_digest(data["report_source"])
+    original = deepcopy(data)
+    converted = from_native("report", data)
+    expected = [f"Evidence {i}" for i in range(4, 13)] + ["Evidence 2"]
+    assert getattr(converted, field) == expected
+    assert model_material([converted], "en")["reports"][0][field] == expected
+    assert 15 in converted.evidenceExchanges
+    assert data == original
+
+
+@pytest.mark.parametrize("strongest", ["Strongest overall reason", "Reason 15", ""])
+def test_strongest_reason_does_not_displace_the_latest_accumulated_reason(strongest):
+    data = long_metadata()
+    progress = data["report_source"]["material"]["finalProgress"]
+    progress["reasons"] = [
+        {"text": f"Reason {i}", "evidenceExchanges": [i]} for i in range(1, 16)
+    ]
+    data["native_summary"]["strongestReason"] = strongest
+    data["source_digest"] = source_digest(data["report_source"])
+    converted = from_native("report", data)
+    primary = strongest or progress["reason"]["summary"]
+    expected_tail = (
+        [f"Reason {i}" for i in range(6, 15)]
+        if strongest == "Reason 15"
+        else [f"Reason {i}" for i in range(7, 16)]
+    )
+    assert converted.reasons == [primary, *expected_tail]
+    assert (
+        model_material([converted], "en")["reports"][0]["reasons"] == converted.reasons
+    )
+
+
 def output(ids=None):
     return {
         "overview": "Students compared need and equality.",

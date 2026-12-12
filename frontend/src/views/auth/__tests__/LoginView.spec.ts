@@ -31,7 +31,7 @@ function createTestRouter(): Router {
       { path: '/register', name: 'Register', component: stub },
       { path: '/student/courses', name: 'StudentCourses', component: stub },
       { path: '/teacher/courses', name: 'TeacherCourses', component: stub },
-      { path: '/admin/teachers', name: 'AdminTeachers', component: stub },
+      { path: '/admin/users', name: 'AdminUsers', component: stub },
       { path: '/student/courses/:courseId', name: 'StudentCourse', component: stub },
     ],
   })

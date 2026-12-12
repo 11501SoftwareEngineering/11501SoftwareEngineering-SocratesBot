@@ -389,6 +389,11 @@ async def _ask_and_store(
                 "prompt_version": bounded.summary_prompt_version,
             },
         )
+        message_prompt = (
+            turn_prompts.ask_for_reason
+            if "ask_for_reason" in turn.prompt_versions
+            else reply_prompt
+        )
         message_id = await message_crud.save_exchange(
             db,
             session_id=session.id,
@@ -396,16 +401,8 @@ async def _ask_and_store(
             request_id=request_id,
             reply=text,
             goal_reached=goal_reached,
-            prompt_stage=(
-                turn_prompts.ask_for_reason.stage.value
-                if turn.move == "ask_for_reason"
-                else reply_prompt.stage.value
-            ),
-            prompt_version=(
-                turn_prompts.ask_for_reason.version
-                if turn.move == "ask_for_reason"
-                else reply_prompt.version
-            ),
+            prompt_stage=message_prompt.stage.value,
+            prompt_version=message_prompt.version,
             analysis={
                 "move": turn.move,
                 "status": turn.status,
@@ -468,6 +465,7 @@ async def read_history(
     *,
     user_id: UUID,
     session_id: UUID,
+    language: str | None = None,
 ) -> DialogueHistoryResponse:
     """Return one student's own dialogue.
 
@@ -475,7 +473,14 @@ async def read_history(
         HTTPException: 404 if the session is missing or belongs to someone else.
     """
     session, topic, messages = await _owned(db, user_id=user_id, session_id=session_id)
-    return _history(session, topic, messages)
+    result = _history(session, topic, messages)
+    if language and (topic.opening_message or "").strip() and result.messages:
+        from app.services.opening_translation import translated_opening
+
+        result.messages[0].content = await translated_opening(
+            db, session, topic, result.messages[0].content, language
+        )
+    return result
 
 
 async def send_reply(

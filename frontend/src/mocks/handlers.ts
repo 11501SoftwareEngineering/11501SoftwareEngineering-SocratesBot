@@ -19,6 +19,7 @@ import {
   newId,
   newInviteCode,
   secureRandomString,
+  type DbAiEvent,
   type DbCourse,
   type DbRole,
   type DbSession,
@@ -39,6 +40,98 @@ interface Info {
 }
 
 // ---------- 共用小工具 ----------
+
+/** 管理員主控台：分頁（page、page_size 跟真後端一樣從 1 開始、預設 20） */
+function paginate<T>(all: T[], url: URL) {
+  const page = Math.max(1, Number(url.searchParams.get('page') ?? 1))
+  const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('page_size') ?? 20)))
+  return {
+    items: all.slice((page - 1) * pageSize, page * pageSize),
+    total: all.length,
+    page,
+    page_size: pageSize,
+  }
+}
+
+/** 事件時間換成台北日期（YYYY-MM-DD），跟後端一樣用台北時間判斷日期範圍 */
+const taipeiDay = (iso: string) =>
+  new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })
+
+/** ?start=&end=（台北日期，兩端都包含）範圍內的 AI 事件 */
+function aiEventsInRange(url: URL) {
+  const start = url.searchParams.get('start')
+  const end = url.searchParams.get('end')
+  return db.aiEvents.filter((e) => {
+    const d = taipeiDay(e.started_at)
+    return (!start || d >= start) && (!end || d <= end)
+  })
+}
+
+/**
+ * AI 事件的統計，規則同後端：成功的呼叫缺少 token 或成本時那一項是 null；
+ * 失敗但沒有用量、還在進行中的呼叫不影響總和。失敗率 = 失敗 ÷ 已結束的呼叫。
+ */
+function aiTotals(events: DbAiEvent[]) {
+  const known = (pick: (e: DbAiEvent) => number | null, only?: (e: DbAiEvent) => boolean) => {
+    const rows = only ? events.filter(only) : events
+    if (rows.some((e) => e.status === 'success' && pick(e) === null)) return null
+    return rows.reduce((n, e) => n + (pick(e) ?? 0), 0)
+  }
+  const failed = events.filter((e) => e.status === 'failed').length
+  const completed = events.filter((e) => e.status !== 'pending').length
+  return {
+    request_count: events.length,
+    total_tokens: known((e) => e.total_tokens),
+    server_cost_usd: known(
+      (e) => e.cost_usd,
+      (e) => e.credential_source === 'server',
+    ),
+    teacher_cost_usd: known(
+      (e) => e.cost_usd,
+      (e) => e.credential_source === 'teacher',
+    ),
+    failed_count: failed,
+    failure_rate: completed ? failed / completed : null,
+  }
+}
+
+/** 帳號管理的分頁：超級管理員只放在「管理員」 */
+function adminTab(u: DbUser): 'USER' | 'TEACHER' | 'ADMIN' {
+  return u.role === 'SUPERADMIN' ? 'ADMIN' : u.role
+}
+
+/** 真後端的超級管理員是設定檔帳號，資料庫身分仍是 USER */
+function adminUserRow(u: DbUser) {
+  return {
+    id: u.id,
+    account_id: u.account_id,
+    name: u.name,
+    role: u.role === 'SUPERADMIN' ? 'USER' : u.role,
+    is_super_admin: u.role === 'SUPERADMIN',
+    must_change_password: u.must_change_password,
+    course_count:
+      db.courses.filter((c) => c.teacher_id === u.id).length +
+      db.members.filter((m) => m.user_id === u.id).length,
+    created_at: u.created_at,
+  }
+}
+
+function adminPerson(userId: string) {
+  const u = db.users.find((x) => x.id === userId)
+  return { id: userId, account_id: u?.account_id ?? '', name: u?.name ?? '' }
+}
+
+function adminCourseRow(c: DbCourse) {
+  return {
+    id: c.id,
+    name: c.name,
+    creator: adminPerson(c.teacher_id),
+    instructors: [adminPerson(c.teacher_id)],
+    student_count: db.members.filter((m) => m.course_id === c.id && m.role === 'student').length,
+    topic_count: db.topics.filter((t) => t.course_id === c.id).length,
+    created_at: c.created_at,
+  }
+}
 
 function fail(status: number, detail: unknown) {
   return HttpResponse.json({ detail }, { status })
@@ -98,6 +191,8 @@ function route(
   return http[method](`${BASE}${path}`, async (info) => {
     const mode = group ? scenarios.groups[group] : 'normal'
     await delay(scenarios.latency)
+    // 模擬系統更新中：所有 API（含 /health）都回 nginx 會回的 503 maintenance
+    if (scenarios.maintenance) return fail(503, 'maintenance')
     if (mode === 'pending') await delay('infinite')
     if (mode === 'slow') await delay(3000)
     if (mode === 'error') return fail(500, 'Internal Server Error')
@@ -125,6 +220,11 @@ function profile(user: DbUser) {
 // ---------- 課程身分與權限 ----------
 
 const userById = (id: string) => db.users.find((u) => u.id === id)
+
+/** 這個學生是否在課程黑名單中 */
+function isBlocked(courseId: string, userId: string) {
+  return db.blacklist.some((b) => b.course_id === courseId && b.user_id === userId)
+}
 
 function membership(
   user: DbUser,
@@ -164,6 +264,19 @@ function topicFor(user: DbUser, topicId: string | undefined) {
 }
 
 const sessionsOf = (topicId: string) => db.sessions.filter((s) => s.topic_id === topicId)
+
+/** 刪除課程和它的活動、對話、報告、總結、成員（老師刪課、管理員刪課、刪老師共用） */
+function deleteCourseData(courseId: string) {
+  const topicIds = db.topics.filter((t) => t.course_id === courseId).map((t) => t.id)
+  const sessionIds = db.sessions.filter((s) => topicIds.includes(s.topic_id)).map((s) => s.id)
+  db.reports = db.reports.filter((r) => !sessionIds.includes(r.session_id))
+  db.sessions = db.sessions.filter((s) => !topicIds.includes(s.topic_id))
+  db.summaries = db.summaries.filter((s) => !topicIds.includes(s.topic_id))
+  db.topics = db.topics.filter((t) => t.course_id !== courseId)
+  db.members = db.members.filter((m) => m.course_id !== courseId)
+  db.blacklist = db.blacklist.filter((b) => b.course_id !== courseId)
+  db.courses = db.courses.filter((c) => c.id !== courseId)
+}
 /** 對話 API 回傳的狀態是小寫的 outcome（open／completed／…），課程題目列表才用 IN_PROGRESS／COMPLETED */
 const dialogueStatus = (session: DbSession) =>
   session.status !== 'COMPLETED'
@@ -557,6 +670,11 @@ function conversationStatusJson(topic: DbTopic) {
 // ---------- 路由 ----------
 
 export const handlers = [
+  // ===== 健康檢查（前端在「系統更新中」時每 15 秒打一次）=====
+  route(null, 'get', '/health', () =>
+    HttpResponse.json({ status: 'ok', database: 'ok', redis: 'ok' }),
+  ),
+
   // ===== 登入、註冊、帳號 =====
   route('auth', 'post', '/auth/register', async ({ request }) => {
     const data = await body<{ account_id: string; password: string; name: string }>(request)
@@ -623,70 +741,247 @@ export const handlers = [
     return HttpResponse.json({ preferred_language: lang, message: 'Preferences updated' })
   }),
 
-  // ===== 管理員 =====
-  route('admin', 'get', '/admin/teachers', ({ request, empty }) => {
-    const user = authorize(request, ['SUPERADMIN'])
-    if (user instanceof Response) return user
-    const teachers = empty ? [] : db.users.filter((u) => u.role === 'TEACHER')
-    return HttpResponse.json(
-      teachers.map((t) => ({
-        id: t.id,
-        account_id: t.account_id,
-        name: t.name,
-        created_at: t.created_at,
-      })),
-    )
-  }),
-
-  route('admin', 'post', '/admin/teachers', async ({ request }) => {
+  // ===== 管理員主控台（帳號、課程、AI 用量；改名＋重設密碼） =====
+  route('adminConsole', 'get', '/admin/ai/teachers', ({ request, empty }) => {
     const admin = authorize(request, ['SUPERADMIN'])
     if (admin instanceof Response) return admin
-    const data = await body<{ account_id: string; name: string }>(request)
+    const url = new URL(request.url)
+    const events = empty ? [] : aiEventsInRange(url)
+    const ids = new Set([
+      ...db.users.filter((u) => u.role === 'TEACHER').map((u) => u.id),
+      ...events.map((e) => e.teacher_id),
+    ])
+    const rows = [...ids].map((id) => {
+      const mine = events.filter((e) => e.teacher_id === id)
+      const settings = db.aiSettings.find((s) => s.user_id === id)
+      return {
+        teacher: adminPerson(id),
+        api_key_configured: Boolean(settings?.api_key),
+        ...aiTotals(mine),
+        last_used_at: mine.reduce<string | null>(
+          (latest, e) => (latest === null || e.started_at > latest ? e.started_at : latest),
+          null,
+        ),
+      }
+    })
+    return HttpResponse.json(rows)
+  }),
+
+  route('adminConsole', 'get', '/admin/ai/events', ({ request, empty }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const url = new URL(request.url)
+    const teacherId = url.searchParams.get('teacher_id')
+    const courseId = url.searchParams.get('course_id')
+    const status = url.searchParams.get('status')
+    const stage = url.searchParams.get('stage')
+    if (status && !['success', 'failed'].includes(status)) return fail(422, 'Invalid status')
+    const matching = (empty ? [] : aiEventsInRange(url))
+      .filter((e) => !teacherId || e.teacher_id === teacherId)
+      .filter((e) => !courseId || e.course_id === courseId)
+      .filter((e) => !status || e.status === status)
+      .filter((e) => !stage || e.stage === stage)
+      .sort((x, y) => y.started_at.localeCompare(x.started_at))
+    const page = paginate(matching, url)
+    return HttpResponse.json({
+      ...page,
+      items: page.items.map(({ teacher_id, course_id, ...event }) => {
+        const course = db.courses.find((c) => c.id === course_id)
+        return {
+          ...event,
+          teacher: adminPerson(teacher_id),
+          course: course ? { id: course.id, name: course.name } : null,
+        }
+      }),
+      stats: aiTotals(matching),
+    })
+  }),
+
+  route('adminConsole', 'get', '/admin/users', ({ request, empty }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const url = new URL(request.url)
+    const role = url.searchParams.get('role') ?? 'USER'
+    if (!['USER', 'TEACHER', 'ADMIN'].includes(role)) return validationError('role', 'Invalid')
+    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+    const matching = empty
+      ? []
+      : db.users
+          .filter((u) => !q || `${u.account_id} ${u.name}`.toLowerCase().includes(q))
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    const counts = { USER: 0, TEACHER: 0, ADMIN: 0 }
+    for (const u of matching) counts[adminTab(u)] += 1
+    const selected = matching.filter((u) => adminTab(u) === role)
+    return HttpResponse.json({ ...paginate(selected.map(adminUserRow), url), counts })
+  }),
+
+  route('adminConsole', 'patch', '/admin/users/:userId', async ({ request, params }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const user = db.users.find((u) => u.id === params.userId)
+    if (!user) return fail(404, 'User not found')
+    if (user.role === 'SUPERADMIN') return fail(403, 'Cannot rename elevated admin account')
+    const name = ((await body<{ name: string }>(request)).name ?? '').trim()
+    if (!name || name.length > 128) return validationError('name', 'Invalid name')
+    user.name = name
+    return HttpResponse.json(adminUserRow(user))
+  }),
+
+  route('adminConsole', 'get', '/admin/users/:userId', ({ request, params }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const user = db.users.find((u) => u.id === params.userId)
+    if (!user) return fail(404, 'User not found')
+    const taught = db.courses
+      .filter((c) => c.teacher_id === user.id)
+      .map((c) => ({
+        course_id: c.id,
+        course_name: c.name,
+        course_role: 'TEACHER',
+        joined_at: null,
+        left_at: null,
+      }))
+    const joined = db.members
+      .filter((m) => m.user_id === user.id)
+      .map((m) => ({
+        course_id: m.course_id,
+        course_name: db.courses.find((c) => c.id === m.course_id)?.name ?? '',
+        course_role: m.role.toUpperCase(),
+        joined_at: m.joined_at,
+        left_at: null,
+      }))
+    return HttpResponse.json({ ...adminUserRow(user), courses: [...taught, ...joined] })
+  }),
+
+  route('adminConsole', 'post', '/admin/users/:userId/reset-password', ({ request, params }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const user = db.users.find((u) => u.id === params.userId)
+    if (!user) return fail(404, 'User not found')
+    if (user.role === 'SUPERADMIN') return fail(403, 'Cannot reset elevated admin account password')
+    user.password = generatePassword()
+    user.must_change_password = true
+    return HttpResponse.json({ password: user.password, message: 'Password reset' })
+  }),
+
+  // 建立學生或老師（共用）：產生一次性初始密碼
+  route('adminConsole', 'post', '/admin/users', async ({ request }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const data = await body<{ account_id: string; name: string; role: string }>(request)
     const account = (data.account_id ?? '').trim()
+    const name = (data.name ?? '').trim()
     if (!account) return validationError('account_id', 'Field required')
-    if (!(data.name ?? '').trim()) return validationError('name', 'Field required')
-    if (db.users.some((u) => u.account_id === account)) return fail(409, 'Account already exists')
+    if (!name) return validationError('name', 'Field required')
+    if (data.role !== 'USER' && data.role !== 'TEACHER') {
+      return validationError('role', "Input should be 'USER' or 'TEACHER'")
+    }
+    if (db.users.some((u) => u.account_id === account)) return fail(400, 'Account already exists')
     const password = generatePassword()
     db.users.push({
       id: newId('u'),
       account_id: account,
-      name: (data.name ?? '').trim(),
+      name,
       password,
-      role: 'TEACHER',
+      role: data.role,
       must_change_password: true,
       preferred_language: 'zh-TW',
       created_at: now(),
     })
-    return HttpResponse.json(
-      {
-        account_id: account,
-        name: (data.name ?? '').trim(),
-        role: ['TEACHER'],
-        password,
-        message: 'Teacher created',
-      },
-      { status: 201 },
-    )
+    return HttpResponse.json({
+      account_id: account,
+      name,
+      role: data.role,
+      password,
+      message: 'User created',
+    })
   }),
 
-  route('admin', 'delete', '/admin/teachers/:teacherId', ({ request, params }) => {
+  // 刪除學生或老師：學生的對話、報告、成員資格一起刪；老師建立的課程一起刪
+  route('adminConsole', 'delete', '/admin/users/:userId', ({ request, params }) => {
     const admin = authorize(request, ['SUPERADMIN'])
     if (admin instanceof Response) return admin
-    const index = db.users.findIndex((u) => u.id === params.teacherId && u.role === 'TEACHER')
-    if (index < 0) return fail(404, 'Teacher not found')
-    db.users.splice(index, 1)
+    const user = db.users.find((u) => u.id === params.userId)
+    if (!user) return fail(404, 'User not found')
+    if (user.role === 'SUPERADMIN') return fail(403, 'Cannot delete elevated admin account')
+    for (const course of db.courses.filter((c) => c.teacher_id === user.id)) {
+      deleteCourseData(course.id)
+    }
+    const sessionIds = db.sessions.filter((s) => s.student_id === user.id).map((s) => s.id)
+    db.reports = db.reports.filter((r) => !sessionIds.includes(r.session_id))
+    db.sessions = db.sessions.filter((s) => s.student_id !== user.id)
+    db.members = db.members.filter((m) => m.user_id !== user.id)
+    db.aiSettings = db.aiSettings.filter((a) => a.user_id !== user.id)
+    db.users = db.users.filter((u) => u.id !== user.id)
     return noContent()
   }),
 
-  route('admin', 'post', '/admin/teachers/:teacherId/reset-password', ({ request, params }) => {
+  route('adminConsole', 'get', '/admin/courses', ({ request, empty }) => {
     const admin = authorize(request, ['SUPERADMIN'])
     if (admin instanceof Response) return admin
-    const teacher = db.users.find((u) => u.id === params.teacherId && u.role === 'TEACHER')
-    if (!teacher) return fail(404, 'Teacher not found')
-    teacher.password = generatePassword()
-    teacher.must_change_password = true
-    return HttpResponse.json({ password: teacher.password, message: 'Password reset' })
+    const url = new URL(request.url)
+    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+    const all = empty
+      ? []
+      : db.courses
+          .filter((c) => !q || c.name.toLowerCase().includes(q))
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    return HttpResponse.json(paginate(all.map(adminCourseRow), url))
   }),
+
+  route('adminConsole', 'get', '/admin/courses/:courseId', ({ request, params }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const course = db.courses.find((c) => c.id === params.courseId)
+    if (!course) return fail(404, 'Course not found')
+    return HttpResponse.json({
+      ...adminCourseRow(course),
+      description: course.description,
+      invitation_code: course.invite_code,
+      members: db.members
+        .filter((m) => m.course_id === course.id)
+        .map((m) => ({
+          user: adminPerson(m.user_id),
+          role: m.role.toUpperCase(),
+          joined_at: m.joined_at,
+        })),
+      topics: db.topics
+        .filter((t) => t.course_id === course.id)
+        .map((t) => ({
+          id: t.id,
+          title: t.setup.topic,
+          stage: t.status,
+          session_count: db.sessions.filter((s) => s.topic_id === t.id).length,
+          created_at: t.created_at,
+        })),
+    })
+  }),
+
+  route('adminConsole', 'delete', '/admin/courses/:courseId', ({ request, params }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    if (!db.courses.some((c) => c.id === params.courseId)) return fail(404, 'Course not found')
+    deleteCourseData(String(params.courseId))
+    return noContent()
+  }),
+
+  // 將學生或助教退出課程（假資料沒有記退出時間，直接拿掉成員資格）
+  route(
+    'adminConsole',
+    'delete',
+    '/admin/courses/:courseId/members/:userId',
+    ({ request, params }) => {
+      const admin = authorize(request, ['SUPERADMIN'])
+      if (admin instanceof Response) return admin
+      if (!db.courses.some((c) => c.id === params.courseId)) return fail(404, 'Course not found')
+      const index = db.members.findIndex(
+        (m) => m.course_id === params.courseId && m.user_id === params.userId,
+      )
+      if (index < 0) return fail(404, 'Member not found')
+      db.members.splice(index, 1)
+      return noContent()
+    },
+  ),
 
   // ===== 課程 =====
   route('courses', 'get', '/courses', ({ request, empty }) => {
@@ -719,6 +1014,36 @@ export const handlers = [
       { ...courseJson(course, { role: 'teacher', permissions: [] }), message: 'Course created' },
       { status: 201 },
     )
+  }),
+
+  // 黑名單（後端 PR #320）：老師查自己課程的黑名單，新到舊；帶 course_id 只列那門課。
+  // 固定路徑要放在 /courses/:courseId 前面，不然 blacklist 會被當成課程 id。
+  route('members', 'get', '/courses/blacklist', ({ request, empty }) => {
+    const user = authorize(request, ['TEACHER'])
+    if (user instanceof Response) return user
+    const courseId = new URL(request.url).searchParams.get('course_id')
+    const mine = db.courses.filter((c) => c.teacher_id === user.id)
+    if (courseId && !mine.some((c) => c.id === courseId)) return fail(404, 'Course not found')
+    const list = empty
+      ? []
+      : db.blacklist
+          .filter((b) =>
+            courseId ? b.course_id === courseId : mine.some((c) => c.id === b.course_id),
+          )
+          .sort((a, b) => b.blocked_at.localeCompare(a.blocked_at))
+          .map((b) => {
+            const u = userById(b.user_id)
+            return {
+              course_id: b.course_id,
+              course_name: db.courses.find((c) => c.id === b.course_id)?.name ?? '',
+              user_id: b.user_id,
+              account_id: u?.account_id ?? '',
+              name: u?.name ?? '',
+              blocked_at: b.blocked_at,
+              blocked_by: b.blocked_by,
+            }
+          })
+    return HttpResponse.json(list)
   }),
 
   route('courses', 'get', '/courses/:courseId', ({ request, params }) => {
@@ -763,14 +1088,7 @@ export const handlers = [
     const course = db.courses.find((c) => c.id === params.courseId)
     if (!course) return noContent()
     if (course.teacher_id !== user.id) return fail(403, 'Not the course teacher')
-    const topicIds = db.topics.filter((t) => t.course_id === course.id).map((t) => t.id)
-    const sessionIds = db.sessions.filter((s) => topicIds.includes(s.topic_id)).map((s) => s.id)
-    db.reports = db.reports.filter((r) => !sessionIds.includes(r.session_id))
-    db.sessions = db.sessions.filter((s) => !topicIds.includes(s.topic_id))
-    db.summaries = db.summaries.filter((s) => !topicIds.includes(s.topic_id))
-    db.topics = db.topics.filter((t) => t.course_id !== course.id)
-    db.members = db.members.filter((m) => m.course_id !== course.id)
-    db.courses = db.courses.filter((c) => c.id !== course.id)
+    deleteCourseData(course.id)
     return noContent()
   }),
 
@@ -785,6 +1103,7 @@ export const handlers = [
     const access = membership(user, course)
     if (access?.role === 'student') return fail(400, 'Already enrolled in this course')
     if (access) return fail(400, 'Already a teacher or TA of this course')
+    if (isBlocked(course.id, user.id)) return fail(400, 'Blacklisted from this course')
     db.members.push({
       course_id: course.id,
       user_id: user.id,
@@ -879,6 +1198,43 @@ export const handlers = [
     return noContent()
   }),
 
+  // ===== 黑名單（後端 PR #320） =====
+  route('members', 'post', '/courses/:courseId/blacklist', async ({ request, params }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const found = courseFor(user, params.courseId)
+    if (found instanceof Response) return found
+    const [course, access] = found
+    if (access.role !== 'teacher') return fail(403, 'Course teacher required')
+    const data = await body<{ user_id: string }>(request)
+    const target = userById(data.user_id ?? '')
+    if (target?.role !== 'USER') return fail(404, 'Student not found')
+    const m = db.members.find((x) => x.course_id === course.id && x.user_id === target.id)
+    if (m?.role === 'ta') return fail(400, 'Only students can be blacklisted')
+    // 還在課程裡就同時移出；已經在黑名單就不動（冪等）
+    db.members = db.members.filter((x) => x !== m)
+    if (!isBlocked(course.id, target.id))
+      db.blacklist.push({
+        course_id: course.id,
+        user_id: target.id,
+        blocked_at: now(),
+        blocked_by: user.id,
+      })
+    return noContent()
+  }),
+
+  route('members', 'delete', '/courses/:courseId/blacklist/:userId', ({ request, params }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const found = courseFor(user, params.courseId)
+    if (found instanceof Response) return found
+    if (found[1].role !== 'teacher') return fail(403, 'Course teacher required')
+    db.blacklist = db.blacklist.filter(
+      (b) => !(b.course_id === params.courseId && b.user_id === params.userId),
+    )
+    return noContent()
+  }),
+
   route('members', 'post', '/courses/:courseId/tas', async ({ request, params }) => {
     const user = authorize(request)
     if (user instanceof Response) return user
@@ -899,6 +1255,8 @@ export const handlers = [
     if (target.role !== 'USER') return fail(400, 'Teacher accounts cannot be TAs')
     const existing = db.members.find((m) => m.course_id === course.id && m.user_id === target.id)
     if (existing?.role === 'ta') return fail(400, 'Already a TA of this course')
+    if (isBlocked(course.id, target.id))
+      return fail(400, 'User is blacklisted; unblock before assigning as TA')
     const ALL: TaPermission[] = ['edit_topics', 'view_reports', 'edit_summary', 'view_members']
     // 沒給權限 = 四項全開（跟真後端一樣）
     const permissions = data.permissions ? ALL.filter((p) => data.permissions!.includes(p)) : ALL

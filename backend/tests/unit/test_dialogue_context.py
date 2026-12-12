@@ -24,6 +24,8 @@ from app.services.token_budget import (
 pytestmark = pytest.mark.anyio
 
 MODEL_ID = "openai/gpt-4o-mini"
+# Keep the history window under test stable when the output reservation changes.
+CONSTRAINED_CONTEXT_BUDGET = 2_300 + prompt_for(PromptStage.DIALOGUE).max_output_tokens
 
 
 @pytest.fixture
@@ -86,7 +88,9 @@ def _history(turns: int) -> list[DialogueMessage]:
 async def test_old_complete_turns_are_summarized_and_latest_input_is_kept(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", 4_300)
+    monkeypatch.setattr(
+        settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", CONSTRAINED_CONTEXT_BUDGET
+    )
     client = SummaryClient()
     topic = _topic()
     messages = _history(10)
@@ -130,7 +134,9 @@ async def test_old_complete_turns_are_summarized_and_latest_input_is_kept(
 async def test_oversized_latest_message_is_rejected_before_summary_call(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", 4_300)
+    monkeypatch.setattr(
+        settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", CONSTRAINED_CONTEXT_BUDGET
+    )
     client = SummaryClient()
 
     with pytest.raises(ContextWindowExceeded, match="Latest message"):
@@ -169,7 +175,9 @@ def test_unknown_model_fails_closed_before_any_estimate() -> None:
 async def test_invalid_summary_output_is_a_model_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", 4_300)
+    monkeypatch.setattr(
+        settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", CONSTRAINED_CONTEXT_BUDGET
+    )
 
     class InvalidSummaryClient(SummaryClient):
         async def complete_object(self, **kwargs):
@@ -201,7 +209,9 @@ async def test_default_model_builds_the_full_context(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     default_model = Settings.model_fields["OPENAI_MODEL"].default
-    monkeypatch.setattr(settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", 4_300)
+    monkeypatch.setattr(
+        settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", CONSTRAINED_CONTEXT_BUDGET
+    )
     client = SummaryClient()
 
     context = await build_bounded_context(

@@ -157,6 +157,10 @@ class ModelCallError(Exception):
         ai_diagnostics.emit(
             "call_failed", reason=self.reason, provider_status=status_code
         )
+        if status_code == 200:
+            # The provider answered but the output was rejected: the attempt
+            # row says success until it is marked here.
+            ai_usage.flag_output_failure(self.reason)
         super().__init__("model call failed")
 
 
@@ -181,14 +185,16 @@ class TaskLimits:
 
 # Course setup is time-boxed and may use low reasoning; everything else keeps the
 # general budget. Values follow the prototype's structured-request settings.
-DESIGN_LIMITS = TaskLimits(timeout_s=90.0, max_tokens=6400, low_reasoning=True)
-DEFAULT_LIMITS = TaskLimits(timeout_s=60.0, max_tokens=4500, low_reasoning=False)
+DESIGN_LIMITS = TaskLimits(timeout_s=90.0, max_tokens=9600, low_reasoning=True)
+DEFAULT_LIMITS = TaskLimits(timeout_s=60.0, max_tokens=6750, low_reasoning=False)
 DESIGN_SCHEMA_NAME = "inquiry_setup"
 
 
 def limits_for(name: str) -> TaskLimits:
+    if name == "dialogue_opening_translation":
+        return TaskLimits(timeout_s=45.0, max_tokens=3600, low_reasoning=True)
     if name == "inquiry_opening":
-        return TaskLimits(timeout_s=45.0, max_tokens=1200, low_reasoning=True)
+        return TaskLimits(timeout_s=45.0, max_tokens=1800, low_reasoning=True)
     return DESIGN_LIMITS if name == DESIGN_SCHEMA_NAME else DEFAULT_LIMITS
 
 
@@ -405,6 +411,7 @@ class OpenAIChatClient:
                 )
         except TimeoutError:
             logger.info("model provider timed out")
+            await ai_usage.fail_last("timeout")
             raise ModelTimeoutError() from None
         if response.status_code >= 400:
             logger.info("model provider status %s", response.status_code)
@@ -467,6 +474,7 @@ class OpenAIChatClient:
             logger.error("ai_usage_start_unavailable task=%s", usage_task)
             raise ModelCallError(503, reason="usage_record_start_failed") from None
         current_response = None
+        failure = ai_usage.CANCELLED
         started = time.perf_counter()
         ai_diagnostics.emit(
             "provider_dispatch",
@@ -490,11 +498,25 @@ class OpenAIChatClient:
                     event_id=event_id,
                     secret=headers["Authorization"].removeprefix("Bearer "),
                 )
+        except httpx.TimeoutException:
+            # httpx's own timeout can fire just before the task deadline.
+            logger.info("model provider timed out")
+            failure = "timeout"
+            raise ModelTimeoutError() from None
         except httpx.HTTPError:
             logger.info("model provider status unavailable")
+            failure = "transport_error"
             raise ModelCallError(None, reason="transport_error") from None
         finally:
-            await ai_usage.finish(event_id, current_response)
+            # Shielded: a second cancellation must not leave the row pending.
+            await asyncio.shield(
+                ai_usage.finish(
+                    event_id,
+                    current_response,
+                    latency_ms=round((time.perf_counter() - started) * 1000),
+                    failure=failure,
+                )
+            )
         assert current_response is not None
         return current_response
 

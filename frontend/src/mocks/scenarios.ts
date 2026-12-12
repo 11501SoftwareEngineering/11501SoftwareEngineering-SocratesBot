@@ -16,7 +16,7 @@ export const SCENARIO_LABELS: Record<ScenarioMode, string> = {
 
 export const API_GROUPS = {
   auth: '登入／註冊／帳號',
-  admin: '管理員：老師帳號',
+  adminConsole: '管理員：總覽、帳號、課程',
   courses: '課程列表、課程資訊',
   topics: '探究活動列表',
   members: '課程成員、助教',
@@ -31,6 +31,8 @@ export type ApiGroup = keyof typeof API_GROUPS
 
 interface ScenarioState {
   groups: Record<ApiGroup, ScenarioMode>
+  /** 模擬系統更新中：所有 API 都回 503 {"detail": "maintenance"}，關掉後 /health 恢復 200 */
+  maintenance: boolean
   /** 每個請求固定加上的延遲（毫秒），模擬真實網路 */
   latency: number
   /** AI 回覆逐字顯示的速度（每個字幾毫秒） */
@@ -43,7 +45,7 @@ function defaults(): ScenarioState {
   const groups = Object.fromEntries(
     Object.keys(API_GROUPS).map((key) => [key, 'normal']),
   ) as Record<ApiGroup, ScenarioMode>
-  return { groups, latency: 300, typingSpeed: 30 }
+  return { groups, maintenance: false, latency: 300, typingSpeed: 30 }
 }
 
 function load(): ScenarioState {

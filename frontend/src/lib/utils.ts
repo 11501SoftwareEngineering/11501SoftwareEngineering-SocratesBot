@@ -31,6 +31,8 @@ export function cn(...inputs: ClassValue[]) {
 // 後端新增錯誤訊息時，把英文原文加進來，再到語言檔加上翻譯。
 // 用 [英文原文, key] 的清單建 Map（不用物件屬性，避免 SonarCloud 把含 password 的屬性誤判成寫死的密碼）
 const API_ERROR_KEYS = new Map<string, string>([
+  // 系統更新中（nginx 在後端暫時不在時回 503 maintenance；畫面上方另有橫幅）
+  ['maintenance', 'maintenance'],
   ['Invalid account or password', 'invalidLogin'],
   ['Account already exists', 'accountExists'],
   ['Account name reserved', 'accountReserved'],
@@ -69,6 +71,10 @@ const API_ERROR_KEYS = new Map<string, string>([
   ['Admins cannot be TAs', 'adminCannotBeTa'],
   ['Teacher accounts cannot be TAs', 'teacherCannotBeTa'],
   ['Already a TA of this course', 'alreadyTa'],
+  ['Blacklisted from this course', 'blacklisted'],
+  ['User is blacklisted; unblock before assigning as TA', 'blacklistedTa'],
+  ['Only students can be blacklisted', 'onlyStudentsBlacklist'],
+  ['Student not found', 'studentNotFound'],
   ['Already a teacher or TA of this course', 'alreadyStaff'],
   ['TA not found', 'taNotFound'],
   ['Teacher API key cannot be read', 'apiKeyUnreadable'],
@@ -97,6 +103,12 @@ const API_ERROR_KEYS = new Map<string, string>([
   ['Dialogue is not report-eligible', 'sessionNotCompleted'],
   ['Dialogue changed while replying', 'dialogueChanged'],
   ['Internal Server Error', 'server'],
+  // 後端 504：AI 產生課程設定逾時（45 秒）。第二筆是 OpenAPI 文件裡的摘要標題，一併收進來
+  [
+    'Course setup took longer than 45 seconds and was stopped. Your input was kept; try again or shorten the description.',
+    'generationTimeout',
+  ],
+  ['Model generation timed out', 'generationTimeout'],
 ])
 
 /** 後端訊息裡帶變數的（權限名稱、缺少的欄位），用開頭比對 */
@@ -111,7 +123,12 @@ function apiErrorPatternKey(detail: string) {
 // `catch (err: any)` 去猜 err.response.data.detail 長怎樣。
 export function getApiErrorMessage(error: unknown, fallback?: string): string {
   if (axios.isAxiosError(error)) {
-    if (!error.response) return translate('errors.network')
+    if (!error.response) {
+      // 請求逾時（axios timeout）跟真的連不上要分開講
+      if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
+        return translate('errors.timeout')
+      return translate('errors.network')
+    }
     const detail = error.response.data?.detail
     if (typeof detail === 'string') {
       if (detail === 'Request validation failed') return translate('errors.validation')
@@ -120,10 +137,39 @@ export function getApiErrorMessage(error: unknown, fallback?: string): string {
     }
     // FastAPI 欄位驗證錯誤（422）的 detail 是陣列
     if (Array.isArray(detail)) return translate('errors.validation')
+    // 沒有 detail 的閘道錯誤（例如 nginx 的 HTML 錯誤頁）：504 是逾時，502／503 是暫時無法使用
+    if (error.response.status === 504) return translate('errors.timeout')
+    if (error.response.status === 502 || error.response.status === 503)
+      return translate('errors.unavailable')
   }
+  // 串流閒置逾時（useChatStream 丟出的 StreamTimeoutError；用名稱判斷，避免 lib 反向依賴 composables）
+  if (error instanceof Error && error.name === 'StreamTimeoutError')
+    return translate('errors.streamTimeout')
   return fallback ?? translate('errors.generic')
 }
+/** 日期時間顯示成 YYYY-MM-DD HH:mm（台北時區） */
+export function formatDateTime(value: string | null | undefined) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString('sv-SE', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+}
+
 /** 日期顯示成 YYYY-MM-DD（台北時區） */
+/** 網址上的 ?page=：只接受 1 以上的整數，其他（2.5、Infinity、abc、沒有）都是第 1 頁 */
+export function parsePage(value: unknown): number {
+  const page = Number(value)
+  return Number.isInteger(page) && page >= 1 ? page : 1
+}
+
 export function formatDate(value: string | null | undefined) {
   if (!value) return ''
   const date = new Date(value)

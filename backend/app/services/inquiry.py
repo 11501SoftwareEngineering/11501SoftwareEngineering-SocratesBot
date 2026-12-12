@@ -351,7 +351,7 @@ async def create_inquiry_topic(
     model_id = payload.model_id or await effective_default_model(db, course.created_by)
     if payload.model_id is not None:
         await _require_catalog_model(db, model_id)
-    api_key = await openrouter_api_key(db, course.created_by)
+    api_key = await openrouter_api_key(db, course.created_by, course_id=course.id)
     prompt = prompt_for(PromptStage.INQUIRY_DESIGN)
     generated, feedback = await _design(
         model_id,

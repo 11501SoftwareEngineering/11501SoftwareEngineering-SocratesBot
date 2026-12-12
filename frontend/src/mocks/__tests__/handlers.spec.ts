@@ -409,6 +409,51 @@ describe('假後端（v0.2）', () => {
     expect(already.data.detail).toBe('Already a TA of this course')
   })
 
+  it('黑名單（#306）：被封鎖的學生不能用代碼加入、不能當助教；解除後可以再用代碼加入', async () => {
+    const { token } = await login('wang')
+    const post = (path: string, data: object) =>
+      call(path, { method: 'POST', token, body: JSON.stringify(data) })
+
+    // 初始資料：s013 在哲學概論的黑名單
+    const list = await call('/courses/blacklist?course_id=c-phil', { token })
+    expect(list.data).toEqual([expect.objectContaining({ account_id: 's013', name: '謝宜蓁' })])
+    const blocked = await login('s013')
+    const join = await call('/courses/join', {
+      method: 'POST',
+      token: blocked.token,
+      body: JSON.stringify({ invite_code: 'PHSP3456' }),
+    })
+    expect(join.data.detail).toBe('Blacklisted from this course')
+
+    // 移除時勾「同時加入黑名單」：移出課程＋加入黑名單；之後不能指派成助教
+    const s001 = db.users.find((u) => u.account_id === 's001')!
+    expect((await post('/courses/c-phil/blacklist', { user_id: s001.id })).res.status).toBe(204)
+    expect(db.members.some((m) => m.course_id === 'c-phil' && m.user_id === s001.id)).toBe(false)
+    const ta = await post('/courses/c-phil/tas', { account_id: 's001', check: true })
+    expect(ta.data.detail).toBe('User is blacklisted; unblock before assigning as TA')
+    const taOnly = await post('/courses/c-phil/blacklist', { user_id: 'u-s11' })
+    expect(taOnly.data.detail).toBe('Only students can be blacklisted')
+
+    // 列表新到舊；不帶 course_id 列老師所有課程的；不是自己的課 404；學生查 403
+    const ordered = await call('/courses/blacklist?course_id=c-phil', { token })
+    expect(ordered.data.map((b: { account_id: string }) => b.account_id)).toEqual(['s001', 's013'])
+    expect((await call('/courses/blacklist', { token })).data).toHaveLength(2)
+    expect((await call('/courses/blacklist?course_id=c-nope', { token })).res.status).toBe(404)
+    expect((await call('/courses/blacklist', { token: blocked.token })).res.status).toBe(403)
+
+    // 解除黑名單：不會自動回到課程，之後可以再用代碼加入
+    const lift = await call('/courses/c-phil/blacklist/u-s13', { method: 'DELETE', token })
+    expect(lift.res.status).toBe(204)
+    expect(db.blacklist.some((b) => b.user_id === 'u-s13')).toBe(false)
+    expect((await call('/courses/c-phil', { token: blocked.token })).res.status).toBe(404)
+    const rejoin = await call('/courses/join', {
+      method: 'POST',
+      token: blocked.token,
+      body: JSON.stringify({ invite_code: 'PHSP3456' }),
+    })
+    expect(rejoin.res.status).toBe(201)
+  })
+
   it('課程列表跟真後端一樣回傳舊的 status：老師結束對話後還是 IN_PROGRESS', async () => {
     const student = await login('s004')
     await call('/topics/t-ai/sessions', { method: 'POST', token: student.token })
@@ -430,5 +475,152 @@ describe('假後端（v0.2）', () => {
     const { data } = await call('/courses/c-phil/topics', { token })
     const topic = data.topics.find((t: { topic_id: string }) => t.topic_id === 't-ai')
     expect(topic).toMatchObject({ answered_count: 10, student_count: 10 })
+  })
+
+  it('模擬系統更新中：所有 API（含 /health）回 503 maintenance，關掉後恢復', async () => {
+    expect((await call('/health')).data).toMatchObject({ status: 'ok' })
+    scenarios.maintenance = true
+    const down = await call('/health')
+    expect(down.res.status).toBe(503)
+    expect(down.data).toEqual({ detail: 'maintenance' })
+    expect((await call('/courses')).res.status).toBe(503)
+    scenarios.maintenance = false
+    expect((await call('/health')).res.status).toBe(200)
+  })
+})
+
+describe('假後端：管理員主控台', () => {
+  it('帳號列表分成學生／老師／管理員，回傳各分頁人數；非管理員回 403', async () => {
+    const { token } = await login('admin')
+    const students = await call('/admin/users', { token })
+    expect(students.res.status).toBe(200)
+    const ids = students.data.items.map((u: { account_id: string }) => u.account_id)
+    expect(ids).not.toContain('admin')
+    expect(students.data.counts.ADMIN).toBe(1)
+    expect(students.data.total).toBe(students.data.counts.USER)
+
+    const admins = await call('/admin/users?role=ADMIN', { token })
+    expect(admins.data.items.map((u: { account_id: string }) => u.account_id)).toEqual(['admin'])
+
+    const teachers = await call('/admin/users?role=TEACHER', { token })
+    expect(teachers.data.items.every((u: { role: string }) => u.role === 'TEACHER')).toBe(true)
+
+    const paged = await call('/admin/users?page=2&page_size=5', { token })
+    expect(paged.data).toMatchObject({ page: 2, page_size: 5 })
+    expect(paged.data.items).toHaveLength(5)
+
+    const found = await call('/admin/users?q=s001', { token })
+    expect(found.data.items.map((u: { account_id: string }) => u.account_id)).toEqual(['s001'])
+    expect(found.data.counts).toEqual({ USER: 1, TEACHER: 0, ADMIN: 0 })
+
+    const teacher = await login('wang')
+    expect((await call('/admin/users', { token: teacher.token })).res.status).toBe(403)
+  })
+
+  it('可以改學生姓名；空白回 422；管理員不能改', async () => {
+    const { token } = await login('admin')
+    const student = db.users.find((u) => u.account_id === 's001')!
+    const renamed = await call(`/admin/users/${student.id}`, {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify({ name: ' 新名字 ' }),
+    })
+    expect(renamed.res.status).toBe(200)
+    expect(student.name).toBe('新名字')
+    const blank = await call(`/admin/users/${student.id}`, {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify({ name: '  ' }),
+    })
+    expect(blank.res.status).toBe(422)
+    const self = await call('/admin/users/u-admin', {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify({ name: 'x' }),
+    })
+    expect(self.res.status).toBe(403)
+  })
+
+  it('重設學生密碼後，舊密碼不能登入、要改密碼；管理員本身不能重設', async () => {
+    const { token } = await login('admin')
+    const student = db.users.find((u) => u.account_id === 's001')!
+    const reset = await call(`/admin/users/${student.id}/reset-password`, {
+      method: 'POST',
+      token,
+    })
+    expect(reset.res.status).toBe(200)
+    expect((await login('s001')).res.status).toBe(401)
+    expect(student.must_change_password).toBe(true)
+
+    const self = await call('/admin/users/u-admin/reset-password', { method: 'POST', token })
+    expect(self.res.status).toBe(403)
+  })
+
+  it('AI 老師使用狀況：每位老師一列，包含沒設定 API、沒有用量的老師', async () => {
+    const { token } = await login('admin')
+    const { res, data } = await call('/admin/ai/teachers', { token })
+    expect(res.status).toBe(200)
+    type Row = { teacher: { account_id: string }; api_key_configured: boolean }
+    const byAccount = Object.fromEntries(data.map((r: Row) => [r.teacher.account_id, r]))
+    expect(Object.keys(byAccount).sort()).toEqual(['chen', 'lin', 'wang'])
+    expect(byAccount.wang.api_key_configured).toBe(true)
+    expect(byAccount.chen).toMatchObject({
+      api_key_configured: false,
+      request_count: 0,
+      failure_rate: null,
+      last_used_at: null,
+    })
+    // 林老師只用系統 key
+    expect(byAccount.lin.teacher_cost_usd).toBe(0)
+    expect(byAccount.lin.server_cost_usd).toBeGreaterThan(0)
+    // 日期範圍外沒有用量，但老師還是列出來
+    const { data: future } = await call('/admin/ai/teachers?start=2030-01-01', { token })
+    expect(future).toHaveLength(3)
+    expect(future.every((r: { request_count: number }) => r.request_count === 0)).toBe(true)
+  })
+
+  it('AI 事件列表：新的在前、可篩選，統計跟著篩選', async () => {
+    const { token } = await login('admin')
+    const { res, data } = await call('/admin/ai/events?page_size=5', { token })
+    expect(res.status).toBe(200)
+    expect(data.items).toHaveLength(5)
+    expect(data.total).toBe(data.stats.request_count)
+    const times = data.items.map((e: { started_at: string }) => e.started_at)
+    expect(times).toEqual([...times].sort().reverse())
+    expect(data.items[0].status).toBe('pending')
+    expect(data.items[0].teacher.account_id).toBeTruthy()
+
+    const { data: failed } = await call('/admin/ai/events?status=failed', { token })
+    expect(failed.items.length).toBeGreaterThan(0)
+    expect(failed.items.every((e: { status: string }) => e.status === 'failed')).toBe(true)
+    expect(failed.stats.failure_rate).toBe(1)
+
+    const { data: lin } = await call('/admin/ai/events?teacher_id=u-lin&stage=report', { token })
+    expect(
+      lin.items.every(
+        (e: { teacher: { id: string }; stage: string }) =>
+          e.teacher.id === 'u-lin' && e.stage === 'report',
+      ),
+    ).toBe(true)
+    expect(lin.stats.teacher_cost_usd).toBe(0)
+
+    const { data: all } = await call('/admin/ai/events?page_size=100', { token })
+    const courseId = all.items.find((e: { course: { id: string } | null }) => e.course)!.course.id
+    const { data: inCourse } = await call(`/admin/ai/events?course_id=${courseId}`, { token })
+    expect(inCourse.total).toBeGreaterThan(0)
+    expect(
+      inCourse.items.every((e: { course: { id: string } | null }) => e.course?.id === courseId),
+    ).toBe(true)
+
+    const { res: bad } = await call('/admin/ai/events?status=pending', { token })
+    expect(bad.status).toBe(422)
+  })
+
+  it('課程詳情包含成員與活動', async () => {
+    const { token } = await login('admin')
+    const { data } = await call('/admin/courses/c-phil', { token })
+    expect(data.members.length).toBeGreaterThan(0)
+    expect(data.topics.length).toBeGreaterThan(0)
+    expect(data.creator.account_id).toBe('wang')
   })
 })

@@ -116,12 +116,26 @@ export interface CourseMember {
   permissions: TaPermission[]
 }
 
+/** 黑名單中的學生（GET /courses/blacklist，只有老師能查自己課程的） */
+export interface BlockedStudent {
+  course_id: string
+  course_name: string
+  user_id: string
+  account_id: string
+  name: string
+  /** 加入黑名單的時間 */
+  blocked_at: string
+  /** 執行封鎖的老師；那個帳號刪除後是 null */
+  blocked_by: string | null
+}
+
 export const courseKeys = {
   all: ['courses'] as const,
   detail: (courseId: string) => ['courses', courseId] as const,
   topics: (courseId: string) => ['courses', courseId, 'topics'] as const,
   members: (courseId: string, role?: 'student' | 'ta') =>
     ['courses', courseId, 'members', role ?? 'all'] as const,
+  blacklist: (courseId: string) => ['courses', courseId, 'members', 'blacklist'] as const,
 }
 
 export const coursesApi = {
@@ -167,6 +181,21 @@ export const coursesApi = {
   },
   removeStudent(courseId: string, userId: string) {
     return apiClient.delete(`/courses/${enc(courseId)}/students/${enc(userId)}`)
+  },
+  /** 這門課的黑名單，新到舊（後端不帶 course_id 會回老師所有課程的，這裡一律帶） */
+  async blacklist(courseId: string) {
+    const res = await apiClient.get<BlockedStudent[]>('/courses/blacklist', {
+      params: { course_id: courseId },
+    })
+    return res.data
+  },
+  /** 加入黑名單：學生還在課程裡就同時移出；之後不能用課程代碼加入 */
+  block(courseId: string, userId: string) {
+    return apiClient.post(`/courses/${enc(courseId)}/blacklist`, { user_id: userId })
+  },
+  /** 解除黑名單：學生之後可以再用課程代碼加入（不會自動回到課程） */
+  unblock(courseId: string, userId: string) {
+    return apiClient.delete(`/courses/${enc(courseId)}/blacklist/${enc(userId)}`)
   },
   /**
    * 指派助教。check: true 只檢查、不寫入：回傳那個帳號的姓名（給確認視窗顯示），

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import tomllib
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal, TypedDict
@@ -28,12 +29,16 @@ from app.models.message import DialogueMessage
 from app.models.topic import Topic
 from app.services import ai_diagnostics
 from app.services.dialogue_progress import (
+    MAX_EVIDENCE_PER_UPDATE,
+    MAX_SNAPSHOT_EVIDENCE,
     defer_unordered_response,
     empty_progress,
-    reset_milestones,
+    evidence_reference_issues,
+    merge_progress,
+    sample_progress_evidence,
     validate_progress,
 )
-from app.services.model_client import ModelCallError, ModelClient
+from app.services.model_client import ModelCallError, ModelClient, limits_for
 from app.services.token_budget import (
     ContextWindowExceeded,
     estimate_total_request_tokens,
@@ -85,6 +90,10 @@ class EvidenceOut(_Output):
     )
 
 
+SnapshotEvidence = Annotated[list[EvidenceOut], Field(max_length=MAX_SNAPSHOT_EVIDENCE)]
+UpdateEvidence = Annotated[list[EvidenceOut], Field(max_length=MAX_EVIDENCE_PER_UPDATE)]
+
+
 class ProgressOut(_Output):
     position: MilestoneOut
     reason: MilestoneOut
@@ -92,20 +101,39 @@ class ProgressOut(_Output):
     response: MilestoneOut
     current_position: str = Field(max_length=1400)
     reasoned_uncertainty: str = Field(max_length=1400)
-    definitions: list[EvidenceOut] = Field(max_length=10)
-    reasons: list[EvidenceOut] = Field(max_length=10)
-    assumptions: list[EvidenceOut] = Field(max_length=10)
-    alternatives: list[EvidenceOut] = Field(max_length=10)
-    counterexamples: list[EvidenceOut] = Field(max_length=10)
-    revisions_or_defences: list[EvidenceOut] = Field(max_length=10)
+    definitions: SnapshotEvidence
+    reasons: SnapshotEvidence
+    assumptions: SnapshotEvidence
+    alternatives: SnapshotEvidence
+    counterexamples: SnapshotEvidence
+    revisions_or_defences: SnapshotEvidence
     unresolved_questions: list[str] = Field(max_length=10)
     focal_tension_connection: str = Field(max_length=1400)
     dialogue_movement: str = Field(max_length=1400)
     stalled_turns: int = Field(ge=0, le=15)
 
 
+class ProgressDelta(_Output):
+    position: MilestoneOut | None
+    reason: MilestoneOut | None
+    examination: MilestoneOut | None
+    response: MilestoneOut | None
+    current_position: Annotated[str, Field(max_length=1400)] | None
+    reasoned_uncertainty: Annotated[str, Field(max_length=1400)] | None
+    definitions: UpdateEvidence | None
+    reasons: UpdateEvidence | None
+    assumptions: UpdateEvidence | None
+    alternatives: UpdateEvidence | None
+    counterexamples: UpdateEvidence | None
+    revisions_or_defences: UpdateEvidence | None
+    unresolved_questions: Annotated[list[str], Field(max_length=10)] | None
+    focal_tension_connection: Annotated[str, Field(max_length=1400)] | None
+    dialogue_movement: Annotated[str, Field(max_length=1400)] | None
+    stalled_turns: Annotated[int, Field(ge=0, le=15)] | None
+
+
 class StatusOut(_Output):
-    progress: ProgressOut
+    progress: ProgressDelta
     status: Literal[
         "continue",
         "ready",
@@ -196,7 +224,12 @@ VALIDITY_SCHEMA = _obj(
 ASK_FOR_REASON_SCHEMA = _obj({"hint": _STRING})
 STATUS_SCHEMA = _obj(
     {
-        "progress": _PROGRESS,
+        "progress": _obj(
+            {
+                key: {"anyOf": [schema, {"type": "null"}]}
+                for key, schema in _PROGRESS["properties"].items()
+            }
+        ),
         "status": _enum(STATUSES),
         "safetyLevel": _enum(SAFETY_LEVELS),
     }
@@ -240,7 +273,11 @@ def unrelated_reply(language: str, reason: str = "") -> str:
 
 
 def _move_of(message: DialogueMessage) -> str | None:
-    return ((message.generation_meta or {}).get("analysis") or {}).get("move")
+    meta = message.generation_meta or {}
+    move = (meta.get("analysis") or {}).get("move")
+    if move == "ask_for_reason" and meta.get("prompt_stage") == "dialogue":
+        return None
+    return move
 
 
 def question_before(messages: list[DialogueMessage], fallback: str) -> str:
@@ -333,12 +370,64 @@ async def _bounded_object(client: ModelClient, **kwargs) -> dict:
     return await client.complete_object(**kwargs)
 
 
+async def _status_object(
+    client: ModelClient,
+    *,
+    prompt: PromptDefinition,
+    material: str,
+    model_id: str,
+    api_key: str | None,
+) -> dict:
+    name = "dialogue_status"
+    request = {
+        "name": name,
+        "schema": STATUS_SCHEMA,
+        "instructions": prompt.instructions,
+        "material": material,
+        "model": model_id,
+        "api_key": api_key,
+    }
+    try:
+        return await _bounded_object(
+            client, max_tokens=prompt.max_output_tokens, **request
+        )
+    except ModelCallError as exc:
+        ceiling = limits_for(name).max_tokens
+        if exc.reason != "output_truncated" or ceiling <= prompt.max_output_tokens:
+            raise
+        ai_diagnostics.emit(
+            "status_truncation_retry",
+            initial_max_output_tokens=prompt.max_output_tokens,
+            retry_max_output_tokens=ceiling,
+        )
+        try:
+            return await _bounded_object(client, max_tokens=ceiling, **request)
+        except ContextWindowExceeded:
+            ai_diagnostics.emit(
+                "status_truncation_retry_blocked", reason="context_budget"
+            )
+            raise exc from None
+
+
 def _parse[T: BaseModel](model: type[T], raw: dict[str, Any]) -> T:
     try:
         return model.model_validate(raw)
     except ValidationError as exc:
         ai_diagnostics.validation_failure(model.__name__, exc)
         raise ModelCallError(200, reason="schema_validation") from None
+
+
+def _apply_status_delta(
+    status: StatusOut, previous: dict[str, Any], exchange: int
+) -> dict[str, Any]:
+    changes = status.progress.model_dump(by_alias=True)
+    issues = evidence_reference_issues(changes, exchange)
+    if issues:
+        ai_diagnostics.emit(
+            "evidence_validation_failed", issues=issues, exchange=exchange
+        )
+        raise ModelCallError(200, reason="invalid_progress_evidence")
+    return merge_progress(previous, changes)
 
 
 async def run_turn(
@@ -389,7 +478,7 @@ async def run_turn(
             move="unrelated_response",
             status="continue",
             safety_level="normal",
-            progress=reset_milestones(base_progress),
+            progress=deepcopy(base_progress),
             goal_reached=False,
             prompt_versions={"validity": prompts.validity.version},
         )
@@ -415,7 +504,7 @@ async def run_turn(
             move="ask_for_reason",
             status="continue",
             safety_level="normal",
-            progress=reset_milestones(base_progress),
+            progress=deepcopy(base_progress),
             goal_reached=False,
             prompt_versions={
                 "validity": prompts.validity.version,
@@ -423,16 +512,14 @@ async def run_turn(
             },
         )
 
-    status_raw = await _bounded_object(
+    status_raw = await _status_object(
         client,
-        name="dialogue_status",
-        schema=STATUS_SCHEMA,
-        instructions=prompts.status.instructions,
+        prompt=prompts.status,
         material=json.dumps(
             {
                 "approvedInquiryBrief": brief_of(topic),
                 "interfaceLanguage": language,
-                "previousProgress": base_progress,
+                "previousProgress": sample_progress_evidence(base_progress),
                 "currentExchange": exchange,
                 "question": question,
                 "previousAnswers": previous_answers or [],
@@ -440,12 +527,11 @@ async def run_turn(
             },
             ensure_ascii=False,
         ),
-        model=model_id,
-        max_tokens=prompts.status.max_output_tokens,
+        model_id=model_id,
         api_key=api_key,
     )
     status = _parse(StatusOut, status_raw)
-    proposed_progress = status.progress.model_dump(by_alias=True)
+    proposed_progress = _apply_status_delta(status, base_progress, exchange)
     progress = defer_unordered_response(proposed_progress, exchange)
     if progress is not proposed_progress:
         ai_diagnostics.emit("response_milestone_deferred", exchange=exchange)
@@ -511,7 +597,7 @@ async def catch_up_progress(
 ) -> dict[str, Any]:
     """Build the starting progress for a session that began before progress existed.
 
-    One status call over the whole dialogue record. It runs once per such session,
+    Status analysis covers the whole dialogue record. It runs once per such session,
     on its first turn after this change, so older dialogues can become ready on
     the same terms as new ones.
     """
@@ -523,11 +609,9 @@ async def catch_up_progress(
         model=model_id,
         completed_turns=sum(m.sender == MessageSender.STUDENT for m in messages),
     )
-    raw = await _bounded_object(
+    raw = await _status_object(
         client,
-        name="dialogue_status",
-        schema=STATUS_SCHEMA,
-        instructions=prompt.instructions,
+        prompt=prompt,
         material=json.dumps(
             {
                 "approvedInquiryBrief": brief_of(topic),
@@ -537,12 +621,13 @@ async def catch_up_progress(
             },
             ensure_ascii=False,
         ),
-        model=model_id,
-        max_tokens=prompt.max_output_tokens,
+        model_id=model_id,
         api_key=api_key,
     )
-    proposed_progress = _parse(StatusOut, raw).progress.model_dump(by_alias=True)
     exchanges = sum(message.sender == MessageSender.STUDENT for message in messages)
+    proposed_progress = _apply_status_delta(
+        _parse(StatusOut, raw), empty_progress(), exchanges
+    )
     progress = defer_unordered_response(proposed_progress, exchanges)
     if progress is not proposed_progress:
         ai_diagnostics.emit(

@@ -9,8 +9,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.authz import is_reserved_super_admin_account
 from app.core.database import get_db
 from app.core.enums import UserRole
 from app.core.redis import get_redis
@@ -75,6 +77,9 @@ def auth_client(client: TestClient, store: FakeStore, monkeypatch: pytest.Monkey
         role: UserRole = UserRole.USER,
         must_change_password: bool = False,
     ):
+        if account_id in store.users_by_account:
+            # Same as the unique constraint on users.account_id.
+            raise IntegrityError("INSERT INTO users", {}, Exception("duplicate key"))
         user = FakeUser(
             id=uuid.uuid4(),
             account_id=account_id,
@@ -145,12 +150,9 @@ def auth_client(client: TestClient, store: FakeStore, monkeypatch: pytest.Monkey
         current_user.languages = [FakeUserLanguage(language=FakeLanguage(code=code))]
         return current_user
 
-    async def fake_list_users_by_role(_db, role: UserRole):
-        return [u for u in store.users_by_id.values() if u.role == role.value]
-
-    async def fake_delete_teacher(_db, current_user: FakeUser) -> None:
-        if current_user.role != UserRole.TEACHER.value:
-            raise ValueError("only TEACHER accounts may be deleted")
+    async def fake_delete_user(_db, current_user: FakeUser) -> None:
+        if is_reserved_super_admin_account(current_user.account_id):
+            raise ValueError("elevated admin accounts may not be deleted")
         store.users_by_account.pop(current_user.account_id, None)
         store.users_by_id.pop(current_user.id, None)
         store.refresh_by_raw = {
@@ -164,8 +166,7 @@ def auth_client(client: TestClient, store: FakeStore, monkeypatch: pytest.Monkey
     monkeypatch.setattr(
         "app.crud.user.update_preferred_language", fake_update_preferred_language
     )
-    monkeypatch.setattr("app.crud.user.list_users_by_role", fake_list_users_by_role)
-    monkeypatch.setattr("app.crud.user.delete_teacher", fake_delete_teacher)
+    monkeypatch.setattr("app.crud.user.delete_user", fake_delete_user)
     monkeypatch.setattr(
         "app.crud.user.preferred_language_code", fake_preferred_language_code
     )
@@ -178,7 +179,13 @@ def auth_client(client: TestClient, store: FakeStore, monkeypatch: pytest.Monkey
     monkeypatch.setattr("app.crud.auth.renew_with_lock", fake_renew)
 
     class _Db:
-        pass
+        """Fake session; crud calls are patched, so commit/rollback do nothing."""
+
+        async def commit(self) -> None:
+            return None
+
+        async def rollback(self) -> None:
+            return None
 
     class _Redis:
         """Minimal async Redis stand-in for login rate-limit counters."""

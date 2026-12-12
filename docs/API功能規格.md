@@ -127,7 +127,7 @@ version: 0.2
     - 非該課程老師 (403)
 
 ### 透過邀請碼加入課程
-- 功能說明: 使用者輸入老師提供的課程邀請碼，以學生身分加入課程
+- 功能說明: 使用者輸入老師提供的課程邀請碼，以學生身分加入課程。曾離開或被移除、且未被加入黑名單者可再次加入，沿用原成員紀錄，先前在本課程的對話仍可存取；黑名單中者無法加入（需老師先解除黑名單）
 - 呼叫方式: POST /courses/join
 - 授權: 全域角色為 USER（老師帳號不可加入）
 - 輸入資料: `invite_code`
@@ -138,9 +138,10 @@ version: 0.2
     - 查無此邀請碼對應的課程 (404)
     - 已經是該課程學生 (400)
     - 已是該課程的老師或助教 (400)
+    - 已被加入本課程黑名單 (400)
 
 ### 學生退出課程
-- 功能說明: 學生撤銷本人在該課程的存取，不刪除整門課程
+- 功能說明: 學生撤銷本人在該課程的存取，不刪除整門課程；之後仍可以邀請碼重新加入（除非已被加入黑名單）
 - 呼叫方式: DELETE /courses/{courseId}/member
 - 授權: 學生
 - 輸入資料: 無
@@ -158,26 +159,26 @@ version: 0.2
 | `edit_topics` | 可建立題目、修改 `setup` 階段題目的設定（AI 產生、修訂、儲存） |
 | `view_reports` | 檢視學生個人報告、觀點 tag，以及摘要分組與報告中的學生姓名 |
 | `edit_summary` | 在 `summary` 階段重新產生及修訂摘要草稿；不能審閱、發布或撤回 |
-| `view_members` | 檢視學生名單；不能移除學生或管理助教 |
+| `view_members` | 在課程列表看到學生人數（`student_count`）；不能移除學生或管理助教。課程成員名單 API 已對所有成員開放，不需此權限 |
 
 ### 取得課程成員名單
-- 功能說明: 取得課程的學生及／或助教名單，以 `role` 參數區分
+- 功能說明: 取得課程的老師、助教及學生名單，可用 `role` 參數篩選
 - 呼叫方式: GET /courses/{courseId}/members?role={role}
-- 授權:
-    - `role=student`: 老師、助教需 `view_members`
-    - `role=ta` 或未帶 `role`: 老師
+- 授權: 課程任一成員（老師、助教、學生）；助教不需任何權限
 - 輸入資料: `role`（query 參數，選填）
-    - `student`: 只回傳學生
+    - `teacher`: 只回傳老師
     - `ta`: 只回傳助教
-    - 未帶: 學生與助教一起回傳
-- 成功回應: 成員清單[`user_id`, `account_id`, `name`, `role`(`student` / `ta`), `joined_at`, `permissions`(僅 `ta` 有值，學生為空陣列)]
+    - `student`: 只回傳學生
+    - 未帶: 老師、助教與學生一起回傳
+- 成功回應: 成員清單[`user_id`, `account_id`, `name`, `role`(`teacher` / `ta` / `student`), `joined_at`(老師為 null), `permissions`]
+    - 排序: 老師、助教、學生，同組內依 `account_id` 升冪
+    - `permissions`: 呼叫者為老師時，助教列填入其權限；呼叫者為助教或學生時，所有列一律為空陣列；老師列與學生列一律為空陣列
 - 錯誤:
     - `role` 值無效 (422)
-    - 無權限 (403)
-    - 查無此課程 (404)
+    - 非課程成員，或查無此課程 (404)
 
 ### 移除學生
-- 功能說明: 老師將學生從課程中移除，撤銷其課程資格；歷史資料保留政策依待決事項
+- 功能說明: 老師將學生從課程中移除，撤銷其課程資格；歷史資料保留政策依待決事項。被移除者之後仍可以邀請碼重新加入（除非已被加入黑名單）
 - 呼叫方式: DELETE /courses/{courseId}/students/{userId}
 - 授權: 老師
 - 輸入資料: 無
@@ -197,6 +198,7 @@ version: 0.2
     - 非該課程老師 (403)
     - 查無此帳號 (404)
     - 指派對象已是本課程助教，或帳號不是學生帳號（全域角色為 TEACHER，或為管理員），或同時有其他請求變更了該帳號的課程身分 (400)
+    - 指派對象在本課程黑名單中（需先解除黑名單）(400)
 
 ### 更新助教權限
 - 功能說明: 老師逐項更新助教權限；儲存後下一次 API 請求立即依新權限檢查。助教已不分權限，前端不使用此 API，暫時保留
@@ -218,6 +220,42 @@ version: 0.2
 - 錯誤:
     - 非該課程老師 (403)
     - 查無此助教 (404)
+
+### 查詢黑名單
+- 功能說明: 老師查詢自己所授課程中的黑名單學生，依封鎖時間由新到舊排列；帶 `course_id` 時只列出該課程
+- 呼叫方式: GET /courses/blacklist?course_id={courseId}
+- 授權: 全域角色為 TEACHER；帶 `course_id` 時須為該課程老師
+- 輸入資料: `course_id`（query 參數，選填）
+    - 帶入: 只回傳該課程的黑名單
+    - 未帶: 回傳老師所有課程的黑名單
+- 成功回應: 黑名單清單[`course_id`, `course_name`, `user_id`, `account_id`, `name`, `blocked_at`, `blocked_by`(執行封鎖的老師 id；該帳號刪除後為 null)]
+- 錯誤:
+    - `course_id` 格式無效 (422)
+    - 非老師帳號 (403)
+    - 查無此課程，或非 `course_id` 課程的老師 (404)
+
+### 加入黑名單
+- 功能說明: 老師將學生加入本課程黑名單。學生仍在課程中時同時移出課程；已離開或被移除者只記錄黑名單。黑名單中的學生無法以邀請碼加入，也不能被指派為助教。已在黑名單中時冪等，保留原封鎖時間與操作老師
+- 呼叫方式: POST /courses/{courseId}/blacklist
+- 授權: 老師
+- 輸入資料: `user_id`（學生的使用者 id）
+- 成功回應: HTTP 204
+- 錯誤:
+    - `user_id` 格式無效 (422)
+    - 非該課程老師 (403)
+    - 查無此課程 (404)
+    - 查無此學生（該使用者從未加入本課程）(404)
+    - 封鎖對象為本課程助教 (400)
+
+### 解除黑名單
+- 功能說明: 老師解除學生的黑名單。解除後學生可再以邀請碼加入，或被指派為助教；解除本身不會讓學生回到課程
+- 呼叫方式: DELETE /courses/{courseId}/blacklist/{userId}
+- 授權: 老師
+- 輸入資料: 無
+- 成功回應: HTTP 204；不在黑名單中時同樣 204（冪等）
+- 錯誤:
+    - 非該課程老師 (403)
+    - 查無此課程 (404)
 
 ---
 
@@ -395,10 +433,11 @@ version: 0.2
 - 功能說明: 取得本人 Session 的正式訊息歷史與進度，也用於斷線後校準
 - 呼叫方式: GET /sessions/{sessionId}/messages
 - 授權: 本人
-- 輸入資料: 無
+- 輸入資料: query `original`（選填，預設 `false`）。開場訊息預設翻成學生偏好的語言；`original=true` 時不翻譯、直接回老師原文，不呼叫模型，供翻譯失敗時「載入原文」使用
 - 成功回應: `messages`[`message_id`, `sender`（`ai` / `student`）, `content`, `created_at`], `session_status`, `max_turns`, `completed_turns`, `goal_reached`, `awaiting_end_consent`, `current_progress`, `report_eligible`, `ending_reason`, `can_finish_early`
 - 錯誤:
     - 查無此對話或非本人 (404)
+    - 開場翻譯失敗 (502)；翻譯暫時無法使用：模型忙碌、等待共用譯文逾時或 Redis 無法使用 (503)。前端顯示「再試一次翻譯」與「載入原文」
 
 ### 發送回答並串流接收 AI 回覆 (SSE)
 - 功能說明: 學生送出回答，以 `text/event-stream` 接收 AI 回覆。同一筆重試沿用相同 `request_id` 與 content。已提交的回覆會重播，不再呼叫模型或新增回合；失敗／跨 worker 的請求不保證 provider 只計費一次
@@ -648,43 +687,125 @@ version: 0.2
 
 ## 管理員
 
-### 取得老師帳號列表
-- 功能說明: 取得所有老師帳號名單
-- 呼叫方式: GET /admin/teachers
-- 輸入資料: 無
-- 成功回應: 老師清單[`id`, `account_id`, `name`, `created_at`]
+### 取得老師 AI 使用狀況
+- 功能說明: 每位老師一列，含沒有設定 API key、沒有用量的老師。每次 AI 呼叫計入課程建立老師，系統 key 與老師自有 key 的成本分開計算（只有系統 key 由專案付費）。失敗但沒有用量的呼叫（例如 429）以 0 計；成功的呼叫缺少 token 或成本時，該項回 null（不會顯示成 0）
+- 呼叫方式: GET /admin/ai/teachers?start=&end=
+- 輸入資料: `start`、`end`（選填，`YYYY-MM-DD`，以 Asia/Taipei 解讀，當天包含在內；省略代表全部時間）
+- 成功回應: 清單[`teacher`[`id`, `account_id`, `name`], `api_key_configured`, `request_count`, `total_tokens`, `server_cost_usd`, `teacher_cost_usd`, `failed_count`, `failure_rate`（失敗 ÷ 已結束的呼叫，沒有已結束的呼叫時為 null）, `last_used_at`]
 - 錯誤:
     - 非管理員 (403)
+    - 日期格式無效或 `start` 晚於 `end` (422)
 
-### 建立老師帳號
-- 功能說明: 管理員新增老師帳號；系統產生一次性初始密碼，並將 `must_change_password` 設為 true
-- 呼叫方式: POST /admin/teachers
-- 輸入資料: `account_id`, `name`（不含密碼；規則同註冊）
+### 取得 AI 事件列表
+- 功能說明: 分頁列出 AI 呼叫，新的在前；`stats` 為符合篩選條件的全部呼叫的統計，不限於目前這一頁。重試或換 key 的每一次嘗試各算一筆
+- 呼叫方式: GET /admin/ai/events?start=&end=&teacher_id=&course_id=&status=&stage=&page=&page_size=
+- 輸入資料: `start`、`end`（同老師使用狀況）, `teacher_id`（選填）, `course_id`（選填，只看這門課的呼叫）, `status`（選填，`success`／`failed`；進行中的呼叫只在不篩選狀態時出現）, `stage`（選填，`setup`／`dialogue`／`report`／`summary`）, `page`（預設 1）, `page_size`（預設 20，最大 100）
+- 成功回應: `items`[`id`, `started_at`, `teacher`[`id`, `account_id`, `name`], `course`[`id`, `name`]（課程已刪除時為 null）, `stage`, `task`, `model_id`, `credential_source`（`server`／`teacher`）, `status`（`pending`／`success`／`failed`）, `error_reason`（例如 `http_429`、`timeout`、`transport_error`、`output_truncated`、`model_refusal`、`schema_validation`）, `http_status`, `latency_ms`, `total_tokens`, `cost_usd`], `total`, `page`, `page_size`, `stats`[`request_count`, `total_tokens`, `server_cost_usd`, `teacher_cost_usd`, `failed_count`, `failure_rate`]
+- 錯誤:
+    - 非管理員 (403)
+    - 篩選或分頁參數無效、`start` 晚於 `end` (422)
+
+### 取得帳號列表
+- 功能說明: 分頁列出某一類帳號，新建立的在前。設定檔超級管理員只出現在 `ADMIN`，不會出現在 `USER`／`TEACHER`
+- 呼叫方式: GET /admin/users?role=&q=&page=&page_size=
+- 輸入資料: `role`（`USER`（預設）／`TEACHER`／`ADMIN`）, `q`（選填，比對帳號或姓名，最長 128）, `page`（預設 1）, `page_size`（預設 20，最大 100）
+- 成功回應: `items`[`id`, `account_id`, `name`, `role`, `is_super_admin`, `must_change_password`, `course_count`（目前加入中的課程數加授課數）, `created_at`], `total`, `page`, `page_size`, `counts`（`USER`／`TEACHER`／`ADMIN` 各自符合 `q` 的人數）
+- 錯誤:
+    - 非管理員 (403)
+    - `role`、`q` 或分頁參數無效 (422)
+
+### 建立帳號
+- 功能說明: 管理員新增學生或老師帳號；系統產生一次性初始密碼，並將 `must_change_password` 設為 true
+- 呼叫方式: POST /admin/users
+- 輸入資料: `account_id`（1–64 字）, `name`（去除前後空白後 1–128 字）, `role`（`USER`（學生）／`TEACHER`）；不含密碼
 - 成功回應: `account_id`, `name`, `role`, `password`（一次性初始密碼）, `message`
 - 錯誤:
-    - 帳號或姓名未填寫或格式無效 (422)
+    - 帳號、姓名未填寫或格式無效，或 `role` 不是 `USER`／`TEACHER` (422)
     - 非管理員 (403)
     - 帳號已存在或為保留帳號名稱 (400)
 
-### 刪除老師帳號
-- 功能說明: 管理員刪除指定老師帳號，連帶刪除其課程（有其他授課老師的課程保留）
-- 呼叫方式: DELETE /admin/teachers/{teacherId}
+### 取得帳號詳情
+- 功能說明: 單一帳號資料與其課程（含已退出的課程）
+- 呼叫方式: GET /admin/users/{userId}
 - 輸入資料: 無
-- 成功回應: HTTP 204
+- 成功回應: 帳號列表欄位，加上 `courses`[`course_id`, `course_name`, `course_role`（`TEACHER`／`STUDENT`／`TA`）, `joined_at`, `left_at`]
 - 錯誤:
     - 非管理員 (403)
-    - 查無此老師帳號 (404)
-    - 目標帳號為設定檔超級管理員，不可刪除 (403)
+    - 查無此帳號 (404)
 
-### 重設老師初始密碼
-- 功能說明: 管理員重設老師初始密碼，要求下次登入修改。
-- 呼叫方式: POST /admin/teachers/{teacherId}/reset-password
+### 修改帳號姓名
+- 功能說明: 修改學生或老師的姓名
+- 呼叫方式: PATCH /admin/users/{userId}
+- 輸入資料: `name`（去除前後空白後 1–128 字）
+- 成功回應: 帳號列表的單筆欄位
+- 錯誤:
+    - 姓名空白或過長 (422)
+    - 非管理員 (403)
+    - 查無此帳號 (404)
+    - 目標帳號為設定檔超級管理員，不可修改 (403)
+
+### 重設帳號密碼
+- 功能說明: 重設學生或老師的密碼，要求下次登入修改，並登出該帳號所有裝置
+- 呼叫方式: POST /admin/users/{userId}/reset-password
 - 輸入資料: 無
 - 成功回應: `password`（一次性初始密碼）, `message`
 - 錯誤:
     - 非管理員 (403)
-    - 查無此老師帳號 (404)
+    - 查無此帳號 (404)
     - 目標帳號為設定檔超級管理員，不可重設 (403)
+
+### 刪除帳號
+- 功能說明: 刪除學生或老師帳號
+    - 學生：連帶刪除他的對話、報告與課程成員資格（含助教權限）
+    - 老師：連帶刪除他建立的課程（有其他授課老師的課程保留）
+    - 他在別人課程中建立的探究活動（例如當助教時）不會刪除，改由該課程的建立者擁有
+- 呼叫方式: DELETE /admin/users/{userId}
+- 輸入資料: 無
+- 成功回應: HTTP 204
+- 錯誤:
+    - 非管理員 (403)
+    - 查無此帳號 (404)
+    - 目標帳號為設定檔超級管理員，不可刪除 (403)
+
+### 取得課程列表
+- 功能說明: 分頁列出所有課程，新建立的在前
+- 呼叫方式: GET /admin/courses?q=&page=&page_size=
+- 輸入資料: `q`（選填，比對課程名稱，最長 128）, `page`, `page_size`（同帳號列表）
+- 成功回應: `items`[`id`, `name`, `creator`, `instructors`, `student_count`（目前在課程中的學生）, `topic_count`, `created_at`], `total`, `page`, `page_size`；`creator`／`instructors` 為 [`id`, `account_id`, `name`]
+- 錯誤:
+    - 非管理員 (403)
+    - `q` 或分頁參數無效 (422)
+
+### 取得課程詳情
+- 功能說明: 單一課程資料、成員與題目
+- 呼叫方式: GET /admin/courses/{courseId}
+- 輸入資料: 無
+- 成功回應: 課程列表欄位，加上 `description`, `invitation_code`, `members`（目前在課程中的學生和助教，已退出的不列出）[`user`, `role`, `joined_at`], `topics`[`id`, `title`, `stage`, `session_count`, `created_at`]
+- 錯誤:
+    - 非管理員 (403)
+    - 查無此課程 (404)
+
+### 將成員退出課程
+- 功能說明: 將目前在課程中的學生或助教退出，效果和老師移除成員相同
+    - 學生：保留成員紀錄並記下退出時間，對話不刪除；之後不會出現在課程詳情的成員裡（帳號詳情的課程仍看得到退出日期）
+    - 助教：移除助教權限，刪除他在這門課的對話，之後同樣記為已退出
+    - 兩者都不能再用邀請碼加入，老師可以再把他加回來
+- 呼叫方式: DELETE /admin/courses/{courseId}/members/{userId}
+- 輸入資料: 無
+- 成功回應: HTTP 204
+- 錯誤:
+    - 非管理員 (403)
+    - 查無此課程 (404, `Course not found`)
+    - 不是目前在課程中的成員（含已退出）(404, `Member not found`)
+
+### 刪除課程
+- 功能說明: 刪除任一課程，連帶刪除探究活動、對話、報告與成員
+- 呼叫方式: DELETE /admin/courses/{courseId}
+- 輸入資料: 無
+- 成功回應: HTTP 204
+- 錯誤:
+    - 非管理員 (403)
+    - 查無此課程 (404)
 
 ## 模型與語言設定補充（Chunk02）
 

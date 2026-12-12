@@ -1,0 +1,41 @@
+# Prometheus scrape config (dev). The backend runs on the host (make -C backend dev);
+# exporters and Postgres/Redis run in Docker.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # FastAPI request metrics (app/core/metrics.py), not proxied by nginx
+  - job_name: backend
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
+
+  # /api/v1/health from the outside of the process: can the backend reach
+  # PostgreSQL and Redis? One probe per check (monitoring/blackbox/blackbox.yml)
+  - job_name: backend-health
+    metrics_path: /probe
+    static_configs:
+      - targets: ["http://host.docker.internal:8000/api/v1/health"]
+        labels: {dependency: database, __param_module: health_database}
+      - targets: ["http://host.docker.internal:8000/api/v1/health"]
+        labels: {dependency: redis, __param_module: health_redis}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: squicrates-blackbox-dev:9115
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["squicrates-postgres-exporter-dev:9187"]
+
+  - job_name: redis
+    static_configs:
+      - targets: ["squicrates-redis-exporter-dev:9121"]
+
+  # nginx access log via syslog (monitoring/nginxlog/exporter.yml)
+  - job_name: nginx
+    static_configs:
+      - targets: ["squicrates-nginxlog-exporter-dev:4040"]

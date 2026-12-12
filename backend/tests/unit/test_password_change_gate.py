@@ -15,7 +15,7 @@ def test_get_current_active_user_password_gate() -> None:
     current_user = SimpleNamespace(
         password=SimpleNamespace(must_change_password=True),
     )
-    blocked = SimpleNamespace(url=SimpleNamespace(path="/api/v1/admin/teachers"))
+    blocked = SimpleNamespace(url=SimpleNamespace(path="/api/v1/admin/users"))
     with pytest.raises(HTTPException) as exc:
         asyncio.run(get_current_active_user(blocked, current_user))  # type: ignore[arg-type]
     assert exc.value.status_code == 403

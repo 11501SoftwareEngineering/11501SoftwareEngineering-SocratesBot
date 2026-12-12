@@ -1,6 +1,9 @@
 """Durable provider metering without secrets, content or estimated prices."""
 
+import asyncio
 import logging
+import re
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
@@ -10,20 +13,41 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import AsyncSessionLocal
-from app.core.enums import AiUsageStage
+from app.core.enums import AiUsageStage, AiUsageStatus
 from app.models.ai_usage import AiUsageEvent
 from app.schemas.ai_usage import AiStageUsage, AiUsageResponse
 
 logger = logging.getLogger("app.model")
 
 
+# The most recent attempt row written in this context. Output checks that fail
+# after the provider answered (truncation, refusal, schema) mark this row failed.
+_last_event: ContextVar[UUID | None] = ContextVar("ai_usage_last_event", default=None)
+_pending_marks: set[asyncio.Task] = set()
+
+# A cancelled attempt (deadline or client disconnect) may be relabelled ``timeout``.
+CANCELLED = "cancelled"
+_FINISH_REASONS = frozenset({"stop", "length", "content_filter", "error", "tool_calls"})
+_REQUEST_ID = re.compile(r"gen-[A-Za-z0-9_-]{1,180}")
+_MODEL_NAME = re.compile(r"[A-Za-z0-9_./:-]{1,200}")
+_PROVIDER_NAME = re.compile(r"[A-Za-z0-9 _.()/-]{1,100}")
+_MAX_BIGINT = 2**63 - 1
+
+
 class AttributedKey(str):
     """Internal credential metadata. Only its string value goes to the provider."""
 
-    def __new__(cls, value: str, teacher_id: UUID, source: str):
+    def __new__(
+        cls,
+        value: str,
+        teacher_id: UUID,
+        source: str,
+        course_id: UUID | None = None,
+    ):
         obj = super().__new__(cls, value)
         obj.teacher_id = teacher_id
         obj.source = source
+        obj.course_id = course_id
         return obj
 
 
@@ -40,6 +64,9 @@ def task_stage(name: str) -> str:
 
 
 async def begin(key: str | None, task: str, model_id: str) -> UUID | None:
+    # A new attempt: failures from here on must never land on an earlier row,
+    # even if this one is unattributed or never gets its row.
+    _last_event.set(None)
     if not isinstance(key, AttributedKey):
         return None
     async with AsyncSessionLocal() as db:
@@ -49,9 +76,12 @@ async def begin(key: str | None, task: str, model_id: str) -> UUID | None:
             task=task,
             model_id=model_id,
             credential_source=key.source,
+            course_id=getattr(key, "course_id", None),
+            status=AiUsageStatus.PENDING.value,
         )
         db.add(row)
         await db.commit()
+        _last_event.set(row.id)
         return row.id
 
 
@@ -80,7 +110,86 @@ def usage_fields(response: httpx.Response | None) -> dict:
     return fields
 
 
-async def finish(event_id: UUID | None, response: httpx.Response | None) -> None:
+def _safe_text(value, pattern: re.Pattern[str]) -> str | None:
+    if isinstance(value, str) and pattern.fullmatch(value) and "sk-" not in value:
+        return value
+    return None
+
+
+def _count(value) -> int | None:
+    return value if type(value) is int and 0 <= value <= _MAX_BIGINT else None
+
+
+def response_metadata(body) -> dict:
+    """Provider facts from an OpenRouter completion body, validated and content-free.
+
+    Keys: ``provider_request_id``, ``actual_model``, ``provider_name``,
+    ``finish_reason`` (unknown values become ``other``), ``reasoning_tokens``,
+    ``cached_tokens`` and ``choice_error`` (an error inside a 200 response).
+    """
+    if not isinstance(body, dict):
+        return {}
+    choices = body.get("choices")
+    choice = (
+        choices[0]
+        if isinstance(choices, list) and choices and isinstance(choices[0], dict)
+        else {}
+    )
+    reason = choice.get("finish_reason")
+    usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
+    completion = usage.get("completion_tokens_details")
+    prompt = usage.get("prompt_tokens_details")
+    return {
+        "provider_request_id": _safe_text(body.get("id"), _REQUEST_ID),
+        "actual_model": _safe_text(body.get("model"), _MODEL_NAME),
+        "provider_name": _safe_text(body.get("provider"), _PROVIDER_NAME),
+        "finish_reason": (
+            None
+            if reason is None
+            else reason
+            if isinstance(reason, str) and reason in _FINISH_REASONS
+            else "other"
+        ),
+        "reasoning_tokens": _count(completion.get("reasoning_tokens"))
+        if isinstance(completion, dict)
+        else None,
+        "cached_tokens": _count(prompt.get("cached_tokens"))
+        if isinstance(prompt, dict)
+        else None,
+        "choice_error": bool(choice.get("error")) or bool(body.get("error")),
+    }
+
+
+def outcome_fields(response: httpx.Response | None, *, failure: str | None) -> dict:
+    """Status, failure reason and provider metadata for a finished attempt."""
+    if response is None:
+        return {"status": AiUsageStatus.FAILED.value, "error_reason": failure}
+    try:
+        metadata = response_metadata(response.json())
+    except ValueError:
+        metadata = {}
+    choice_error = metadata.pop("choice_error", False)
+    fields = {**metadata, "status": AiUsageStatus.SUCCESS.value, "error_reason": None}
+    if not 200 <= response.status_code < 300:
+        reason = f"http_{response.status_code}"
+    elif choice_error or metadata.get("finish_reason") == "error":
+        reason = "provider_error"
+    elif metadata.get("finish_reason") == "length":
+        reason = "output_truncated"
+    elif metadata.get("finish_reason") == "content_filter":
+        reason = "content_filter"
+    else:
+        return fields
+    return {**fields, "status": AiUsageStatus.FAILED.value, "error_reason": reason}
+
+
+async def finish(
+    event_id: UUID | None,
+    response: httpx.Response | None,
+    *,
+    latency_ms: int | None = None,
+    failure: str | None = None,
+) -> None:
     if event_id is None:
         return
     # A missing completion write leaves a durable unknown row, never false zeros.
@@ -89,11 +198,65 @@ async def finish(event_id: UUID | None, response: httpx.Response | None) -> None
             await db.execute(
                 update(AiUsageEvent)
                 .where(AiUsageEvent.id == event_id)
-                .values(finished_at=datetime.now(UTC), **usage_fields(response))
+                .values(
+                    finished_at=datetime.now(UTC),
+                    latency_ms=latency_ms,
+                    **usage_fields(response),
+                    **outcome_fields(response, failure=failure),
+                )
             )
             await db.commit()
     except Exception:
         logger.error("ai_usage_completion_unavailable event_id=%s", event_id)
+
+
+async def mark_failed(event_id: UUID, reason: str) -> None:
+    """Mark a finished attempt failed. The first concrete reason wins."""
+    try:
+        async with AsyncSessionLocal() as db:
+            await db.execute(
+                update(AiUsageEvent)
+                .where(
+                    AiUsageEvent.id == event_id,
+                    (AiUsageEvent.status != AiUsageStatus.FAILED.value)
+                    | (AiUsageEvent.error_reason == CANCELLED),
+                )
+                .values(status=AiUsageStatus.FAILED.value, error_reason=reason)
+            )
+            await db.commit()
+    except Exception:
+        logger.error("ai_usage_failure_unavailable event_id=%s", event_id)
+
+
+def _take_last_event() -> UUID | None:
+    event_id = _last_event.get()
+    _last_event.set(None)
+    return event_id
+
+
+async def fail_last(reason: str) -> None:
+    """Mark this context's latest attempt failed (awaited by async callers)."""
+    event_id = _take_last_event()
+    if event_id is not None:
+        await mark_failed(event_id, reason)
+
+
+def flag_output_failure(reason: str) -> None:
+    """Mark this context's latest attempt failed from synchronous code.
+
+    Used where a provider answer is rejected (``ModelCallError(200)``, schema
+    validation). The write runs in the background so the caller's error path is
+    unchanged; it never raises.
+    """
+    event_id = _take_last_event()
+    if event_id is None:
+        return
+    try:
+        task = asyncio.get_running_loop().create_task(mark_failed(event_id, reason))
+    except RuntimeError:
+        return
+    _pending_marks.add(task)
+    task.add_done_callback(_pending_marks.discard)
 
 
 def aggregate(rows, month: str) -> AiUsageResponse:

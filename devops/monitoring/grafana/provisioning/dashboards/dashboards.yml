@@ -1,0 +1,13 @@
+# Dashboards are files in devops/monitoring/grafana/dashboards; edit them there
+# (export JSON from the UI and commit it). UI changes are not saved back.
+apiVersion: 1
+
+providers:
+  - name: squicrates
+    folder: 問導魷
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /var/lib/grafana-dashboards

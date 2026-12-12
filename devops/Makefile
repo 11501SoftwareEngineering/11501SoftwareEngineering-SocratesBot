@@ -5,18 +5,11 @@ SHELL := /bin/bash
 .NOTPARALLEL:
 export COMPOSE_IGNORE_ORPHANS := 1
 
-ifeq ($(CLOUDFLARE_TUNNEL_TOKEN)$(wildcard prod/.env),)
-CLOUDFLARE_TUNNEL_TOKEN := $(shell docker inspect socrates-cloudflared --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^TUNNEL_TOKEN=//p')
-ifneq ($(CLOUDFLARE_TUNNEL_TOKEN),)
-export CLOUDFLARE_TUNNEL_TOKEN
-endif
-endif
-
 .PHONY: deploy
-deploy: prod-check tunnel-check db-prod frontend-prod-build backend-prod-deploy tunnel-prod nginx-prod prod-status
+deploy: prod-check db-prod frontend-prod-build backend-prod-deploy monitoring-prod nginx-prod prod-status
 
 .PHONY: prod-check
-prod-check: prod/db_default_user_password.txt ../backend/.env
+prod-check: prod/db_default_user_password.txt ../backend/.env prod/monitoring.env
 	@get() { sed -n "s/^[[:space:]]*$$2[[:space:]]*=[[:space:]]*//p" "$$1" 2>/dev/null | tail -n 1 | tr -d "\"'\r"; }; \
 	errors=(); \
 	docker info >/dev/null 2>&1 || errors+=("無法連線 Docker daemon，請用 sudo 執行"); \
@@ -26,24 +19,19 @@ prod-check: prod/db_default_user_password.txt ../backend/.env
 	  val="$$(get ../backend/.env $${key})"; \
 	  if [ $${#val} -lt 32 ] || [ "$${val#change_me}" != "$${val}" ]; then errors+=("backend/.env：$${key} 未設定或仍是範例值（openssl rand -hex 32）"); fi; \
 	done; \
+	for key in GRAFANA_ADMIN_PASSWORD GRAFANA_DB_PASSWORD POSTGRES_EXPORTER_PASSWORD; do \
+	  val="$$(get prod/monitoring.env $${key})"; \
+	  [[ "$${val}" =~ ^[0-9a-f]{32,}$$ ]] || errors+=("devops/prod/monitoring.env：$${key} 未設定或不是 hex（openssl rand -hex 24）"); \
+	done; \
+	if [ -d ../backend/config.yaml ]; then errors+=("backend/config.yaml 是目錄：掛載時檔案不存在會自動建立目錄，請刪除後放入正確的檔案"); \
+	elif [ ! -f ../backend/config.yaml ]; then echo "[warn] backend/config.yaml 不存在，SUPER_ADMIN_ACCOUNTS 將為空" >&2; fi; \
 	if [ $${#errors[@]} -gt 0 ]; then printf '[error] %s\n' "$${errors[@]}" >&2; exit 1; fi
 
-.PHONY: tunnel-check
-tunnel-check:
-	@token="$${CLOUDFLARE_TUNNEL_TOKEN:-$$(sed -n 's/^[[:space:]]*CLOUDFLARE_TUNNEL_TOKEN[[:space:]]*=[[:space:]]*//p' prod/.env 2>/dev/null | tail -n 1 | tr -d "\"'\r" || true)}"; \
-	case "$${token}" in \
-	  eyJ*) ;; \
-	  "") echo "[error] 沒有 CLOUDFLARE_TUNNEL_TOKEN：找不到 socrates-cloudflared 容器，請照 devops/prod/README.md 的第一次部署方式帶入" >&2; exit 1;; \
-	  *) echo "[error] CLOUDFLARE_TUNNEL_TOKEN 要用 connector token（eyJ 開頭），不是 tunnel ID" >&2; exit 1;; \
-	esac
-
-# cloudflared 只斷開不刪除：tunnel token 留在它的容器設定裡，中途失敗也能重跑
 .PHONY: network-check
 network-check:
 	@subnet="$$(docker network inspect db-network-prod --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null || true)"; \
 	if [ -n "$${subnet}" ] && [ "$${subnet}" != 10.200.200.0/24 ]; then \
 	  echo "==> db-network-prod 網段是 $${subnet}，移除掛在上面的容器並以 10.200.200.0/24 重建（volume 保留）"; \
-	  docker network disconnect -f db-network-prod socrates-cloudflared 2>/dev/null || true; \
 	  ids="$$(docker ps -aq --filter network=db-network-prod)"; \
 	  if [ -n "$${ids}" ]; then docker rm -f $${ids}; fi; \
 	  docker network rm db-network-prod; \
@@ -62,7 +50,7 @@ db-prod: prod-check network-check redis-volume-fix
 	docker compose -f prod/docker-compose.db.yml up -d --wait --wait-timeout 120
 
 .PHONY: db-prod-down
-db-prod-down: tunnel-prod-down nginx-prod-down backend-prod-down
+db-prod-down: nginx-prod-down monitoring-prod-down backend-prod-down
 	docker compose -f prod/docker-compose.db.yml down
 
 .PHONY: db-dev
@@ -99,26 +87,78 @@ frontend-dist:
 frontend-prod-build: frontend-dist
 	docker compose -f prod/docker-compose.frontend.yml run --rm --build -T frontend-builder
 
+.PHONY: frontend-built-check
+frontend-built-check:
+	@test -f ../frontend/dist/index.html || { echo "[error] ../frontend/dist/index.html 不存在，請先執行 sudo make -C devops frontend-prod-build" >&2; exit 1; }
+
 # nginx.conf 寫壞會直接停機，需要時先跑 nginx -t 再重建。
 .PHONY: nginx-prod
-nginx-prod: frontend-dist
+nginx-prod: frontend-dist frontend-built-check
 	docker compose -f prod/docker-compose.nginx.yml up -d --force-recreate
 
 .PHONY: nginx-prod-down
 nginx-prod-down:
 	docker compose -f prod/docker-compose.nginx.yml down
 
-.PHONY: tunnel-prod
-tunnel-prod: tunnel-check
-	docker compose -f prod/docker-compose.tunnel.yml up -d --force-recreate
-
-# down 不需要 token，避免 :? 擋住
-.PHONY: tunnel-prod-down
-tunnel-prod-down:
-	CLOUDFLARE_TUNNEL_TOKEN=unused docker compose -f prod/docker-compose.tunnel.yml down
-
 .PHONY: prod-status
 prod-status:
 	docker ps --filter network=db-network-prod --format 'table {{.Names}}\t{{.Status}}'
 	for i in 1 2 3 4 5; do docker exec socrates-nginx wget -q -O /dev/null http://127.0.0.1/ && docker exec socrates-nginx wget -q -O /dev/null http://127.0.0.1/api/v1/health && exit 0; sleep 2; done; exit 1
 	@if [ -n "$$(docker ps -q --filter network=db-network-prod --filter status=restarting)" ]; then echo "[error] 有容器在 Restarting，請看 docker logs" >&2; exit 1; fi
+
+# ---------------------------------------------------------------------------
+# Monitoring: Grafana + Prometheus + exporters (see devops/prod/README.md)
+# Passwords: prod/monitoring.env / dev/monitoring.env (copy prod/monitoring.env.example)
+
+MONITORING_PROD := docker compose --env-file prod/monitoring.env -f prod/docker-compose.monitoring.yml
+MONITORING_DEV := docker compose --env-file ../backend/.env --env-file dev/monitoring.env -f dev/docker-compose.monitoring.yml
+
+# $(1)=postgres container, $(2)=env file with the passwords, $(3)=db user, $(4)=db name
+define monitoring_db_roles
+	@get() { sed -n "s/^[[:space:]]*$$2[[:space:]]*=[[:space:]]*//p" "$$1" 2>/dev/null | tail -n 1 | tr -d "\"'\r"; }; \
+	for key in GRAFANA_DB_PASSWORD POSTGRES_EXPORTER_PASSWORD; do \
+	  [[ "$$(get $(2) $${key})" =~ ^[0-9a-f]{32,}$$ ]] || { echo "[error] $(2)：$${key} 未設定或不是 hex（openssl rand -hex 24）" >&2; exit 1; }; \
+	done; \
+	{ printf "\\set grafana_password '%s'\n\\set exporter_password '%s'\n" \
+	    "$$(get $(2) GRAFANA_DB_PASSWORD)" "$$(get $(2) POSTGRES_EXPORTER_PASSWORD)"; \
+	  cat monitoring/sql/monitoring_roles.sql; } \
+	| docker exec -i $(1) psql -q -U $(3) -d $(4)
+	@echo "==> grafana_ro / postgres_exporter 權限已更新"
+endef
+
+# 每次 migration 後都要重跑（新欄位、重建的表不會自動有權限）
+.PHONY: monitoring-db-roles
+monitoring-db-roles: prod-check
+	$(call monitoring_db_roles,squicrates-postgres-prod,prod/monitoring.env,postgres,production)
+
+.PHONY: monitoring-prod
+monitoring-prod: monitoring-db-roles
+	$(MONITORING_PROD) up -d --wait --wait-timeout 120
+
+.PHONY: monitoring-prod-down
+monitoring-prod-down:
+	$(MONITORING_PROD) down
+
+prod/monitoring.env:
+	@echo "[error] 沒有 devops/prod/monitoring.env：複製 prod/monitoring.env.example，三個值用 openssl rand -hex 24" >&2; exit 1
+
+dev/monitoring.env:
+	@echo "[error] 沒有 devops/dev/monitoring.env：複製 prod/monitoring.env.example，三個值用 openssl rand -hex 24" >&2; exit 1
+
+# make db-reset 之後要重跑
+.PHONY: monitoring-dev-db-roles
+monitoring-dev-db-roles: dev/monitoring.env
+	@get() { sed -n "s/^[[:space:]]*$$2[[:space:]]*=[[:space:]]*//p" "$$1" 2>/dev/null | tail -n 1 | tr -d "\"'\r"; }; \
+	$(MAKE) --no-print-directory _monitoring-dev-db-roles DB_USER="$$(get ../backend/.env POSTGRES_USER)" DB_NAME="$$(get ../backend/.env POSTGRES_DB)"
+
+.PHONY: _monitoring-dev-db-roles
+_monitoring-dev-db-roles:
+	$(call monitoring_db_roles,squicrates-postgres-dev,dev/monitoring.env,$(DB_USER),$(DB_NAME))
+
+.PHONY: monitoring-dev
+monitoring-dev: monitoring-dev-db-roles
+	$(MONITORING_DEV) up -d
+
+.PHONY: monitoring-dev-down
+monitoring-dev-down:
+	$(MONITORING_DEV) down

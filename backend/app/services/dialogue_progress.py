@@ -12,8 +12,19 @@ from dataclasses import dataclass
 from typing import Any
 
 MILESTONES = ("position", "reason", "examination", "response")
+EVIDENCE_LISTS = (
+    "definitions",
+    "reasons",
+    "assumptions",
+    "alternatives",
+    "counterexamples",
+    "revisionsOrDefences",
+)
 MIN_READY_EXCHANGE = 3
 MAX_EXCHANGE = 15
+MAX_EVIDENCE_PER_UPDATE = 10
+# One legacy catch-up plus at most one accepted update per student exchange.
+MAX_SNAPSHOT_EVIDENCE = (MAX_EXCHANGE + 1) * MAX_EVIDENCE_PER_UPDATE
 RESPONSE_ORDER_ISSUE = "The response milestone must follow the examination milestone."
 
 
@@ -48,7 +59,58 @@ class ProgressCheck:
     issues: list[str]
 
 
-def validate_progress(progress: dict[str, Any], current_exchange: int) -> ProgressCheck:
+def sample_progress_evidence(progress: dict[str, Any]) -> dict[str, Any]:
+    """Show the model a bounded evidence sample. Stored evidence stays complete."""
+    return {
+        **progress,
+        **{
+            key: rows if len(rows) <= 3 else [rows[0], *rows[-2:]]
+            for key in EVIDENCE_LISTS
+            if (rows := progress.get(key)) is not None
+        },
+    }
+
+
+def merge_progress(previous: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+    """Apply supplied changes without letting the model erase earlier evidence."""
+    merged = {**empty_progress(), **previous}
+    for key, value in changes.items():
+        if value is None:
+            continue
+        if key in EVIDENCE_LISTS:
+            rows = list(merged[key])
+            seen = {
+                (row["text"].strip(), tuple(sorted(set(row["evidenceExchanges"]))))
+                for row in rows
+            }
+            for row in value:
+                signature = (
+                    row["text"].strip(),
+                    tuple(sorted(set(row["evidenceExchanges"]))),
+                )
+                if signature not in seen:
+                    rows.append(row)
+                    seen.add(signature)
+            merged[key] = rows
+        elif key not in MILESTONES or not merged[key]["met"]:
+            merged[key] = value
+    return merged
+
+
+def evidence_reference_issues(
+    progress: dict[str, Any], current_exchange: int
+) -> list[str]:
+    """Validate supplied fields before merging can discard an invalid proposal."""
+    reference_fields = (*MILESTONES, *EVIDENCE_LISTS)
+    supplied = {
+        key: progress[key] for key in reference_fields if progress.get(key) is not None
+    }
+    for name in MILESTONES:
+        supplied.setdefault(name, _empty_milestone())
+    return _reference_issues(supplied, current_exchange)
+
+
+def _reference_issues(progress: dict[str, Any], current_exchange: int) -> list[str]:
     issues: list[str] = []
     for name in MILESTONES:
         milestone = progress[name]
@@ -59,20 +121,18 @@ def validate_progress(progress: dict[str, Any], current_exchange: int) -> Progre
             issues.append(f"{name} has no valid student-exchange evidence.")
         if not milestone["met"] and evidence is not None:
             issues.append(f"{name} is unmet but still cites evidence.")
-    for name in (
-        "definitions",
-        "reasons",
-        "assumptions",
-        "alternatives",
-        "counterexamples",
-        "revisionsOrDefences",
-    ):
+    for name in EVIDENCE_LISTS:
         for item in progress.get(name, []):
             refs = item.get("evidenceExchanges", [])
             if any(
                 type(ref) is not int or not 1 <= ref <= current_exchange for ref in refs
             ):
                 issues.append(f"{name} cites an invalid student exchange.")
+    return issues
+
+
+def validate_progress(progress: dict[str, Any], current_exchange: int) -> ProgressCheck:
+    issues = _reference_issues(progress, current_exchange)
     response = progress["response"]
     examination = progress["examination"]
     if (

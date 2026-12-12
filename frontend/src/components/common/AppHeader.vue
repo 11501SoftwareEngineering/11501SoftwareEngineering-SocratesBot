@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
  * 頁首。對應 Figma「Header/Course」（例如 P10-1 的 node 206:1572）：
- *   左邊：魷魚圖示＋「問導魷」（回首頁）
+ *   左邊：魷魚圖示＋「問導魷」（回公告頁，登入後也一樣，不會登出）；管理員頁面在圖示左邊多一個開關左側選單的按鈕
  *   右邊：介面語言（正體中文）、帳號（名稱／身分／頭像）
  *         帳號選單：助教「學生課程」、老師「AI 用量與金鑰」、修改密碼、登出
  *   沒登入：語言、「註冊」「登入」
- * 照 Figma 頁首不放導覽：Logo 回自己的首頁，頁內用麵包屑回上一層；
+ * 照 Figma 頁首不放導覽：Logo 一律回公告頁（要回自己的首頁，用公告頁上的「前往我的課程」），頁內用麵包屑回上一層；
  * 助教切到學生課程、老師的 AI 用量與金鑰放在帳號選單（Prototype 的帳號選單也有這兩項）。
  */
 import { computed } from 'vue'
@@ -14,6 +14,7 @@ import { roleLabel as labelOf } from '@/api/auth'
 import AccountBadge from '@/components/common/AccountBadge.vue'
 import AppLogo from '@/components/common/AppLogo.vue'
 import LanguageSwitcher from '@/components/common/LanguageSwitcher.vue'
+import { MenuIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -22,7 +23,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useAdminMenu } from '@/composables/useAdminMenu'
 import { usePasswordDialog } from '@/composables/usePasswordDialog'
+import { vPress } from '@/composables/useTactile'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
 
@@ -31,6 +34,10 @@ const { t } = useI18n()
 const route = useRoute()
 const authStore = useAuthStore()
 const passwordDialog = usePasswordDialog()
+
+/** 管理員頁面（/admin 底下）才有左側選單的開關 */
+const adminMenu = useAdminMenu()
+const inAdmin = computed(() => route.matched[0]?.path === '/admin')
 
 const role = computed(() => (authStore.isAuthenticated ? authStore.userRole : null))
 const isTa = computed(() => role.value === 'STUDENT' && authStore.hasTaAssignments)
@@ -58,9 +65,8 @@ const menuItems = computed(
       action?: () => void
     }[],
 )
-const homeLink = computed<RouteLocationRaw>(() =>
-  role.value ? { name: authStore.homeRoute } : { name: 'Home' },
-)
+/** Logo 一律回公告頁（Home 是公開頁，登入的人也看得到，頁首照樣顯示帳號選單） */
+const homeLink: RouteLocationRaw = { name: 'Home' }
 
 /** 助教在教學端頁面顯示「助教」，在學生頁面顯示「學生」 */
 const roleLabel = computed(() =>
@@ -77,6 +83,19 @@ const menuItemClass =
 <template>
   <header class="relative z-40 shrink-0 bg-primary shadow-elevated">
     <div class="flex h-site-header items-center gap-3 px-3 sm:px-4">
+      <Button
+        v-if="inAdmin"
+        variant="ghost"
+        size="icon-sm"
+        :aria-expanded="adminMenu.expanded.value"
+        :aria-label="
+          adminMenu.expanded.value ? t('adminConsole.closeMenu') : t('adminConsole.openMenu')
+        "
+        data-testid="admin-menu-toggle"
+        @click="adminMenu.toggle()"
+      >
+        <MenuIcon aria-hidden="true" />
+      </Button>
       <RouterLink
         :to="homeLink"
         class="flex w-fit items-center gap-2.5 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
@@ -92,6 +111,7 @@ const menuItemClass =
 
         <DropdownMenu v-if="authStore.user">
           <DropdownMenuTrigger
+            v-press
             class="min-w-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             :aria-label="t('header.openAccountMenu')"
           >
