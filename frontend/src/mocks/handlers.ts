@@ -10,6 +10,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import type { CourseRole, TaPermission } from '@/api/courses'
 import type { EndAction, GenerationStatus, PersonalReport } from '@/api/sessions'
+import type { LookupMessage } from '@/api/lookups'
 import type { TopicSetup } from '@/api/topics'
 import { USAGE_STAGES, type UsageStage } from '@/api/ai'
 import { mockOpening, mockRefine, mockReply, mockReport, mockSetup } from './ai'
@@ -552,6 +553,34 @@ function draftSummary(topic: DbTopic, previous: DbSummary | undefined): DbSummar
 
 /** 學生回答幾次後可以提早結束（後端 MIN_FINISH_TURNS） */
 const MIN_FINISH_TURNS = 3
+
+// ---------- 查詢小幫手（#309） ----------
+// 跟真後端一樣：查詢跟正式對話分開存，不算回合；每段對話最多 30 次，對話結束後不能再問
+const MAX_LOOKUPS = 30
+const lookupsBySession = new Map<string, LookupMessage[]>()
+
+function lookupsOf(sessionId: string) {
+  let list = lookupsBySession.get(sessionId)
+  if (!list) {
+    list = []
+    lookupsBySession.set(sessionId, list)
+  }
+  return list
+}
+
+function lookupAsked(list: LookupMessage[]) {
+  return list.filter((m) => m.sender === 'student').length
+}
+
+function lookupOpen(session: DbSession) {
+  const topic = db.topics.find((t) => t.id === session.topic_id)
+  return session.status !== 'COMPLETED' && topic?.status !== 'summary'
+}
+
+function mockLookupAnswer(quote: string | null) {
+  const subject = quote ? `「${quote.length > 30 ? `${quote.slice(0, 30)}…` : quote}」` : '這個問題'
+  return `（假資料）${subject}在這段對話裡的意思，真的後端會由 AI 用白話解釋，並舉一個生活中的例子。\n查詢小幫手只幫你看懂對話，不會告訴你該怎麼回答導魷。`
+}
 
 /**
  * 結束對話，並跟真後端（#267）一樣立刻開始產生個人報告。
@@ -1646,6 +1675,71 @@ export const handlers = [
       message,
       goal_reached: goalOf(session),
       ...lifecycle(session),
+    })
+  }),
+
+  route('chat', 'get', '/sessions/:sessionId/lookups', ({ request, params }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const session = db.sessions.find((s) => s.id === params.sessionId)
+    if (!session || session.student_id !== user.id) return fail(404, 'Session not found')
+    const list = lookupsOf(session.id)
+    const remaining = Math.max(0, MAX_LOOKUPS - lookupAsked(list))
+    return HttpResponse.json({
+      messages: list,
+      remaining,
+      can_ask: lookupOpen(session) && remaining > 0,
+    })
+  }),
+
+  route('chat', 'post', '/sessions/:sessionId/lookups', async ({ request, params }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const session = db.sessions.find((s) => s.id === params.sessionId)
+    if (!session || session.student_id !== user.id) return fail(404, 'Session not found')
+    const data = await body<{ content: string; quote: string | null; request_id: string }>(request)
+    const content = (data.content ?? '').trim()
+    if (!content) return validationError('content', 'Field required')
+    if (content.length > 1000) return validationError('content', 'Too long')
+    const quote = (data.quote ?? '').replace(/\s+/g, ' ').trim() || null
+    if (quote && quote.length > 500) return validationError('quote', 'Too long')
+    const list = lookupsOf(session.id)
+    // 同一個 request_id 重送：直接回傳已經存好的回答
+    const index = list.findIndex((m) => m.message_id === `q-${data.request_id}`)
+    const saved = index >= 0 ? list[index + 1] : undefined
+    if (index >= 0 && saved) {
+      return HttpResponse.json({
+        question: list[index],
+        answer: saved,
+        remaining: Math.max(0, MAX_LOOKUPS - lookupAsked(list)),
+      })
+    }
+    if (!lookupOpen(session)) return fail(400, 'Dialogue is not accepting lookups')
+    if (lookupAsked(list) >= MAX_LOOKUPS) return fail(400, 'Lookup limit reached')
+    // 真的模型通常要幾秒：等久一點，才看得到「小幫手正在查詢 · N 秒」的秒數在跑
+    await sleep(scenarios.typingSpeed * 100)
+    const question: LookupMessage = {
+      message_id: `q-${data.request_id}`,
+      sender: 'student',
+      content,
+      quote,
+      created_at: now(),
+    }
+    const answer: LookupMessage = {
+      message_id: newId('l'),
+      sender: 'ai',
+      content: mockLookupAnswer(quote),
+      quote: null,
+      created_at: now(),
+    }
+    list.push(question, answer)
+    const topic = db.topics.find((t) => t.id === session.topic_id)
+    const teacher = userById(db.courses.find((c) => c.id === topic?.course_id)?.teacher_id ?? '')
+    if (teacher) useAi(teacher, 'dialogue', 300, 100)
+    return HttpResponse.json({
+      question,
+      answer,
+      remaining: Math.max(0, MAX_LOOKUPS - lookupAsked(list)),
     })
   }),
 

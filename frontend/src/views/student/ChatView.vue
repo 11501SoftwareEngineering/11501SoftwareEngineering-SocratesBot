@@ -5,8 +5,10 @@
  * 都在 useDialogueSession（結束轉場也在那裡），這裡只管畫面：捲動、語音輸入、朗讀，
  * 以及「導魷覺得心滿意足」視窗的慶祝：上方放會動的導魷，第一次打開時噴一次彩帶（design-lab 方案 05，不含蓋章和音效）。
  * 語音輸入用瀏覽器內建的語音辨識（useSpeechInput）；AI 訊息下面的喇叭用瀏覽器語音朗讀。
+ * 標題右邊有「沉浸模式」開關（預設關，螢幕橫放才能開）：打開後訊息列表和輸入列換成 StoryMode
+ * （design-lab 12 號組合版：海底遺跡舞台、導魷 Live2D 立繪、字幕、小魷查詢小幫手），各視窗共用。
  */
-import { computed, nextTick, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppBanner from '@/components/common/AppBanner.vue'
 import ChatBubble from '@/components/common/ChatBubble.vue'
@@ -17,14 +19,19 @@ import QueryState from '@/components/common/QueryState.vue'
 import SpeakButton from '@/components/common/SpeakButton.vue'
 import SquidMascot from '@/components/common/SquidMascot.vue'
 import { RefreshIcon, SpinnerIcon } from '@/components/icons'
+import ImmersiveToggle from '@/components/story/ImmersiveToggle.vue'
 import { Button } from '@/components/ui/button'
 import { useDialogueSession } from '@/composables/useDialogueSession'
+import { useImmersiveMode } from '@/composables/useImmersiveMode'
 import { burstParticles } from '@/composables/useParticleBurst'
 import { useSpeechInput } from '@/composables/useSpeechInput'
 import { messageEnter, scrollChatToEnd } from '@/composables/useTactile'
 import { cardClass } from '@/lib/ui'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
+
+// 沉浸模式：另外一個 chunk，打開才下載
+const StoryMode = defineAsyncComponent(() => import('@/components/story/StoryMode.vue'))
 
 const { t } = useI18n()
 const route = useRoute()
@@ -35,6 +42,7 @@ const topicId = computed(() => String(route.params.topicId ?? ''))
 const {
   course,
   topic,
+  sessionId,
   loading,
   loadError,
   retryLoad,
@@ -46,6 +54,7 @@ const {
   messages,
   maxTurns,
   remaining,
+  goalReached,
   status,
   finished,
   closed,
@@ -70,9 +79,17 @@ const {
   onBeforeSend: () => speech.cancel(),
 })
 
-// 捲到最下面：多一則訊息、AI 回覆每收到一段、出現結束分隔線
+// 沉浸模式：開關記在瀏覽器；螢幕是直的時候不提供，一律用聊天畫面
+const {
+  enabled: immersive,
+  available: immersiveAvailable,
+  active: immersiveActive,
+} = useImmersiveMode()
+
+// 捲到最下面：多一則訊息、AI 回覆每收到一段、出現結束分隔線（沉浸模式不用捲）
 const listEnd = useTemplateRef<HTMLElement>('listEnd')
 function scrollToBottom() {
+  if (immersiveActive.value) return
   void nextTick(() => scrollChatToEnd(listEnd.value))
 }
 watch(() => messages.value.length, scrollToBottom)
@@ -129,15 +146,23 @@ const studentName = computed(() => authStore.user?.name ?? t('common.student'))
           },
         ]"
       >
-        <template v-if="showFinishButton" #after-title>
-          <!-- 照 Figma：主色按鈕，靠右、跟對話框右邊對齊（對話框最寬 1000px、置中） -->
-          <Button
-            size="sm"
-            class="ml-auto lg:mr-[max(0px,calc((100%-1000px)/2))]"
-            :disabled="isStreaming || finishEarly.isPending.value || endNow.isPending.value"
-            @click="onFinishButton"
-            >{{ t('chat.finishEarly') }}</Button
-          >
+        <template #after-title>
+          <!-- 照 Figma：靠右、跟對話框右邊對齊（對話框最寬 1000px、置中）；沉浸模式開關在「提早結束」左邊 -->
+          <div class="ml-auto flex items-center gap-4 lg:mr-[max(0px,calc((100%-1000px)/2))]">
+            <ImmersiveToggle
+              v-if="!finished && !closed"
+              v-model="immersive"
+              :unavailable="!immersiveAvailable"
+            />
+            <!-- 主色按鈕 -->
+            <Button
+              v-if="showFinishButton"
+              size="sm"
+              :disabled="isStreaming || finishEarly.isPending.value || endNow.isPending.value"
+              @click="onFinishButton"
+              >{{ t('chat.finishEarly') }}</Button
+            >
+          </div>
         </template>
       </PageTitle>
       <QueryState
@@ -187,7 +212,27 @@ const studentName = computed(() => authStore.user?.name ?? t('common.student'))
             或是校準時整份換成後端紀錄，用 id 當 key 會讓同一則訊息被當成新的而重播進場動畫。
             訊息只會往後加，位置是穩定的。TransitionGroup 預設不會對第一次渲染的歷史訊息跑 enter。
           -->
+          <StoryMode
+            v-if="immersiveActive"
+            v-model:draft="draft"
+            :messages="messages"
+            :is-streaming="isStreaming"
+            :ending="ending"
+            :ending-text="endingText"
+            :goal-reached="goalReached"
+            :remaining="remaining"
+            :max-turns="maxTurns"
+            :student-name="studentName"
+            :session-id="sessionId"
+            :can-input="!finished && !closed"
+            :disabled="loading || !!loadError"
+            :show-mic="speech.supported"
+            :recording="speech.isListening.value"
+            @send="send"
+            @mic="handleMic"
+          />
           <TransitionGroup
+            v-else
             tag="ol"
             :css="false"
             :class="[cardClass, 'flex flex-col gap-[22px] px-4 py-2 sm:px-5']"
@@ -273,7 +318,7 @@ const studentName = computed(() => authStore.user?.name ?? t('common.student'))
         <AppBanner type="error">{{ sendError || speech.errorMessage.value }}</AppBanner>
       </div>
       <ChatInput
-        v-if="!finished && !closed"
+        v-if="!finished && !closed && !immersiveActive"
         v-model="draft"
         :remaining="maxTurns ? remaining : undefined"
         :total="maxTurns || undefined"
