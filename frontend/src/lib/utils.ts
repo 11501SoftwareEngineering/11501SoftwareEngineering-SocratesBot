@@ -102,6 +102,9 @@ const API_ERROR_KEYS = new Map<string, string>([
   ['Finish early requires three student answers', 'finishTooEarly'],
   ['Dialogue is not report-eligible', 'sessionNotCompleted'],
   ['Dialogue changed while replying', 'dialogueChanged'],
+  ['Dialogue is not accepting lookups', 'lookupClosed'],
+  ['Lookup limit reached', 'lookupLimit'],
+  ['Another lookup is in progress', 'lookupInProgress'],
   ['Internal Server Error', 'server'],
   // 後端 504：AI 產生課程設定逾時（45 秒）。第二筆是 OpenAPI 文件裡的摘要標題，一併收進來
   [
