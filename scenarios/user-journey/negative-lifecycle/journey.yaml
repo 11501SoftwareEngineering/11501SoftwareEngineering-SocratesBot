@@ -17,6 +17,6 @@ cases:
     test: "deleteMatrixCourse"
 
   - name: "Topics Before The Model"
-    description: "Topic creation is refused by role, by the description quality rules, by the age band and turn cap, and by the model catalog, all before any model call. Topic ids that match nothing answer 404, and deleting one answers 204."
+    description: "Topic creation is refused by role, by the description quality rules, by the age band and turn cap, and by the model catalog, all before any model call. The model catalog is open to teachers and TAs and refused to students. Topic ids that match nothing answer 404, and deleting one answers 204."
     path: "04-topic-before-model.http"
     test: "deleteCourseAfterTopicNegatives"

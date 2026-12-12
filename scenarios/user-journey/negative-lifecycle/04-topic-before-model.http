@@ -290,13 +290,40 @@ Content-Type: application/json
 
 ###
 
+# The model catalog is open to teachers and TAs, and refused to students.
+# @name catalogAsStudent
+# @ref createTopicUnknownCourse
+# @ref loginStudentA
+GET {{BASE_URL}}/inquiry-models
+Authorization: {{studentAToken}}
+
+?? status == 403
+
+###
+
+# @name catalogAsTeacher
+# @ref catalogAsStudent
+GET {{BASE_URL}}/inquiry-models
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { ok } = require('assert');
+
+    const models = JSON.parse(response.body);
+    ok(models.length > 0 && models.every((m) => m.model_id && 'input_price_usd' in m), 'catalog entries have prices');
+}}
+
+###
+
 # ============================================
 # Topics that do not exist
 # ============================================
 # Every endpoint that takes a topic id answers 404 for an id that matches no
 # topic. The delete is idempotent and answers 204 (P3).
 # @name readMissingSetup
-# @ref createTopicUnknownCourse
+# @ref catalogAsTeacher
 GET {{BASE_URL}}/topics/00000000-0000-4000-8000-00000000beef/setup
 Authorization: {{teacherToken}}
 
