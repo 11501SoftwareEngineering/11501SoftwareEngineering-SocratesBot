@@ -65,6 +65,8 @@ select = [
 ignore = [
     "E501",  # Ruff formatter handles line wrapping.
 ]
+# Full-width punctuation is correct in Traditional Chinese strings.
+allowed-confusables = ["：", "，", "（", "）"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
