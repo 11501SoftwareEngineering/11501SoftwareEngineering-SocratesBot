@@ -53,4 +53,10 @@ describe('pickExpression', () => {
       pickExpression({ ...all, goalReached: false, remaining: 3, lastStudentText: null }),
     ).toBe('normal')
   })
+
+  it('反應演完了（settled）就回到正常；等回覆時還是思考', () => {
+    const all = { ...base, goalReached: true, remaining: 1, lastStudentText: '嗯', settled: true }
+    expect(pickExpression(all)).toBe('normal')
+    expect(pickExpression({ ...all, waiting: true })).toBe('thinking')
+  })
 })

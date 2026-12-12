@@ -132,15 +132,15 @@ describe('StoryMode', () => {
         messages: [ai('勇敢是什麼？'), student('不怕'), ai('那害怕的人就不勇敢嗎？', 2)],
       },
     })
-    await wrapper.trigger('wheel', { deltaY: -100 })
+    await wrapper.get('.stage').trigger('wheel', { deltaY: -100 })
     expect(wrapper.get('.story-now').text()).toContain('不怕')
     expect(wrapper.get('.story-after').text()).toContain('那害怕的人就不勇敢嗎？')
     expect(wrapper.get('.story-browse').text()).toContain('回顧 2 / 3')
 
-    await wrapper.trigger('wheel', { deltaY: -100 })
+    await wrapper.get('.stage').trigger('wheel', { deltaY: -100 })
     expect(wrapper.get('.story-now').text()).toContain('勇敢是什麼？')
 
-    await wrapper.trigger('wheel', { deltaY: 100 })
+    await wrapper.get('.stage').trigger('wheel', { deltaY: 100 })
     expect(wrapper.get('.story-now').text()).toContain('不怕')
 
     await wrapper.setProps({ draft: '我' })
@@ -154,8 +154,58 @@ describe('StoryMode', () => {
       props: { ...base, messages: [ai('勇敢是什麼？'), student('不怕')] },
     })
     const event = new WheelEvent('wheel', { deltaY: 100, cancelable: true })
-    wrapper.element.dispatchEvent(event)
+    wrapper.get('.stage').element.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('全螢幕：搬到 body 底下鋪滿視窗、頁面不能捲，顯示題目和 toolbar；關掉就恢復', async () => {
+    const wrapper = mount(StoryMode, {
+      props: { ...base, fullscreen: true, title: '人工智慧的責任', error: '送出失敗' },
+      slots: { toolbar: '<button class="exit">離開沉浸模式</button>' },
+      attachTo: document.body,
+    })
+    const root = document.body.querySelector('.story-full')
+    expect(root?.parentElement).toBe(document.body)
+    expect(document.documentElement.style.overflow).toBe('hidden')
+    expect(root?.textContent).toContain('人工智慧的責任')
+    expect(root?.querySelector('.exit')).not.toBeNull()
+    expect(root?.querySelector('[role="alert"]')?.textContent).toBe('送出失敗')
+    expect(root?.querySelector('.stage')?.classList).toContain('full')
+    await wrapper.setProps({ fullscreen: false })
+    expect(document.body.querySelector('.story-full')).toBeNull()
+    expect(document.documentElement.style.overflow).toBe('')
+    wrapper.unmount()
+  })
+
+  it('反應表情只演一下：這句打完 4 秒後回到正常，換新的一句再演', async () => {
+    vi.useFakeTimers()
+    const wrapper = mount(StoryMode, {
+      props: { ...base, messages: [ai('勇敢是什麼？'), student('嗯'), ai('可以多說一點嗎？', 2)] },
+    })
+    expect(expressionOf(wrapper)).toBe('helpless')
+    await wrapper.get('.story-sub').trigger('click')
+    await vi.advanceTimersByTimeAsync(3900)
+    expect(expressionOf(wrapper)).toBe('helpless')
+    await vi.advanceTimersByTimeAsync(200)
+    expect(expressionOf(wrapper)).toBe('normal')
+
+    await wrapper.setProps({
+      messages: [...wrapper.props('messages'), student('不知道', 2), ai('沒關係，慢慢想。', 3)],
+    })
+    expect(expressionOf(wrapper)).toBe('helpless')
+    wrapper.unmount()
+    vi.useRealTimers()
+  })
+
+  it('達成目標只開心到學生再回答一次為止', async () => {
+    const wrapper = mount(StoryMode, { props: base })
+    await wrapper.setProps({ goalReached: true })
+    expect(expressionOf(wrapper)).toBe('happy')
+    await wrapper.setProps({
+      messages: [...base.messages, student('我覺得勇敢是明明害怕還是去做。'), ai('還有呢？', 2)],
+    })
+    expect(expressionOf(wrapper)).toBe('normal')
     wrapper.unmount()
   })
 })

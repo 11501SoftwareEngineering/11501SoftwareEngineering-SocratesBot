@@ -2,6 +2,7 @@
 /**
  * 「沉浸模式」開關（對話頁標題右邊）。role="switch"，鍵盤按空白鍵或 Enter 切換。
  * 螢幕是直的時候（unavailable）開關變灰不能按，旁邊提示「轉成橫向就能使用」。
+ * onDark：放在沉浸模式舞台上（深色背景）的樣子，半透明深色底、白字。
  *
  * 用法：<ImmersiveToggle v-model="immersive" :unavailable="!immersiveAvailable" />
  */
@@ -10,7 +11,10 @@ import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
 const model = defineModel<boolean>({ default: false })
-const props = withDefaults(defineProps<{ unavailable?: boolean }>(), { unavailable: false })
+const props = withDefaults(defineProps<{ unavailable?: boolean; onDark?: boolean }>(), {
+  unavailable: false,
+  onDark: false,
+})
 const hintId = `immersive-hint-${useId()}`
 
 function toggle() {
@@ -26,8 +30,11 @@ function toggle() {
       :aria-checked="model && !unavailable"
       :aria-disabled="unavailable || undefined"
       :aria-describedby="unavailable ? hintId : undefined"
-      class="inline-flex h-8 items-center gap-2 rounded-full px-1 text-body text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      :class="unavailable && 'cursor-not-allowed opacity-50'"
+      class="inline-flex h-8 items-center gap-2 rounded-full text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      :class="[
+        unavailable && 'cursor-not-allowed opacity-50',
+        onDark ? 'bg-black/40 px-3 text-white backdrop-blur-sm' : 'px-1 text-foreground',
+      ]"
       @click="toggle"
     >
       <span>{{ t('story.immersive') }}</span>

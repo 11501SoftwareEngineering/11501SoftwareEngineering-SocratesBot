@@ -321,10 +321,13 @@ defineExpose({ open: openWith })
     scale: 1.2;
   }
 }
+/* 小魷跟著泡泡一起縮放：高度是泡泡的 72%（圖的寬高比是 126:191） */
 .critter {
   position: absolute;
   left: 50%;
   top: 52%;
+  width: 47.5%;
+  height: 72%;
   transform: translate(-50%, -50%);
   filter: drop-shadow(0 0 1px #fff);
 }

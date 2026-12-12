@@ -72,13 +72,20 @@ onBeforeUnmount(() => {
 watch(() => props.expression, applyExpression)
 watch(reducedMotion, applyMotion)
 
-// 眼睛跟著滑鼠：以立繪中心為原點，換算成 -1～1
+/**
+ * 跟著滑鼠轉頭的幅度上限（模型的 -1～1 只用中間這段）：模型轉到 ±1 時臉會滑出頭髮外面、
+ * 耳朵和鼻子跑掉（游標在右下角的輸入框時很明顯），±0.35 看起來還自然
+ */
+const LOOK_RANGE = 0.35
+
+// 眼睛跟著滑鼠：以立繪中心為原點，換算成 -LOOK_RANGE～LOOK_RANGE
 useEventListener(window, 'pointermove', (event: PointerEvent) => {
   if (!player || reducedMotion.value || !canvas.value) return
   const r = canvas.value.getBoundingClientRect()
   const x = ((event.clientX - r.left) / r.width) * 2 - 1
   const y = 1 - ((event.clientY - (r.top + r.height * 0.3)) / r.height) * 2
-  player.lookAt(Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y)))
+  const clamp = (v: number) => Math.max(-1, Math.min(1, v)) * LOOK_RANGE
+  player.lookAt(clamp(x), clamp(y))
 })
 useEventListener(document, 'visibilitychange', () => {
   if (!player) return

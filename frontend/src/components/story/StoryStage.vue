@@ -5,6 +5,7 @@
  *
  * - asking：輪到學生回答時四周再暗一點，把注意力集中到字幕和輸入框
  * - 舞台是 container（container-type: inline-size），裡面的字級、間距用 cqw，跟著舞台寬度縮放
+ * - full：鋪滿整個視窗（沉浸模式全螢幕），沒有圓角
  * - 「減少動態效果」：背景不飄、沒有氣泡
  *
  * 用法：<StoryStage :asking="asking">…</StoryStage>
@@ -12,7 +13,7 @@
 import { useI18n } from 'vue-i18n'
 import bgUrl from '@/assets/story/bg-library.webp'
 
-defineProps<{ asking?: boolean }>()
+defineProps<{ asking?: boolean; full?: boolean }>()
 const { t } = useI18n()
 
 // 氣泡：位置、大小、飄升時間、延遲都固定，不用亂數（畫面才不會每次重畫都跳）
@@ -26,8 +27,8 @@ const BUBBLES = [
 
 <template>
   <section
-    class="stage relative overflow-clip rounded-2xl"
-    :class="{ asking }"
+    class="stage relative overflow-clip"
+    :class="[{ asking, full }, full ? 'rounded-none' : 'rounded-2xl']"
     :aria-label="t('story.stageLabel')"
   >
     <div
@@ -67,6 +68,10 @@ const BUBBLES = [
   .stage {
     height: calc(100dvh - 16px);
   }
+}
+/* 全螢幕：整個視窗都是舞台 */
+.stage.full {
+  height: 100dvh;
 }
 .stage-bg {
   inset: -2%;

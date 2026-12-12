@@ -12,6 +12,9 @@
  * 標題右邊有「沉浸模式」開關（預設關，螢幕橫放才能開）：打開後訊息列表和輸入列換成 StoryMode
  * （design-lab 12 號組合版：海底遺跡舞台、導魷 Live2D 立繪、字幕）。沉浸模式裡查詢改由舞台上的
  * 小魷（SquidHelper，用同一組查詢 API）負責，右邊的查詢小幫手和「查詢」按鈕先收起來。
+ * 沉浸模式是全螢幕：舞台鋪滿整個視窗，直到學生關掉舞台右上角的沉浸模式開關；
+ * 按下開關時順便請瀏覽器進入真正的全螢幕（連網址列都藏起來），學生按 Esc 離開瀏覽器全螢幕時
+ * 舞台還是鋪滿視窗，不會跳回聊天畫面。
  */
 import {
   computed,
@@ -101,6 +104,18 @@ const {
   available: immersiveAvailable,
   active: immersiveActive,
 } = useImmersiveMode()
+
+// 打開開關（使用者點擊）時請瀏覽器全螢幕；瀏覽器不支援（例如 iPhone）或拒絕就只鋪滿視窗
+watch(immersive, (on) => {
+  const root = document.documentElement
+  if (on && immersiveAvailable.value && !document.fullscreenElement) {
+    root.requestFullscreen?.()?.catch(() => {})
+  }
+})
+// 離開沉浸模式（關開關、轉成直的）時一起離開瀏覽器全螢幕
+watch(immersiveActive, (on) => {
+  if (!on && document.fullscreenElement) document.exitFullscreen?.()?.catch(() => {})
+})
 
 // 捲到最下面：多一則訊息、AI 回覆每收到一段、出現結束分隔線（沉浸模式不用捲）
 const listEnd = useTemplateRef<HTMLElement>('listEnd')
@@ -338,9 +353,23 @@ function lookupSelection() {
               :disabled="loading || !!loadError"
               :show-mic="speech.supported"
               :recording="speech.isListening.value"
+              fullscreen
+              :title="topic?.title"
+              :error="sendError || speech.errorMessage.value"
               @send="send"
               @mic="handleMic"
-            />
+            >
+              <template #toolbar>
+                <Button
+                  v-if="showFinishButton"
+                  size="sm"
+                  :disabled="isStreaming || finishEarly.isPending.value || endNow.isPending.value"
+                  @click="onFinishButton"
+                  >{{ t('chat.finishEarly') }}</Button
+                >
+                <ImmersiveToggle v-model="immersive" on-dark />
+              </template>
+            </StoryMode>
             <TransitionGroup
               v-else
               ref="chatLog"

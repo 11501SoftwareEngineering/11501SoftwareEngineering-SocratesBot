@@ -14,8 +14,12 @@
  * 再上一句補到上面。學生一開始打字、導魷講新的一句、按 Esc 就跳回最新。鍵盤使用者用右上角的「回顧紀錄」。
  *
  * 小魷：選取字幕裡的文字會跳出「問小魷」按鈕；輪到學生回答、輸入框空著 20 秒，小魷會亮一下提醒。
+ *
+ * fullscreen：舞台搬到 <body> 底下、鋪滿整個視窗，頁面不能捲動，直到離開沉浸模式。
+ * 這時頁面的標題列被蓋住，所以左上角顯示題目名稱，右上角放 #toolbar（提早結束、沉浸模式開關）；
+ * 送出失敗等錯誤用 error 顯示在字幕上面。各種確認視窗的層級比舞台高，照常蓋在上面。
  */
-import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch, watchEffect } from 'vue'
 import { useEventListener, useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { MicIcon, SendIcon } from '@/components/icons'
@@ -48,8 +52,23 @@ const props = withDefaults(
     disabled?: boolean
     showMic?: boolean
     recording?: boolean
+    /** 鋪滿整個視窗 */
+    fullscreen?: boolean
+    /** 全螢幕時左上角顯示的題目名稱 */
+    title?: string
+    /** 錯誤訊息（送出失敗、語音輸入失敗），顯示在字幕上面 */
+    error?: string
   }>(),
-  { sessionId: '', canInput: true, disabled: false, showMic: false, recording: false },
+  {
+    sessionId: '',
+    canInput: true,
+    disabled: false,
+    showMic: false,
+    recording: false,
+    fullscreen: false,
+    title: '',
+    error: '',
+  },
 )
 const emit = defineEmits<{ send: [text: string]; mic: [] }>()
 const draft = defineModel<string>('draft', { default: '' })
@@ -95,10 +114,29 @@ const lastStudentText = computed(() => {
   }
   return null
 })
+/** 剛達成目標：從達成那一刻到學生再回答一次為止，導魷開心 */
+const celebrating = ref(false)
+watch(
+  () => props.goalReached,
+  (reached, before) => {
+    if (reached && !before) celebrating.value = true
+  },
+)
+const studentCount = computed(() => props.messages.filter((m) => m.sender === 'student').length)
+watch(studentCount, (count, before) => {
+  if (count > before) celebrating.value = false
+})
+
+/** 反應表情（開心、嘟嘴、無奈）在這一句打完後演多久，之後回到正常 */
+const REACTION_MS = 4000
+const settled = ref(false)
+let settleTimer: ReturnType<typeof setTimeout> | undefined
+
 const expression = computed(() =>
   pickExpression({
     waiting: waiting.value,
-    goalReached: props.goalReached,
+    settled: settled.value,
+    goalReached: celebrating.value,
     remaining: props.remaining,
     maxTurns: props.maxTurns,
     lastStudentText: lastStudentText.value,
@@ -157,8 +195,17 @@ const previousLine = computed<Entry | null>(() => {
 const lineDone = ref(false)
 watch(
   () => line.value.key,
-  () => (lineDone.value = false),
+  () => {
+    lineDone.value = false
+    settled.value = false
+    clearTimeout(settleTimer)
+  },
 )
+watch(lineDone, (done) => {
+  clearTimeout(settleTimer)
+  if (done) settleTimer = setTimeout(() => (settled.value = true), REACTION_MS)
+})
+onBeforeUnmount(() => clearTimeout(settleTimer))
 
 // ---------- 原地捲動往回看 ----------
 /** 往回看到第幾句（entries 的位置）；-1 是在看最新的 */
@@ -290,158 +337,200 @@ function askPicked() {
 }
 
 const backlogOpen = ref(false)
+
+// 全螢幕時後面的頁面不能捲動
+watchEffect((onCleanup) => {
+  if (!props.fullscreen) return
+  const root = document.documentElement
+  const before = root.style.overflow
+  root.style.overflow = 'hidden'
+  onCleanup(() => (root.style.overflow = before))
+})
 </script>
 
 <template>
-  <div ref="stageEl" class="relative" @wheel="onWheel">
-    <StoryStage :asking="asking && !browsing">
-      <!-- 立繪：水平置中、比舞台高一點，頭在上方、下半身延伸到字幕後面 -->
-      <div class="pointer-events-none absolute inset-x-0 top-[-14%] h-[128%]">
-        <StorySprite :expression="expression" />
-      </div>
-
-      <template #front>
-        <div class="absolute top-3 left-3 z-10 flex items-center gap-2">
-          <span v-if="maxTurns" class="story-chip">{{
-            t('story.remainingTurns', { n: remaining })
-          }}</span>
-        </div>
-        <div class="absolute top-3 right-3 z-10">
-          <Button
-            size="sm"
-            variant="secondary"
-            class="bg-card/80 backdrop-blur-sm"
-            @click="backlogOpen = true"
-            >{{ t('story.backlog') }}</Button
-          >
+  <Teleport to="body" :disabled="!fullscreen">
+    <div
+      ref="stageEl"
+      :class="fullscreen ? 'story-full fixed inset-0 z-40' : 'relative'"
+      @wheel="onWheel"
+    >
+      <StoryStage :asking="asking && !browsing" :full="fullscreen">
+        <!-- 立繪：水平置中、比舞台高一點，頭在上方、下半身延伸到字幕後面 -->
+        <div class="pointer-events-none absolute inset-x-0 top-[-14%] h-[128%]">
+          <StorySprite :expression="expression" />
         </div>
 
-        <p v-if="browsing" class="story-chip story-browse" role="status">
-          {{ t('story.browsing', { n: browseAt + 1, total: entries.length }) }}
-        </p>
-
-        <div class="story-box" :class="{ browsing }" @mouseup="onMouseUp">
-          <!-- 往回看 -->
-          <template v-if="browsing">
-            <p class="story-prev" :class="browseView.prev?.speaker">
-              <template v-if="browseView.prev">
-                <span class="who">{{ nameOf(browseView.prev.speaker) }}</span
-                >{{ browseView.prev.text }}
-              </template>
-            </p>
-            <p
-              :key="browseView.now.key"
-              class="story-now"
-              :class="[browseView.now.speaker, `from-${browseDir}`]"
+        <template #front>
+          <div class="absolute top-3 left-3 z-10 flex min-w-0 items-center gap-2">
+            <h2 v-if="fullscreen && title" class="story-chip story-title">{{ title }}</h2>
+            <span v-if="maxTurns" class="story-chip">{{
+              t('story.remainingTurns', { n: remaining })
+            }}</span>
+          </div>
+          <div class="absolute top-3 right-3 z-10 flex items-center gap-2">
+            <slot name="toolbar" />
+            <Button
+              size="sm"
+              variant="secondary"
+              class="bg-card/80 backdrop-blur-sm"
+              @click="backlogOpen = true"
+              >{{ t('story.backlog') }}</Button
             >
-              <span class="who">{{ nameOf(browseView.now.speaker) }}</span
-              ><span class="say">{{ browseView.now.text }}</span>
-            </p>
-            <p
-              v-if="browseView.after"
-              class="story-prev story-after"
-              :class="browseView.after.speaker"
-            >
-              <span class="who">{{ nameOf(browseView.after.speaker) }}</span
-              >{{ browseView.after.text }}
-            </p>
-          </template>
+          </div>
 
-          <!-- 最新：往回看時只是藏起來，不拆掉，回來時這句話不會重打一次 -->
-          <div v-show="!browsing" class="story-live">
-            <p class="story-prev" :class="previousLine?.speaker">
-              <template v-if="previousLine">
-                <span class="who">{{ nameOf(previousLine.speaker) }}</span
-                >{{ previousLine.text }}
-              </template>
-            </p>
-            <StoryDialogue
-              :key="line.key"
-              :speaker="line.speaker"
-              :name="nameOf(line.speaker)"
-              :text="line.text"
-              :streaming="line.streaming"
-              :instant="line.speaker === 'student'"
-              :paged="line.speaker === 'ai'"
-              :speakable="line.speaker === 'ai' && !ending"
-              :speak-id="line.speakId"
-              @done="lineDone = true"
-            />
-            <p v-if="waiting" class="story-thinking" role="status">
-              {{ t('story.thinking') }}<span class="dots" aria-hidden="true"><i /><i /><i /></span>
+          <p v-if="error" class="story-error" role="alert">{{ error }}</p>
+          <p v-if="browsing" class="story-chip story-browse" role="status">
+            {{ t('story.browsing', { n: browseAt + 1, total: entries.length }) }}
+          </p>
+
+          <div class="story-box" :class="{ browsing }" @mouseup="onMouseUp">
+            <!-- 往回看 -->
+            <template v-if="browsing">
+              <p class="story-prev" :class="browseView.prev?.speaker">
+                <template v-if="browseView.prev">
+                  <span class="who">{{ nameOf(browseView.prev.speaker) }}</span
+                  >{{ browseView.prev.text }}
+                </template>
+              </p>
+              <p
+                :key="browseView.now.key"
+                class="story-now"
+                :class="[browseView.now.speaker, `from-${browseDir}`]"
+              >
+                <span class="who">{{ nameOf(browseView.now.speaker) }}</span
+                ><span class="say">{{ browseView.now.text }}</span>
+              </p>
+              <p
+                v-if="browseView.after"
+                class="story-prev story-after"
+                :class="browseView.after.speaker"
+              >
+                <span class="who">{{ nameOf(browseView.after.speaker) }}</span
+                >{{ browseView.after.text }}
+              </p>
+            </template>
+
+            <!-- 最新：往回看時只是藏起來，不拆掉，回來時這句話不會重打一次 -->
+            <div v-show="!browsing" class="story-live">
+              <p class="story-prev" :class="previousLine?.speaker">
+                <template v-if="previousLine">
+                  <span class="who">{{ nameOf(previousLine.speaker) }}</span
+                  >{{ previousLine.text }}
+                </template>
+              </p>
+              <StoryDialogue
+                :key="line.key"
+                :speaker="line.speaker"
+                :name="nameOf(line.speaker)"
+                :text="line.text"
+                :streaming="line.streaming"
+                :instant="line.speaker === 'student'"
+                :paged="line.speaker === 'ai'"
+                :speakable="line.speaker === 'ai' && !ending"
+                :speak-id="line.speakId"
+                @done="lineDone = true"
+              />
+              <p v-if="waiting" class="story-thinking" role="status">
+                {{ t('story.thinking')
+                }}<span class="dots" aria-hidden="true"><i /><i /><i /></span>
+              </p>
+            </div>
+
+            <form
+              v-if="asking || (browsing && canInput && !waiting)"
+              class="story-input"
+              @submit.prevent="send"
+            >
+              <button
+                v-if="showMic"
+                type="button"
+                class="story-icon"
+                :aria-label="recording ? t('chat.stopVoice') : t('chat.voice')"
+                :aria-pressed="recording"
+                :disabled="disabled || outOfRounds"
+                :class="recording && 'recording'"
+                @click="emit('mic')"
+              >
+                <MicIcon class="size-4" />
+              </button>
+              <textarea
+                ref="textarea"
+                v-model="draft"
+                rows="1"
+                :maxlength="MAX_LENGTH"
+                :aria-label="t('chat.inputLabel')"
+                :placeholder="
+                  outOfRounds
+                    ? t('chat.outOfTurns')
+                    : recording
+                      ? t('chat.listening')
+                      : t('story.placeholder')
+                "
+                :disabled="disabled || outOfRounds"
+                :readonly="recording"
+                enterkeyhint="send"
+                @keydown="onKeydown"
+              />
+              <button
+                type="submit"
+                class="story-icon"
+                :aria-label="t('chat.send')"
+                :disabled="!canSend"
+              >
+                <SendIcon class="size-4" />
+              </button>
+            </form>
+            <p v-if="asking && !browsing" class="story-hint" aria-hidden="true">
+              {{ isTouch ? t('story.hintTouch') : t('story.hint') }}
             </p>
           </div>
 
-          <form
-            v-if="asking || (browsing && canInput && !waiting)"
-            class="story-input"
-            @submit.prevent="send"
+          <button
+            v-if="pick"
+            type="button"
+            class="story-pick"
+            :style="{ left: `${pick.x}px`, top: `${pick.y}px` }"
+            @click="askPicked"
           >
-            <button
-              v-if="showMic"
-              type="button"
-              class="story-icon"
-              :aria-label="recording ? t('chat.stopVoice') : t('chat.voice')"
-              :aria-pressed="recording"
-              :disabled="disabled || outOfRounds"
-              :class="recording && 'recording'"
-              @click="emit('mic')"
-            >
-              <MicIcon class="size-4" />
-            </button>
-            <textarea
-              ref="textarea"
-              v-model="draft"
-              rows="1"
-              :maxlength="MAX_LENGTH"
-              :aria-label="t('chat.inputLabel')"
-              :placeholder="
-                outOfRounds
-                  ? t('chat.outOfTurns')
-                  : recording
-                    ? t('chat.listening')
-                    : t('story.placeholder')
-              "
-              :disabled="disabled || outOfRounds"
-              :readonly="recording"
-              enterkeyhint="send"
-              @keydown="onKeydown"
-            />
-            <button
-              type="submit"
-              class="story-icon"
-              :aria-label="t('chat.send')"
-              :disabled="!canSend"
-            >
-              <SendIcon class="size-4" />
-            </button>
-          </form>
-          <p v-if="asking && !browsing" class="story-hint" aria-hidden="true">
-            {{ isTouch ? t('story.hintTouch') : t('story.hint') }}
-          </p>
-        </div>
+            {{ t('story.helper.askSelection') }}
+          </button>
 
-        <button
-          v-if="pick"
-          type="button"
-          class="story-pick"
-          :style="{ left: `${pick.x}px`, top: `${pick.y}px` }"
-          @click="askPicked"
-        >
-          {{ t('story.helper.askSelection') }}
-        </button>
+          <SquidHelper v-if="sessionId" ref="helper" :session-id="sessionId" :stuck="stuck" />
+        </template>
+      </StoryStage>
 
-        <SquidHelper v-if="sessionId" ref="helper" :session-id="sessionId" :stuck="stuck" />
-      </template>
-    </StoryStage>
-
-    <StoryBacklog v-model:open="backlogOpen" :messages="messages" :student-name="studentName" />
-  </div>
+      <StoryBacklog v-model:open="backlogOpen" :messages="messages" :student-name="studentName" />
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
 .story-live {
   display: contents;
+}
+.story-full {
+  background: #030c12;
+}
+.story-title {
+  overflow: hidden;
+  max-width: 40cqw;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.story-error {
+  position: absolute;
+  bottom: 30%;
+  left: 50%;
+  z-index: 10;
+  max-width: 70%;
+  transform: translateX(-50%);
+  border-radius: 0.6em;
+  padding: 0.4em 1em;
+  background: rgb(120 30 30 / 0.85);
+  color: #fff;
+  font-size: max(13px, 1.1cqw);
 }
 .story-chip {
   padding: 0.2em 0.9em;
