@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     SQL_ECHO: bool = False
     AI_TRACE_ENABLED: bool = False
 
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = ""
+
     # Database (PostgreSQL)
     POSTGRES_USER: Annotated[SecretStr, Field(min_length=1)]
     POSTGRES_DB: Annotated[SecretStr, Field(min_length=1)]
