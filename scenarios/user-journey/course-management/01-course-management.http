@@ -1,0 +1,305 @@
+# ============================================
+# Case 1: Course management
+# ============================================
+# The teacher renames a course and reads it back. Each role sees the course list
+# with the fields its role allows, the topic list of a course with no topics is
+# empty for every member, a non-member gets 404, and deleting a course is
+# idempotent (spec: course, course-list and topic-list sections).
+#
+# The requests form one chain in file order; the last one checks the deletion.
+
+# @import ../shared/common.http
+
+###
+
+# ============================================
+# The teacher creates and renames the course
+# ============================================
+# @name createCourse
+# @ref teacherLogin
+{{
+    exports.courseName = `Managed course ${Date.now().toString(36)}`;
+}}
+POST {{BASE_URL}}/courses
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "name": "{{courseName}}",
+    "description": "First description"
+}
+
+{{
+    test.status(200);
+
+    const data = JSON.parse(response.body);
+    exports.courseId = data.course_id;
+    exports.inviteCode = data.invite_code;
+}}
+
+###
+
+# The teacher's list shows the course as taught, with the student count.
+# @name teacherListsCourses
+# @ref createCourse
+GET {{BASE_URL}}/courses
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { equal, ok } = require('assert');
+
+    const course = JSON.parse(response.body).find((c) => c.course_id === courseId);
+    ok(course, 'the new course is listed');
+    equal(course.my_role, 'teacher');
+    equal(course.student_count, 0);
+    equal(course.invite_code, inviteCode);
+}}
+
+###
+
+# @name renameCourse
+# @ref teacherListsCourses
+PUT {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "name": "{{courseName}} renamed",
+    "description": "Second description"
+}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    const data = JSON.parse(response.body);
+    equal(data.name, `${courseName} renamed`);
+    equal(data.invite_code, inviteCode);
+}}
+
+###
+
+# An empty name is refused.
+# @name renameCourseEmptyName
+# @ref renameCourse
+PUT {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "name": "",
+    "description": "Second description"
+}
+
+?? status == 422
+
+###
+
+# @name readCourseAsTeacher
+# @ref renameCourseEmptyName
+GET {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    const data = JSON.parse(response.body);
+    equal(data.name, `${courseName} renamed`);
+    equal(data.description, 'Second description');
+}}
+
+###
+
+# ============================================
+# What each role sees in the course list
+# ============================================
+# A student joins, and a TA with view_members is assigned.
+# @name joinStudentA
+# @ref readCourseAsTeacher
+# @ref loginStudentA
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+?? status == 200
+
+###
+
+# @name assignTaViewOnly
+# @ref joinStudentA
+# @ref registerTa
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{taAccount}}",
+    "permissions": ["view_members"]
+}
+
+{{
+    test.status(200);
+
+    exports.taUserId = JSON.parse(response.body).user_id;
+}}
+
+###
+
+# A TA sees its permissions and the student count, which view_members unlocks.
+# @name taListsCourses
+# @ref assignTaViewOnly
+# @ref loginTa
+GET {{BASE_URL}}/courses
+Authorization: {{taToken}}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    const course = JSON.parse(response.body).find((c) => c.course_id === courseId);
+    equal(course.my_role, 'ta');
+    equal(course.my_permissions.join(','), 'view_members');
+    equal(course.student_count, 1);
+}}
+
+###
+
+# A student sees no student count and no permissions.
+# @name studentListsCourses
+# @ref taListsCourses
+# @ref loginStudentA
+GET {{BASE_URL}}/courses
+Authorization: {{studentAToken}}
+
+{{
+    test.status(200);
+
+    const { equal, ok } = require('assert');
+
+    const course = JSON.parse(response.body).find((c) => c.course_id === courseId);
+    equal(course.my_role, 'student');
+    equal(course.my_permissions.length, 0);
+    ok(!('student_count' in course), 'a student does not see the student count');
+}}
+
+###
+
+# ============================================
+# The topic list of a course with no topics
+# ============================================
+# @name topicListAsStudent
+# @ref studentListsCourses
+GET {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{studentAToken}}
+
+{{
+    test.status(200);
+
+    const { deepEqual, ok } = require('assert');
+
+    const data = JSON.parse(response.body);
+    deepEqual(data.topics, []);
+    ok(!('answered_count' in data), 'a student does not see the answered count');
+}}
+
+###
+
+# The teacher sees the course with its role and invite code, and no topics yet.
+# The answered and student counts belong to each topic, so they are not checked here.
+# @name topicListAsTeacher
+# @ref topicListAsStudent
+# @ref teacherLogin
+GET {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { deepEqual, equal } = require('assert');
+
+    const data = JSON.parse(response.body);
+    deepEqual(data.topics, []);
+    equal(data.my_role, 'teacher');
+    equal(data.invite_code, inviteCode);
+}}
+
+###
+
+# @name topicListAsTa
+# @ref topicListAsTeacher
+GET {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{taToken}}
+
+{{
+    test.status(200);
+
+    const { deepEqual, equal } = require('assert');
+
+    const data = JSON.parse(response.body);
+    deepEqual(data.topics, []);
+    equal(data.my_role, 'ta');
+}}
+
+###
+
+# A course the caller does not belong to is not found.
+# @name topicListOutsider
+# @ref topicListAsTa
+# @ref loginOutsider
+GET {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{outsiderToken}}
+
+?? status == 404
+
+###
+
+# ============================================
+# Deleting a course
+# ============================================
+# Deleting a course that is already gone answers 204 (idempotent).
+# @name deleteMissingCourse
+# @ref topicListOutsider
+# @ref teacherLogin
+DELETE {{BASE_URL}}/courses/00000000-0000-4000-8000-00000000cafe
+Authorization: {{teacherToken}}
+
+?? status == 204
+
+###
+
+# A student may not delete a course.
+# @name studentDeletesCourse
+# @ref deleteMissingCourse
+DELETE {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{studentAToken}}
+
+?? status == 403
+
+###
+
+# @name deleteCourse
+# @ref studentDeletesCourse
+DELETE {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{teacherToken}}
+
+?? status == 204
+
+###
+
+# The last request of the chain. Its name is the case's test.
+# @name courseGoneAfterDelete
+# @ref deleteCourse
+GET {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{teacherToken}}
+
+?? status == 404
