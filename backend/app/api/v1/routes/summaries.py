@@ -15,11 +15,15 @@ from app.schemas.summary import (
     PublishedSummaryResponse,
     PublishSummaryResponse,
     ReviewSummaryResponse,
+    StartSummaryRequest,
+    SummaryDiscussionRequest,
+    SummaryDiscussionResponse,
     SummaryDraftResponse,
     TeacherSummaryResponse,
     WithdrawSummaryResponse,
 )
 from app.services import summaries as summary_service
+from app.services import summary_discussion
 
 router = APIRouter(tags=["summaries"])
 
@@ -68,14 +72,66 @@ async def start_summary(
     topicId: UUID,
     teacher: TeacherUser,
     db: Annotated[AsyncSession, Depends(get_db)],
+    payload: StartSummaryRequest | None = None,
 ) -> TeacherSummaryResponse:
     """Queue native synthesis after all dialogues end and eligible reports are ready.
 
     Returns pending before inference; GET exposes processing/ready/failed.
     Provider or validation failures after enqueue are job failures, not a later
     HTTP error on this POST. Existing published content remains available.
+    The body is optional: ``guidance`` asks the model to regroup the latest
+    draft the teacher's way (usually a ``regroup_instruction`` from
+    POST /summary/discuss). The new version carries it as ``teacher_guidance``.
     """
-    return await summary_service.start_summary(db, teacher=teacher, topic_id=topicId)
+    return await summary_service.start_summary(
+        db,
+        teacher=teacher,
+        topic_id=topicId,
+        guidance=payload.guidance if payload else None,
+    )
+
+
+@router.post(
+    "/topics/{topicId}/summary/discuss",
+    responses={
+        400: json_detail_example(
+            "Topic is not in the summary stage.",
+            "Class summary is not ready for discussion",
+        ),
+        403: {"description": "Teacher role and course instructor membership required."},
+        404: {"description": "Topic or summary not found."},
+        409: {
+            "description": "Personal reports no longer match the class summary input."
+        },
+        413: json_detail_example(
+            "The latest turn alone exceeds the model budget.",
+            "Summary discussion exceeds the model budget",
+        ),
+        502: json_detail_example(
+            "Provider output invalid.", "Summary discussion failed"
+        ),
+        503: json_detail_example(
+            "Provider busy or unavailable.", "Summary discussion failed"
+        ),
+        504: json_detail_example(
+            "Provider timed out.", "Summary discussion took too long and was stopped"
+        ),
+    },
+)
+async def discuss_summary(
+    topicId: UUID,
+    payload: SummaryDiscussionRequest,
+    teacher: TeacherUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> SummaryDiscussionResponse:
+    """Discuss the latest draft's grouping with the model. Nothing is saved.
+
+    Send the whole conversation each time; the last message must come from
+    the teacher. Older turns are dropped when the request is too large.
+    """
+    return await summary_discussion.discuss(
+        db, teacher=teacher, topic_id=topicId, messages=payload.messages
+    )
 
 
 @router.get("/topics/{topicId}/summary")

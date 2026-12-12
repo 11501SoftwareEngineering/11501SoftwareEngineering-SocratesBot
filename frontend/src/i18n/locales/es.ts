@@ -179,6 +179,11 @@ export default {
       finishTooEarly: 'Responde al menos 3 veces antes de terminar antes de tiempo',
       dialogueChanged: 'El diálogo acaba de cambiar. Recarga la página.',
       server: 'Error del servidor. Inténtalo más tarde.',
+      discussionFailed: 'La IA no pudo responder ahora. Inténtalo más tarde.',
+      discussionTimeout:
+        'La IA tardó demasiado en responder. Inténtalo de nuevo o acorta el mensaje.',
+      discussionTooLong: 'El mensaje es demasiado largo. Acórtalo e inténtalo de nuevo.',
+      discussionNotReady: 'Podrás comentar los grupos cuando el resumen de la clase esté listo.',
       generationTimeout: 'La generación de la IA agotó el tiempo de espera. Inténtalo de nuevo.',
     },
   },
@@ -788,6 +793,28 @@ export default {
     publishFailed:
       'No se pudo publicar. Marca la confirmación y asegúrate de que sea la última versión.',
     withdrawFailed: 'No se pudo retirar. Inténtalo más tarde.',
+    discussion: {
+      title: 'Comentar los grupos con la IA',
+      intro:
+        '¿No te convencen los grupos actuales? Cuéntale a la IA lo que piensas. Cuando acuerden una nueva forma de agrupar, pulsa “Reagrupar así” para crear una nueva versión.',
+      placeholder:
+        'Ej.: Los grupos 2 y 3 parecen tener la misma postura. ¿Por qué están separados?',
+      you: 'Yo',
+      proposalTitle: 'Agrupación sugerida',
+      regroup: 'Reagrupar así',
+      regroupHint:
+        'Los mismos informes de los estudiantes se reagrupan en una nueva versión. El texto que editaste a mano en esta versión no se conserva; las versiones anteriores se mantienen.',
+      regrouping:
+        'La IA está reagrupando según lo conversado. La nueva versión aparecerá cuando esté lista.',
+      regrouped: 'Se creó la Ver. {v} según lo conversado.',
+      regroupFailed: 'No se pudo reagrupar. Pulsa “Reagrupar así” otra vez para reintentar.',
+      applied: 'Reagrupación solicitada',
+      superseded: 'Hay una sugerencia más reciente',
+      failed: 'La IA no pudo responder ahora. Inténtalo más tarde.',
+      tooLong: 'El mensaje es demasiado largo. Escribe menos de {max} caracteres.',
+      busyPlaceholder: 'La IA está reagrupando, espera un momento…',
+      madeFrom: 'Reagrupada según la indicación del docente: ',
+    },
   },
   ai: {
     panelTitle: 'Modelos y uso de IA',

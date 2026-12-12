@@ -176,6 +176,10 @@ export default {
       finishTooEarly: 'Answer at least 3 times before finishing early',
       dialogueChanged: 'The dialogue just changed. Please reload.',
       server: 'Server error. Please try again later.',
+      discussionFailed: 'The AI could not reply right now. Please try again later.',
+      discussionTimeout: 'The AI took too long to reply. Try again or shorten your message.',
+      discussionTooLong: 'Your message is too long. Please shorten it and try again.',
+      discussionNotReady: 'You can discuss the grouping once the class summary is ready.',
       generationTimeout: 'AI generation timed out. Please try again.',
     },
   },
@@ -783,6 +787,27 @@ export default {
     publishFailed:
       'Could not publish. Tick the confirmation first and make sure this is the latest version.',
     withdrawFailed: 'Could not withdraw. Please try again later.',
+    discussion: {
+      title: 'Discuss grouping with AI',
+      intro:
+        'Not happy with the current groups? Tell the AI what you think. Once you agree on a new way to group, press “Regroup this way” to create a new version.',
+      placeholder: 'e.g. Groups 2 and 3 seem to hold the same position. Why are they separate?',
+      you: 'Me',
+      proposalTitle: 'Suggested grouping',
+      regroup: 'Regroup this way',
+      regroupHint:
+        'The same student reports are regrouped into a new version. Text you edited by hand in this version is not carried over; older versions are kept.',
+      regrouping:
+        'The AI is regrouping based on your discussion. The new version will appear when it is ready.',
+      regrouped: 'Created Ver. {v} from your discussion.',
+      regroupFailed: 'Regrouping failed. Press “Regroup this way” again to retry.',
+      applied: 'Regrouping requested',
+      superseded: 'A newer suggestion is available',
+      failed: 'The AI could not reply right now. Please try again later.',
+      tooLong: 'Your message is too long. Please keep it under {max} characters.',
+      busyPlaceholder: 'The AI is regrouping, please wait…',
+      madeFrom: 'Regrouped following the teacher’s request: ',
+    },
   },
   ai: {
     panelTitle: 'AI models & usage',

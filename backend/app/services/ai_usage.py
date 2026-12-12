@@ -58,7 +58,7 @@ def task_stage(name: str) -> str:
         return "dialogue"
     if name == "personal_report":
         return "report"
-    if name == "class_summary":
+    if name in {"class_summary", "summary_discussion"}:
         return "summary"
     raise ValueError("Unmapped AI task")
 

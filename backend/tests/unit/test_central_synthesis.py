@@ -237,3 +237,27 @@ def test_native_conversion_accepts_full_setup_text_limit(field):
     converted = from_native(str(uuid4()), data)
     assert getattr(converted, field) == brief[field]
     assert validate_reports([converted.model_dump()])[0] == converted
+
+
+def test_previous_groups_use_temporary_ids_of_classifiable_reports_only():
+    from app.services.central_synthesis import previous_groups
+
+    kept, unclear = report(), report(eligible=False)
+    groups = [
+        {
+            "name": "Needs matter",
+            "conditions": "Equal shares may not meet needs.",
+            "report_ids": [kept.id, unclear.id, "missing-report", 7],
+        },
+        "not a group",
+        {"name": None, "conditions": None, "report_ids": None},
+    ]
+
+    assert previous_groups(groups, [kept, unclear]) == [
+        {
+            "label": "Needs matter",
+            "description": "Equal shares may not meet needs.",
+            "reportIds": ["report_1"],
+        },
+        {"label": "", "description": "", "reportIds": []},
+    ]

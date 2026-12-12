@@ -10,6 +10,8 @@ import type { GenerationStatus, PersonalReport } from './sessions'
  *           背景先產生個人報告再整理全班摘要）→ 輪詢 GET /summary 的 preparation_status
  *   之後：重新整理摘要 POST /summary（也是背景處理，馬上回 pending）→ 輪詢
  *   草稿好了 → 修改文字 → 勾「我已確認…」（review，帶畫面上的文字）→ 發布（只發布最新且已審閱的版本）
+ *   對分組不滿意（#307）：跟 AI 討論 POST /summary/discuss（不存檔）→ AI 給出 regroup_instruction
+ *           → 「依此重新分類」＝ POST /summary 帶 { guidance }，一樣背景處理、輪詢，完成後是新的一版
  */
 
 const enc = encodeURIComponent
@@ -33,6 +35,8 @@ export interface ClassSummary {
   denominator: number
   groups: SummaryGroup[]
   ungrouped_report_ids: string[]
+  /** 這一版是依照老師的哪段意見重新分類的（#307）；一般整理出來的版本是 null */
+  teacher_guidance?: string | null
   created_at?: string | null
   updated_at?: string | null
 }
@@ -131,6 +135,28 @@ export interface SummaryText {
   viewpoint_summary: string
 }
 
+/** 跟 AI 討論分組（#307）的一則訊息；每次都把整段對話送給後端，最後一則一定是老師 */
+export interface DiscussionMessage {
+  role: 'teacher' | 'assistant'
+  content: string
+}
+
+/** POST /topics/{topicId}/summary/discuss 的回應（不存檔） */
+export interface DiscussionReply {
+  /** 討論的是哪一版摘要 */
+  version: number
+  reply: string
+  /** 討論出具體的分類方式時才有：直接當成 generate() 的 guidance；還沒有就是 null */
+  regroup_instruction: string | null
+}
+
+/** 後端一則討論訊息、一段分類意見的字數上限 */
+export const DISCUSSION_TEXT_LIMIT = 2000
+/** 後端一次最多收幾則討論訊息（太舊的前端先拿掉） */
+export const DISCUSSION_TURN_LIMIT = 20
+/** AI 回覆可能要等比較久 */
+const AI_TIMEOUT = 120_000
+
 export type { GenerationStatus }
 
 export const summaryKeys = {
@@ -161,9 +187,22 @@ export const summariesApi = {
   /**
    * 重新整理摘要：背景處理，馬上回 preparation_status: pending（不是草稿），之後輪詢 get()。
    * 所有對話都要先結束、個人報告都要好了，不然回 409。
+   * 帶 guidance（#307）＝依照老師的意見，用同一批報告重新分組
    */
-  async generate(topicId: string) {
-    const res = await apiClient.post<TeacherSummaryResponse>(`/topics/${enc(topicId)}/summary`)
+  async generate(topicId: string, guidance?: string) {
+    const res = await apiClient.post<TeacherSummaryResponse>(
+      `/topics/${enc(topicId)}/summary`,
+      guidance ? { guidance } : undefined,
+    )
+    return res.data
+  },
+  /** 跟 AI 討論目前的分組（#307）：帶整段對話，回 AI 的回覆，不存檔 */
+  async discuss(topicId: string, messages: DiscussionMessage[]) {
+    const res = await apiClient.post<DiscussionReply>(
+      `/topics/${enc(topicId)}/summary/discuss`,
+      { messages: messages.slice(-DISCUSSION_TURN_LIMIT) },
+      { timeout: AI_TIMEOUT },
+    )
     return res.data
   },
   /** 對話階段的狀態：還有幾個對話開著（只看，不會結束任何東西） */

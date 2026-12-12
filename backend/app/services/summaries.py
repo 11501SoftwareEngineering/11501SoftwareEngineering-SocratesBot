@@ -34,7 +34,9 @@ def _attempt_running(latest) -> bool:
     return lease is not None and lease >= datetime.now(UTC)
 
 
-async def _enqueue(db: AsyncSession, topic_id: UUID) -> None:
+async def _enqueue(
+    db: AsyncSession, topic_id: UUID, guidance: str | None = None
+) -> None:
     topic = await topic_crud.lock_topic(db, topic_id)
     if topic is None:
         raise HTTPException(status_code=404, detail="Topic not found")
@@ -46,12 +48,36 @@ async def _enqueue(db: AsyncSession, topic_id: UUID) -> None:
     latest = await summary_crud.latest_attempt(db, topic_id)
     if _attempt_running(latest):
         return
-    request = await native_request(db, topic)
+    request = await native_request(
+        db, topic, teacher_guidance=await _teacher_guidance(db, topic_id, guidance)
+    )
     created = await summary_crud.insert_attempt(
         db, topic_id=topic_id, request_json=request
     )
     await db.commit()
     summary_runner.schedule(created.id)
+
+
+async def _teacher_guidance(
+    db: AsyncSession, topic_id: UUID, guidance: str | None
+) -> dict | None:
+    """The teacher's regrouping request plus the grouping it revises."""
+    if not guidance:
+        return None
+    latest = await summary_crud.latest_summary(db, topic_id)
+    groups = (latest.body.get("groups") or []) if latest is not None else []
+    return {
+        "instruction": guidance,
+        "previous_groups": [
+            {
+                "name": group.get("name"),
+                "conditions": group.get("conditions"),
+                "report_ids": group.get("report_ids") or [],
+            }
+            for group in groups
+            if isinstance(group, dict)
+        ],
+    }
 
 
 def _started(topic: Topic, published_version: int | None) -> dict:
@@ -63,8 +89,17 @@ def _started(topic: Topic, published_version: int | None) -> dict:
     }
 
 
-async def start_summary(db: AsyncSession, *, teacher: User, topic_id: UUID) -> dict:
+async def start_summary(
+    db: AsyncSession,
+    *,
+    teacher: User,
+    topic_id: UUID,
+    guidance: str | None = None,
+) -> dict:
     """Start a class summary from ready reports, unless one is already running.
+
+    ``guidance`` is the teacher's regrouping request; the model receives it
+    with the latest grouping. Without it the synthesis is unchanged.
 
     Raises:
         HTTPException: 404 if the topic is missing; 403 if the caller does
@@ -76,7 +111,7 @@ async def start_summary(db: AsyncSession, *, teacher: User, topic_id: UUID) -> d
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Topic is still in setup"
         )
-    await _enqueue(db, topic.id)
+    await _enqueue(db, topic.id, guidance)
     return _started(topic, await summary_crud.published_version(db, topic.id))
 
 
@@ -266,6 +301,9 @@ def _draft(row: ClassSummaryVersion) -> dict:
         "denominator": fields["denominator"],
         "groups": fields["groups"],
         "ungrouped_report_ids": fields["ungrouped_report_ids"],
+        "teacher_guidance": (row.body.get("native_synthesis") or {}).get(
+            "teacherGuidance"
+        ),
     }
 
 
@@ -411,6 +449,7 @@ async def native_request(
     allow_empty: bool = False,
     model_id: str | None = None,
     language: str | None = None,
+    teacher_guidance: dict | None = None,
 ) -> dict:
     """Freeze ready native evidence; caller owns topic lock and lifecycle checks."""
     topic_id = topic.id
@@ -455,6 +494,8 @@ async def native_request(
     if allow_empty:
         request["allow_empty_cohort"] = True
         request["inquiry"] = brief_of(topic)
+    if teacher_guidance:
+        request["teacher_guidance"] = teacher_guidance
     try:
         summary_runner.prepare_request(request)
     except UnsupportedModelTokenizerError as exc:

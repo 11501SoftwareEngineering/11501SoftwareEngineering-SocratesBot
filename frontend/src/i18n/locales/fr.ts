@@ -178,6 +178,11 @@ export default {
       finishTooEarly: 'Répondez au moins 3 fois avant de terminer plus tôt',
       dialogueChanged: 'Le dialogue vient de changer. Rechargez la page.',
       server: 'Erreur du serveur. Réessayez plus tard.',
+      discussionFailed: 'L’IA ne peut pas répondre pour le moment. Réessayez plus tard.',
+      discussionTimeout:
+        'L’IA a mis trop de temps à répondre. Réessayez ou raccourcissez votre message.',
+      discussionTooLong: 'Message trop long. Raccourcissez-le et réessayez.',
+      discussionNotReady: 'Vous pourrez discuter des groupes une fois le résumé de la classe prêt.',
       generationTimeout: "La génération par l'IA a expiré. Réessayez.",
     },
   },
@@ -788,6 +793,29 @@ export default {
     publishFailed:
       'Publication impossible. Cochez la case de relecture et vérifiez qu’il s’agit de la dernière version.',
     withdrawFailed: 'Retrait impossible. Réessayez plus tard.',
+    discussion: {
+      title: 'Discuter des groupes avec l’IA',
+      intro:
+        'Les groupes actuels ne vous conviennent pas ? Expliquez votre point de vue à l’IA. Une fois une nouvelle répartition trouvée, cliquez sur « Regrouper ainsi » pour créer une nouvelle version.',
+      placeholder:
+        'Ex. : les groupes 2 et 3 semblent avoir la même position. Pourquoi sont-ils séparés ?',
+      you: 'Moi',
+      proposalTitle: 'Répartition proposée',
+      regroup: 'Regrouper ainsi',
+      regroupHint:
+        'Les mêmes rapports d’élèves sont regroupés dans une nouvelle version. Le texte modifié à la main dans cette version n’est pas repris ; les anciennes versions sont conservées.',
+      regrouping:
+        'L’IA regroupe selon votre discussion. La nouvelle version s’affichera une fois prête.',
+      regrouped: 'Ver. {v} créée à partir de votre discussion.',
+      regroupFailed:
+        'Le regroupement a échoué. Cliquez à nouveau sur « Regrouper ainsi » pour réessayer.',
+      applied: 'Regroupement demandé',
+      superseded: 'Une suggestion plus récente est disponible',
+      failed: 'L’IA ne peut pas répondre pour le moment. Réessayez plus tard.',
+      tooLong: 'Message trop long. Limitez-le à {max} caractères.',
+      busyPlaceholder: 'L’IA regroupe, veuillez patienter…',
+      madeFrom: 'Regroupée selon la demande de l’enseignant : ',
+    },
   },
   ai: {
     panelTitle: 'Modèles d’IA et utilisation',

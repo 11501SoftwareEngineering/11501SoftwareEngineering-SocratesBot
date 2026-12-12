@@ -182,6 +182,12 @@ export default {
       finishTooEarly: 'Vor dem vorzeitigen Beenden mindestens 3-mal antworten',
       dialogueChanged: 'Der Dialog hat sich gerade geändert. Bitte neu laden.',
       server: 'Serverfehler. Bitte später erneut versuchen.',
+      discussionFailed: 'Die KI kann gerade nicht antworten. Bitte später erneut versuchen.',
+      discussionTimeout:
+        'Die KI hat zu lange gebraucht. Bitte erneut versuchen oder die Nachricht kürzen.',
+      discussionTooLong: 'Die Nachricht ist zu lang. Bitte kürzen und erneut senden.',
+      discussionNotReady:
+        'Die Gruppierung kann besprochen werden, sobald die Klassenzusammenfassung fertig ist.',
       generationTimeout: 'Zeitüberschreitung bei der KI-Generierung. Bitte erneut versuchen.',
     },
   },
@@ -796,6 +802,29 @@ export default {
     publishFailed:
       'Veröffentlichen fehlgeschlagen. Bitte Prüfbestätigung anhaken und sicherstellen, dass es die neueste Version ist.',
     withdrawFailed: 'Zurückziehen fehlgeschlagen. Bitte später erneut versuchen.',
+    discussion: {
+      title: 'Gruppierung mit der KI besprechen',
+      intro:
+        'Sie sind mit den aktuellen Gruppen nicht zufrieden? Erklären Sie der KI Ihre Sicht. Sobald eine neue Einteilung feststeht, klicken Sie auf „So neu gruppieren“, um eine neue Version zu erstellen.',
+      placeholder:
+        'z. B. Gruppe 2 und 3 scheinen dieselbe Position zu vertreten. Warum sind sie getrennt?',
+      you: 'Ich',
+      proposalTitle: 'Vorgeschlagene Einteilung',
+      regroup: 'So neu gruppieren',
+      regroupHint:
+        'Dieselben Schülerberichte werden in einer neuen Version neu gruppiert. Von Hand bearbeiteter Text dieser Version wird nicht übernommen; ältere Versionen bleiben erhalten.',
+      regrouping:
+        'Die KI gruppiert gemäß Ihrer Besprechung neu. Die neue Version erscheint, sobald sie fertig ist.',
+      regrouped: 'Ver. {v} wurde gemäß Ihrer Besprechung erstellt.',
+      regroupFailed:
+        'Neu gruppieren ist fehlgeschlagen. Klicken Sie erneut auf „So neu gruppieren“.',
+      applied: 'Neu gruppieren angefordert',
+      superseded: 'Es gibt einen neueren Vorschlag',
+      failed: 'Die KI kann gerade nicht antworten. Bitte später erneut versuchen.',
+      tooLong: 'Die Nachricht ist zu lang. Bitte höchstens {max} Zeichen.',
+      busyPlaceholder: 'Die KI gruppiert neu, bitte warten…',
+      madeFrom: 'Nach Vorgabe der Lehrkraft neu gruppiert: ',
+    },
   },
   ai: {
     panelTitle: 'KI-Modelle und Nutzung',

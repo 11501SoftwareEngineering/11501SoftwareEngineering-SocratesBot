@@ -174,6 +174,11 @@ export default {
       finishTooEarly: '일찍 마치려면 3번 이상 답해야 합니다',
       dialogueChanged: '대화가 방금 바뀌었습니다. 새로고침해 주세요',
       server: '서버에 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.',
+      discussionFailed: 'AI가 지금은 답할 수 없습니다. 잠시 후 다시 시도해 주세요.',
+      discussionTimeout:
+        'AI 응답이 너무 오래 걸려 중단되었습니다. 다시 시도하거나 메시지를 줄여 주세요.',
+      discussionTooLong: '메시지가 너무 깁니다. 줄인 뒤 다시 보내 주세요.',
+      discussionNotReady: '학급 요약이 준비된 뒤에 그룹 나누기를 상의할 수 있습니다.',
       generationTimeout: 'AI 생성 시간이 초과되었습니다. 다시 시도해 주세요.',
     },
   },
@@ -775,6 +780,26 @@ export default {
     reviewFailed: '검토하지 못했습니다. 잠시 후 다시 시도해 주세요.',
     publishFailed: '공개하지 못했습니다. 검토 항목을 체크하고 최신 버전인지 확인해 주세요.',
     withdrawFailed: '철회하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+    discussion: {
+      title: 'AI와 그룹 나누기 상의하기',
+      intro:
+        '지금의 그룹 나누기가 마음에 들지 않나요? AI에게 생각을 말해 보세요. 새로운 분류 방식이 정해지면 「이대로 다시 분류」를 눌러 새 버전을 만드세요.',
+      placeholder: '예: 2그룹과 3그룹은 입장이 같아 보이는데 왜 나뉘어 있나요?',
+      you: '나',
+      proposalTitle: 'AI가 제안한 분류 방식',
+      regroup: '이대로 다시 분류',
+      regroupHint:
+        '같은 학생 보고서로 다시 분류해 새 버전을 만듭니다. 이 버전에서 직접 수정한 글은 옮겨지지 않으며, 이전 버전은 그대로 남습니다.',
+      regrouping: 'AI가 상의한 내용에 따라 다시 분류하고 있습니다. 완료되면 새 버전이 표시됩니다.',
+      regrouped: '상의한 내용에 따라 Ver. {v}을(를) 만들었습니다.',
+      regroupFailed: '다시 분류하지 못했습니다. 「이대로 다시 분류」를 다시 눌러 주세요.',
+      applied: '다시 분류를 요청했습니다',
+      superseded: '더 새로운 제안이 있습니다',
+      failed: 'AI가 지금은 답할 수 없습니다. 잠시 후 다시 시도해 주세요.',
+      tooLong: '메시지가 너무 깁니다. {max}자 이내로 줄여 주세요.',
+      busyPlaceholder: 'AI가 다시 분류하는 중입니다. 잠시만 기다려 주세요…',
+      madeFrom: '교사의 의견에 따라 다시 분류한 버전: ',
+    },
   },
   ai: {
     panelTitle: 'AI 모델 및 사용량',
