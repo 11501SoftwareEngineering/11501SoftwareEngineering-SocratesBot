@@ -73,7 +73,7 @@ watch(
 
 <template>
   <nav :aria-label="label" class="relative">
-    <ul ref="listEl" class="flex border-b-2 border-foreground px-1">
+    <ul ref="listEl" class="flex border-b-2 border-foreground">
       <li v-for="item in items" :key="item.key" :class="['flex', size === 'lg' && 'flex-1']">
         <component
           :is="item.to ? 'RouterLink' : 'button'"
