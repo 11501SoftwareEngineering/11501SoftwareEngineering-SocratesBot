@@ -1,0 +1,7 @@
+name: "Course Blacklist"
+description: "A teacher blacklists a student, which removes them from the course. A blacklisted student cannot join or be assigned as a TA, only the teacher reads the blacklist, and unblacklisting lets the student join again. No model calls, so it runs without an LLM."
+cases:
+  - name: "Blacklist Lifecycle"
+    description: "Blacklist a student who never joined (404), a TA (400) and a joined student (204). The student is refused on join and on TA assignment, only the teacher reads the list, and unblacklisting lets the student join again. The course is then deleted."
+    path: "01-blacklist.http"
+    test: "deleteCourseAfterBlacklist"
