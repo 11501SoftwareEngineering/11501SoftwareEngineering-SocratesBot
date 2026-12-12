@@ -188,6 +188,8 @@ class TaskLimits:
 DESIGN_LIMITS = TaskLimits(timeout_s=90.0, max_tokens=9600, low_reasoning=True)
 DEFAULT_LIMITS = TaskLimits(timeout_s=60.0, max_tokens=6750, low_reasoning=False)
 DESIGN_SCHEMA_NAME = "inquiry_setup"
+# The "dialogue_" prefix meters lookups as dialogue usage (ai_usage.task_stage).
+LOOKUP_TASK_NAME = "dialogue_lookup"
 
 
 def limits_for(name: str) -> TaskLimits:
@@ -195,6 +197,9 @@ def limits_for(name: str) -> TaskLimits:
         return TaskLimits(timeout_s=45.0, max_tokens=3600, low_reasoning=True)
     if name == "inquiry_opening":
         return TaskLimits(timeout_s=45.0, max_tokens=1800, low_reasoning=True)
+    if name == LOOKUP_TASK_NAME:
+        # A side question should answer quickly; it never blocks the dialogue.
+        return TaskLimits(timeout_s=45.0, max_tokens=2400, low_reasoning=True)
     return DESIGN_LIMITS if name == DESIGN_SCHEMA_NAME else DEFAULT_LIMITS
 
 

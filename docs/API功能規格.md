@@ -470,6 +470,30 @@ version: 0.2
 
 `continue` 清除 consent 但保留已達成的 goal，不增加回合上限。`complete` 與 `finish` 結束交易時自動建立 pending 報告。`finish` 至少三次學生回答，否則409；不要求 goal_reached。最後允許的回合由後端自動設 outcome=ended、ending_reason=turn_limit，並排程報告，不需前端再呼叫 end。finish 的 reason=student_requested_stop。goal 保留原值；證據不足不阻擋報告。此為 Chunk06 分支契約，需審核、migration、部署後採用。
 
+### 取得查詢紀錄（#309）
+前端串接細節（範例 JSON、錯誤處理、重送規則、型別）見 [查詢小幫手API.md](./查詢小幫手API.md)。
+
+- 功能說明: 學生聊天頁旁邊「查詢」視窗的紀錄。查詢和正式對話分開存放（`lookup_messages`），不算回合、不影響進度判斷，也不進入個人報告與班級摘要
+- 呼叫方式: GET /sessions/{sessionId}/lookups
+- 授權: 本人
+- 輸入資料: 無
+- 成功回應: `messages`[`message_id`, `sender`（`ai` / `student`）, `content`, `quote`（學生選取的對話文字，只有學生的問題會有）, `created_at`], `remaining`（還能問幾次）, `can_ask`（對話已結束或次數用完為 `false`）
+- 錯誤:
+    - 查無此對話或非本人 (404)
+
+### 查詢對話中的名詞或內容（#309）
+- 功能說明: 學生對對話內容不理解時，詢問名詞、概念、背景或導師的問題在問什麼。AI 只負責解釋、幫助學生看懂，不替學生回答探究問題、不提供可照抄的理由，也不評論學生的回答。送給模型的是題目背景、最近的對話（太長時只保留後段）與這次的問題；之前的查詢紀錄不會送給模型，不包含探究焦點（`inquiry_focus`）。使用課程擁有者的 key，計入 dialogue 用量。同一筆重試沿用相同 `request_id`，已存的回答會直接回傳、不再呼叫模型
+- 呼叫方式: POST /sessions/{sessionId}/lookups
+- 授權: 本人；對話 outcome 為 `open` 且題目在 `conversation` 階段
+- 輸入資料: `content`（最多 1000 字元，不可空白）, `quote`（選填，最多 500 字元：學生在對話中選取的文字）, `request_id`
+- 成功回應: `question`、`answer`（欄位同查詢紀錄的 `messages` 元素）, `remaining`
+- 錯誤:
+    - 內容為空或超過上限 (422)
+    - 查無此對話或非本人 (404)
+    - 對話已結束、題目不在 `conversation` 階段，或本次對話已達查詢上限 30 次 (400)
+    - 同一 Session 有其他查詢進行中 (409)
+    - AI 服務失敗 (502／503)
+
 ### 啟動本人個人報告
 - 呼叫方式: POST /sessions/{sessionId}/report
 - 授權: 本人；outcome 必須為 `completed` 或 `ended`
