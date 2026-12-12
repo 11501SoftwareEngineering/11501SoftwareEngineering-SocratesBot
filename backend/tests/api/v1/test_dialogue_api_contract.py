@@ -143,7 +143,9 @@ def _streaming_dialogue(monkeypatch, ask):
     from tests.unit.test_dialogue_streaming import _Sessions
 
     session = SimpleNamespace(id=uuid4(), outcome="open")
-    topic = SimpleNamespace(stage="conversation", max_turns=10, course_id=uuid4())
+    topic = SimpleNamespace(
+        id=uuid4(), stage="conversation", max_turns=10, course_id=uuid4()
+    )
     monkeypatch.setattr(
         message_crud,
         "load_owned_dialogue",

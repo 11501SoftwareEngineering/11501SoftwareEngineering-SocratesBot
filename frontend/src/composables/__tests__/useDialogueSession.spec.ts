@@ -115,6 +115,7 @@ describe('useDialogueSession', () => {
   let wrapper: VueWrapper | undefined
   let dialogue: ReturnType<typeof useDialogueSession>
   const onBeforeSend = vi.fn<() => void>()
+  const instantReply = vi.fn<() => boolean>(() => false)
 
   async function setup() {
     const stub = { template: '<div />' }
@@ -137,7 +138,12 @@ describe('useDialogueSession', () => {
     await router.isReady()
     const Harness = defineComponent({
       setup() {
-        dialogue = useDialogueSession({ courseId: 'course-1', topicId: 't1', onBeforeSend })
+        dialogue = useDialogueSession({
+          courseId: 'course-1',
+          topicId: 't1',
+          onBeforeSend,
+          instantReply,
+        })
         return () => h('div')
       },
     })
@@ -296,6 +302,27 @@ describe('useDialogueSession', () => {
     expect(dialogue.remaining.value).toBe(4)
     await flushPromises()
     expect(dialogue.consentOpen.value).toBe(true)
+    vi.unstubAllGlobals()
+  })
+
+  it('沉浸模式（instantReply）：收到就整段給字幕，不會打兩次字', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn<(query: string) => { matches: boolean }>(() => ({ matches: false })),
+    )
+    instantReply.mockReturnValueOnce(true)
+    await setup()
+    const full = '如果複製品和原主同時存在，你會怎麼區分他們？'
+    let finish!: () => void
+    streamMessage.mockImplementation((_s, _c, _r, handlers) => {
+      handlers.onChunk(full)
+      return new Promise<void>((resolve) => (finish = resolve))
+    })
+    const sending = dialogue.send('不怕危險')
+    await flushPromises()
+    expect(dialogue.messages.value[2]!.content).toBe(full)
+    finish()
+    await sending
     vi.unstubAllGlobals()
   })
 
