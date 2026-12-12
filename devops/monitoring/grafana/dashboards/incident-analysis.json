@@ -1,0 +1,390 @@
+{
+  "uid": "incident-analysis",
+  "title": "AI 事件分析",
+  "description": "後端對失敗請求產生的 AI 報告（Loki 的 incident_report 日誌）。在前端管理員後台的「AI 事件分析」開始分析。",
+  "tags": [
+    "incidents",
+    "ai",
+    "loki"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 0,
+  "schemaVersion": 41,
+  "version": 1,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "links": [
+    {
+      "title": "開始分析（管理員後台）",
+      "type": "link",
+      "url": "/grafana/../admin/incidents",
+      "targetBlank": true,
+      "icon": "external link"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "textbox",
+        "name": "trace_id",
+        "label": "Trace ID",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "hide": 0
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "table",
+      "title": "報告",
+      "description": "每次分析結束一筆，新的在前。點 Trace ID 開啟 trace；完整內容在下方「報告內容」。",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=\"squicrates-backend\"} |= \"incident_report\" | scope_name=\"app.incident\" | analyzed_trace_id=~\"${trace_id}.*\"",
+          "queryType": "range",
+          "maxLines": 200
+        }
+      ],
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "auto",
+            "replace": false,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time",
+                "incident_status",
+                "method",
+                "route",
+                "http_status",
+                "mode",
+                "category",
+                "location",
+                "root_cause",
+                "analyzed_trace_id"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Time": 0,
+              "incident_status": 1,
+              "method": 2,
+              "route": 3,
+              "http_status": 4,
+              "mode": 5,
+              "category": 6,
+              "location": 7,
+              "root_cause": 8,
+              "analyzed_trace_id": 9
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Time"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "時間"
+              },
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "incident_status"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "狀態"
+              },
+              {
+                "id": "custom.width",
+                "value": 80
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "done": {
+                        "text": "完成",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "failed": {
+                        "text": "失敗",
+                        "color": "red",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "method"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "方法"
+              },
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "route"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "路由"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "http_status"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "狀態碼"
+              },
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "mode"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "模式"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "MODE_CLIENT_CONFIG": {
+                        "text": "呼叫端或設定",
+                        "index": 0
+                      },
+                      "MODE_DATABASE_LOGIC": {
+                        "text": "程式邏輯或資料",
+                        "index": 1
+                      },
+                      "MODE_PERFORMANCE_CONCURRENCY": {
+                        "text": "效能或並行",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "category"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "類別"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "location"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "要修改的位置"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "root_cause"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "根因"
+              },
+              {
+                "id": "custom.width",
+                "value": 420
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "analyzed_trace_id"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Trace ID"
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Trace: ${__value.raw}",
+                    "url": "",
+                    "internal": {
+                      "query": {
+                        "query": "${__value.raw}",
+                        "queryType": "traceql"
+                      },
+                      "datasourceUid": "tempo",
+                      "datasourceName": "Tempo"
+                    }
+                  },
+                  {
+                    "title": "重新分析",
+                    "url": "/grafana/../admin/incidents?trace_id=${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "時間",
+            "desc": true
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1
+    },
+    {
+      "type": "logs",
+      "title": "報告內容",
+      "description": "完整報告與重現腳本。下載事件 JSON 與本機重現的指令在管理員後台的「AI 事件分析」。",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=\"squicrates-backend\"} |= \"incident_report\" | scope_name=\"app.incident\" | analyzed_trace_id=~\"${trace_id}.*\" | line_format \"{{.method}} {{.route}} → {{.http_status}}（trace {{.analyzed_trace_id}}）\\n{{if .error}}分析失敗：{{.error}}{{else}}類別：{{.category}}\\n根因：{{.root_cause}}\\n要修改的位置：{{.location}}\\n修正建議：{{.fix}}\\n驗證：\\n{{.verification}}\\n預期訊號：{{.expected_signature}}\\n重現腳本：\\n{{.script}}{{end}}\"",
+          "queryType": "range",
+          "maxLines": 50
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "dedupStrategy": "none"
+      },
+      "gridPos": {
+        "h": 18,
+        "w": 24,
+        "x": 0,
+        "y": 10
+      },
+      "id": 2
+    }
+  ]
+}

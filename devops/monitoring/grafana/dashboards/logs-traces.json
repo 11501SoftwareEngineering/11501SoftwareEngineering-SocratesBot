@@ -201,7 +201,7 @@
     {
       "type": "table",
       "title": "慢或失敗的 trace",
-      "description": "有 span 失敗（含 5xx 與失敗的 AI 呼叫），或請求超過 3 秒的 trace。點 Trace ID 開啟。",
+      "description": "有 span 失敗（含 5xx 與失敗的 AI 呼叫），或請求超過 3 秒的 trace。點 Trace ID 開啟，或選「用 AI 分析」到管理員後台產生事件報告。",
       "datasource": {
         "type": "tempo",
         "uid": "tempo"
@@ -221,7 +221,26 @@
       ],
       "fieldConfig": {
         "defaults": {},
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "traceID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "用 AI 分析",
+                    "url": "/grafana/../admin/incidents?trace_id=${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
