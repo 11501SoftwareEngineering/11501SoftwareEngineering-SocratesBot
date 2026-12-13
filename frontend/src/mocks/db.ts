@@ -91,6 +91,9 @@ export interface DbSession {
   awaiting_end_consent: boolean
   /** AI 判斷達成過目標（一旦達成就一直是 true，跟真後端一樣） */
   goal_reached?: boolean
+  /** 僅供展示的四項證據判定替身；正式判定在 FastAPI */
+  milestones_ready?: boolean
+  core_ready?: boolean
   /** goal_reached（達成目標後選結束）｜turn_limit（回合用完）｜student_requested_stop（提早結束） */
   ending_reason?:
     'goal_reached' | 'turn_limit' | 'student_requested_stop' | 'teacher_ended_stage2' | null

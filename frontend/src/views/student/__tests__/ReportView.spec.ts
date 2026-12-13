@@ -182,12 +182,14 @@ describe('student ReportView（P08）', () => {
     expect(view.get('[aria-current="page"]').text()).toBe('對話紀錄')
   })
 
-  it('個人報告：顯示觀點、時間軸、證據不足的提醒，展開看到學生原話', async () => {
+  it('個人報告：顯示已整理論點、時間軸與具體限制，展開看到學生原話', async () => {
     const view = await open('/student/courses/course-1/sessions/s1/result')
     expect(view.get('[aria-current="page"]').text()).toBe('個人報告')
     expect(view.text()).toContain('要看情況決定')
     expect(view.text()).toContain('觀點變化時間軸')
-    expect(view.text()).toContain('未完成或證據不足')
+    expect(view.text()).toContain('已整理論點')
+    expect(view.text()).toContain('具體限制與待釐清事項')
+    expect(view.text()).not.toContain('未完成或證據不足')
     await view.get('button[aria-expanded="false"]').trigger('click')
     expect(view.text()).toContain('要看情況。')
   })

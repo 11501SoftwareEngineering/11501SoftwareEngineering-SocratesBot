@@ -7,6 +7,9 @@ A turn makes up to three model calls:
 2. no_reason: ask for a reason and return, without progress analysis.
 3. valid: status analysis followed by the ordinary planning reply.
 
+At the cap, on-topic answers still update progress, then use fixed closing copy
+without a further question. Existing referenced reasons accompany the gate.
+
 Readiness is decided by the server from the progress snapshot, not by the model.
 """
 
@@ -28,9 +31,11 @@ from app.core.prompts import PromptDefinition
 from app.models.message import DialogueMessage
 from app.models.topic import Topic
 from app.services import ai_diagnostics
+from app.services.dialogue_lifecycle import inquiry_ready
 from app.services.dialogue_progress import (
     MAX_EVIDENCE_PER_UPDATE,
     MAX_SNAPSHOT_EVIDENCE,
+    MILESTONES,
     defer_unordered_response,
     empty_progress,
     evidence_reference_issues,
@@ -51,9 +56,17 @@ _MESSAGES: dict[str, dict[str, str]] = tomllib.loads(
 )
 
 MOVES = (
+    "address_core_gap",
+    "clarify_position",
+    "elicit_reason",
     "present_counterexample",
     "change_one_condition",
+    "invite_response",
+    "consolidate",
 )
+# One 240-character core gap plus JSON fields; the pre-status context builder
+# cannot yet know the gap found in this turn. Reserve its worst-case UTF-8 cost.
+CORE_GUIDANCE_TOKEN_RESERVE = 1400
 STATUSES = (
     "continue",
     "ready",
@@ -90,6 +103,21 @@ class EvidenceOut(_Output):
     )
 
 
+class CoreAssessmentOut(_Output):
+    model_config = ConfigDict(strict=True)
+    addressed: bool
+    position_exchange: int | None = Field(ge=1, le=15)
+    challenge_exchange: int | None = Field(ge=1, le=15)
+    response_exchange: int | None = Field(ge=1, le=15)
+    summary: str = Field(max_length=500)
+    gaps: list[Annotated[str, Field(min_length=1, max_length=240)]] = Field(
+        max_length=3
+    )
+    # Server-stamped snapshot field; the provider does not supply it.
+    assessed_exchange: int | None = Field(default=None, ge=1, le=15)
+    status_ready: bool = False
+
+
 SnapshotEvidence = Annotated[list[EvidenceOut], Field(max_length=MAX_SNAPSHOT_EVIDENCE)]
 UpdateEvidence = Annotated[list[EvidenceOut], Field(max_length=MAX_EVIDENCE_PER_UPDATE)]
 
@@ -99,6 +127,7 @@ class ProgressOut(_Output):
     reason: MilestoneOut
     examination: MilestoneOut
     response: MilestoneOut
+    core_assessment: CoreAssessmentOut | None = None
     current_position: str = Field(max_length=1400)
     reasoned_uncertainty: str = Field(max_length=1400)
     definitions: SnapshotEvidence
@@ -118,6 +147,7 @@ class ProgressDelta(_Output):
     reason: MilestoneOut | None
     examination: MilestoneOut | None
     response: MilestoneOut | None
+    core_assessment: CoreAssessmentOut | None = None
     current_position: Annotated[str, Field(max_length=1400)] | None
     reasoned_uncertainty: Annotated[str, Field(max_length=1400)] | None
     definitions: UpdateEvidence | None
@@ -159,7 +189,15 @@ class AskForReasonOut(_Output):
 
 
 class PlanningOut(_Output):
-    method: Literal["present_counterexample", "change_one_condition"]
+    method: Literal[
+        "address_core_gap",
+        "present_counterexample",
+        "change_one_condition",
+        "clarify_position",
+        "elicit_reason",
+        "invite_response",
+        "consolidate",
+    ]
     content: str = Field(min_length=1, max_length=1000)
 
 
@@ -195,12 +233,23 @@ _EVIDENCE = _obj(
     }
 )
 _EVIDENCE_LIST = {"type": "array", "items": _EVIDENCE}
+_CORE_ASSESSMENT = _obj(
+    {
+        "addressed": _BOOLEAN,
+        "positionExchange": {"type": ["integer", "null"]},
+        "challengeExchange": {"type": ["integer", "null"]},
+        "responseExchange": {"type": ["integer", "null"]},
+        "summary": _STRING,
+        "gaps": {"type": "array", "items": _STRING},
+    }
+)
 _PROGRESS = _obj(
     {
         "position": _MILESTONE,
         "reason": _MILESTONE,
         "examination": _MILESTONE,
         "response": _MILESTONE,
+        "coreAssessment": _CORE_ASSESSMENT,
         "currentPosition": _STRING,
         "reasonedUncertainty": _STRING,
         "definitions": _EVIDENCE_LIST,
@@ -270,6 +319,28 @@ def unrelated_reply(language: str, reason: str = "") -> str:
         return reply
     labels = _MESSAGES["unrelated_response_reason"]
     return f"{reply}\n{labels.get(language, labels['zh-TW'])}{reason}"
+
+
+def turn_limit_reply(language: str) -> str:
+    table = _MESSAGES["turn_limit_reply"]
+    return table.get(language, table["zh-TW"])
+
+
+def established_thinking(progress: dict[str, Any], before_exchange: int) -> dict:
+    """Bounded, already referenced reasoning for the validity/reason gate."""
+    reasons = []
+    for row in reversed(progress.get("reasons") or []):
+        refs = row.get("evidenceExchanges") or []
+        if refs and all(
+            type(ref) is int and 1 <= ref < before_exchange for ref in refs
+        ):
+            reasons.append({"text": row["text"][:200], "evidenceExchanges": refs})
+        if len(reasons) == 2:
+            break
+    return {
+        "currentPosition": (progress.get("currentPosition") or "")[:240],
+        "reasons": list(reversed(reasons)),
+    }
 
 
 def _move_of(message: DialogueMessage) -> str | None:
@@ -343,13 +414,56 @@ def dialogue_language(topic: Topic, language: str | None = None) -> str:
 
 
 def planning_material(
-    topic: Topic, transcript: str, language: str | None = None
+    topic: Topic,
+    transcript: str,
+    language: str | None = None,
+    *,
+    progress: dict[str, Any] | None = None,
+    exchange: int = 0,
 ) -> str:
+    progress = progress or empty_progress()
+    milestones = {
+        name: {key: progress[name][key] for key in ("met", "evidenceExchange")}
+        for name in MILESTONES
+    }
+    missing = [name for name in MILESTONES if not milestones[name]["met"]]
+    core = progress.get("coreAssessment") or {}
+    current_core = core.get("assessedExchange") == exchange
+    core_gaps = core.get("gaps", []) if current_core else []
+    core_pending = bool(core_gaps) or (
+        not missing and not inquiry_ready(progress, exchange)
+    )
+    remaining = None if topic.max_turns is None else max(0, topic.max_turns - exchange)
     return json.dumps(
         {
             "approvedInquiryBrief": brief_of(topic),
             "interfaceLanguage": dialogue_language(topic, language),
             "dialogueRecord": transcript,
+            "currentProgress": milestones,
+            "coreQuestionGuidance": {
+                "assessedThisTurn": current_core,
+                "canEnd": inquiry_ready(progress, exchange),
+                # Focus one gap per question; retain the full list in progress.
+                "priorityGap": core_gaps[0] if core_gaps else None,
+                "blockingGapCount": len(core_gaps),
+            },
+            "milestoneGuidance": {
+                "currentExchange": exchange,
+                "remainingStudentTurns": remaining,
+                "unmetMilestones": missing,
+                "priorityMilestone": "core_question"
+                if core_pending
+                else missing[0]
+                if missing
+                else None,
+                "action": "close_at_turn_limit"
+                if remaining == 0
+                else "address_core_gap"
+                if core_pending
+                else "focus_missing_milestone"
+                if missing
+                else "consolidate",
+            },
         },
         ensure_ascii=False,
     )
@@ -427,7 +541,20 @@ def _apply_status_delta(
             "evidence_validation_failed", issues=issues, exchange=exchange
         )
         raise ModelCallError(200, reason="invalid_progress_evidence")
-    return merge_progress(previous, changes)
+    progress = merge_progress(previous, changes)
+    assessment = changes.get("coreAssessment")
+    # Unlike cumulative milestones, core readiness must be reconsidered each
+    # valid turn. Null cannot carry yesterday's permission forward.
+    progress["coreAssessment"] = (
+        {
+            **assessment,
+            "assessedExchange": exchange,
+            "statusReady": status.status == "ready",
+        }
+        if assessment is not None
+        else None
+    )
+    return progress
 
 
 async def run_turn(
@@ -451,11 +578,14 @@ async def run_turn(
     ``language`` is the student's preferred language; None uses the topic's.
     """
     language = dialogue_language(topic, language)
+    base_progress = previous_progress or empty_progress()
+    at_cap = topic.max_turns is not None and exchange >= topic.max_turns
     answer_material = {
         "interfaceLanguage": language,
         "question": question,
         "previousAnswers": previous_answers or [],
         "answer": latest,
+        "establishedThinking": established_thinking(base_progress, exchange),
     }
     validity_raw = await _bounded_object(
         client,
@@ -468,14 +598,15 @@ async def run_turn(
         api_key=api_key,
     )
     validity = _parse(ValidityOut, validity_raw)
-    base_progress = previous_progress or empty_progress()
     ai_diagnostics.emit(
         "validity_decision", validity=validity.validity, exchange=exchange
     )
     if validity.validity == "off_topic":
         return TurnResult(
-            reply=unrelated_reply(language, validity.thinking_progress),
-            move="unrelated_response",
+            reply=turn_limit_reply(language)
+            if at_cap
+            else unrelated_reply(language, validity.thinking_progress),
+            move="consolidate" if at_cap else "unrelated_response",
             status="continue",
             safety_level="normal",
             progress=deepcopy(base_progress),
@@ -483,7 +614,7 @@ async def run_turn(
             prompt_versions={"validity": prompts.validity.version},
         )
 
-    if validity.validity == "no_reason":
+    if validity.validity == "no_reason" and not at_cap:
         hint_raw = await _bounded_object(
             client,
             name="dialogue_ask_for_reason",
@@ -542,28 +673,62 @@ async def run_turn(
         )
         raise ModelCallError(200, reason="invalid_progress_evidence")
 
+    if at_cap:
+        # Accept the last answer into analysis, but never ask an unanswerable
+        # follow-up after the server is about to close the session.
+        return TurnResult(
+            reply=turn_limit_reply(language),
+            move="consolidate",
+            status=status.status if inquiry_ready(progress, exchange) else "continue",
+            safety_level=status.safety_level,
+            progress=progress,
+            goal_reached=inquiry_ready(progress, exchange) and status.status == "ready",
+            prompt_versions={
+                "validity": prompts.validity.version,
+                "status": prompts.status.version,
+            },
+        )
+
+    material = planning_material(
+        topic, transcript_material, language, progress=progress, exchange=exchange
+    )
+    must_address_core = (
+        json.loads(material)["milestoneGuidance"]["action"] == "address_core_gap"
+    )
+    planning_schema = (
+        _obj(
+            {
+                "method": _enum(("address_core_gap",)),
+                "content": _STRING,
+            }
+        )
+        if must_address_core
+        else PLANNING_SCHEMA
+    )
     planning_raw = await _bounded_object(
         client,
         name="dialogue_planning",
-        schema=PLANNING_SCHEMA,
+        schema=planning_schema,
         instructions=prompts.dialogue.instructions,
-        material=planning_material(topic, transcript_material, language),
+        material=material,
         model=model_id,
         max_tokens=prompts.dialogue.max_output_tokens,
         api_key=api_key,
     )
     planning = _parse(PlanningOut, planning_raw)
+    if must_address_core and planning.method != "address_core_gap":
+        raise ModelCallError(200, reason="invalid_core_guidance")
 
     check = validate_progress(progress, exchange)
     return TurnResult(
         reply=planning.content,
         move=planning.method,
         status="continue"
-        if progress is not proposed_progress and status.status == "ready"
+        if not inquiry_ready(progress, exchange) and status.status == "ready"
         else status.status,
         safety_level=status.safety_level,
         progress=progress,
-        goal_reached=check.structurally_ready and status.status == "ready",
+        goal_reached=inquiry_ready(progress, exchange) and status.status == "ready",
         prompt_versions={
             "validity": prompts.validity.version,
             "status": prompts.status.version,

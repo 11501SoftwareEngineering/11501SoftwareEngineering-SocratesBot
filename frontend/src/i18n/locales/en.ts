@@ -174,6 +174,10 @@ export default {
       turnCapReached: "You've used all the turns",
       dialogueEnded: 'This dialogue has already ended',
       finishTooEarly: 'Answer at least 3 times before finishing early',
+      inquiryMilestonesNotMet:
+        'All four inquiry milestones need supporting evidence before ending.',
+      inquiryCoreNotReady:
+        'The core question or its related challenge still needs a supported response. Please continue.',
       dialogueChanged: 'The dialogue just changed. Please reload.',
       lookupClosed: 'The dialogue has ended, so lookups are closed',
       lookupLimit: "You've used all lookups for this dialogue",
@@ -667,6 +671,8 @@ export default {
     exportPdf: 'Export PDF',
     pdfFileName: 'Inquiry report_{name}_{date}',
     pdfHeading: 'Inquiry report for {name} · Exported {date}',
+    argumentOrganized: 'Argument summarized',
+    argumentLimitations: 'Specific limitations and open issues',
     evidenceTagPartial: 'Partial evidence',
     evidenceTagInsufficient: 'Insufficient evidence',
     title: 'Inquiry report',

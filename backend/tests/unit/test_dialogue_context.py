@@ -15,6 +15,7 @@ from app.services.dialogue_context import (
     DialogueContextPrompts,
     build_bounded_context,
 )
+from app.services.dialogue_turn import PLANNING_SCHEMA
 from app.services.model_client import ModelCallError
 from app.services.token_budget import (
     UnsupportedModelTokenizerError,
@@ -24,8 +25,20 @@ from app.services.token_budget import (
 pytestmark = pytest.mark.anyio
 
 MODEL_ID = "openai/gpt-4o-mini"
-# Keep the history window under test stable when the output reservation changes.
-CONSTRAINED_CONTEXT_BUDGET = 2_300 + prompt_for(PromptStage.DIALOGUE).max_output_tokens
+# Constrain dialogue space, independently of prompt/schema/output overhead.
+# Larger instructions must not accidentally turn a compaction test into an
+# impossible-request test; the production budget is unchanged.
+_REPLY_PROMPT = prompt_for(PromptStage.DIALOGUE)
+CONSTRAINED_CONTEXT_BUDGET = (
+    estimate_total_request_tokens(
+        model_id=MODEL_ID,
+        instructions=_REPLY_PROMPT.instructions,
+        material="",
+        schema=PLANNING_SCHEMA,
+        output_tokens=_REPLY_PROMPT.max_output_tokens,
+    )
+    + 1_400
+)
 
 
 @pytest.fixture
