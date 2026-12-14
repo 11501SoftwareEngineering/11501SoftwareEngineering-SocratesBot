@@ -1,9 +1,10 @@
 from app.services.teacher_input import topic_issue
 
 
-def test_boundary_of_the_minimum_length() -> None:
-    assert topic_issue("一二三四五六七八九十一二三四五六七八九") == "too_short"
-    assert topic_issue("一二三四五六七八九十一二三四五六七八九零") is None
+def test_short_recognizable_topic_is_accepted() -> None:
+    assert topic_issue("校園午餐的食物浪費") is None
+    assert topic_issue("Food waste") is None
+    assert topic_issue("?????") == "unreadable"
 
 
 def test_keyboard_runs_and_repeated_filler_are_refused() -> None:

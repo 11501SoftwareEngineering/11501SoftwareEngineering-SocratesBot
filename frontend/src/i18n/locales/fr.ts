@@ -576,7 +576,7 @@ export default {
     university_plus: 'Université et plus',
   },
   setupFields: {
-    topic: 'Thème',
+    topic: 'Titre de l’activité',
     core_question: 'Question centrale',
     inquiry_focus: 'Axe d’enquête',
     background_info: 'Contexte',
@@ -727,7 +727,7 @@ export default {
     title: 'Configuration de l’activité',
     courseDescription: 'Description du cours',
     descriptionPlaceholder:
-      'Que voulez-vous faire explorer aux élèves ? Ex. : le chapitre, leur niveau, les enjeux à débattre',
+      'Indiquez un sujet à explorer, par exemple le gaspillage à la cantine. Vous pouvez préciser les options à comparer, les compromis ou le contexte.',
     descriptionRequired: 'Saisissez la description du cours',
     generating: 'L’IA prépare la configuration de l’activité. Veuillez patienter…',
     generate: 'Générer la configuration',

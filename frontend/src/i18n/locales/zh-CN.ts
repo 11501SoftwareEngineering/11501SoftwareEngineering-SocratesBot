@@ -563,7 +563,7 @@ export default {
     university_plus: '大学以上',
   },
   setupFields: {
-    topic: '主题',
+    topic: '活动标题',
     core_question: '内核问题',
     inquiry_focus: '探究重点',
     background_info: '背景信息',
@@ -703,7 +703,8 @@ export default {
     confirmTitle: '确认活动设置',
     title: '活动设置',
     courseDescription: '课程描述',
-    descriptionPlaceholder: '这次想让学生探究什么？例如课程单元、学生程度、想讨论的争议',
+    descriptionPlaceholder:
+      '请写下希望学生探究的主题，例如“校园午餐的食物浪费”。也可补充想比较的做法、取舍或必要背景。',
     descriptionRequired: '请输入课程描述',
     generating: 'AI 正在整理活动设置，请稍候…',
     generate: '产生设置',

@@ -582,7 +582,7 @@ export default {
     university_plus: 'Hochschule und älter',
   },
   setupFields: {
-    topic: 'Thema',
+    topic: 'Aktivitätstitel',
     core_question: 'Leitfrage',
     inquiry_focus: 'Forschungsschwerpunkt',
     background_info: 'Hintergrund',
@@ -735,7 +735,7 @@ export default {
     title: 'Aktivität einrichten',
     courseDescription: 'Kursbeschreibung',
     descriptionPlaceholder:
-      'Was sollen die Schüler/innen erforschen? Z. B. Lerneinheit, Niveau, Streitfragen zur Diskussion',
+      'Beschreiben Sie das Thema, etwa Lebensmittelverschwendung beim Schulessen. Ergänzen Sie bei Bedarf mögliche Ansätze, Zielkonflikte oder den Hintergrund.',
     descriptionRequired: 'Bitte Kursbeschreibung eingeben',
     generating: 'Die KI erstellt die Einrichtung der Aktivität. Bitte warten…',
     generate: 'Einrichtung erzeugen',

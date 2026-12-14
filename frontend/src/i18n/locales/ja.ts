@@ -573,7 +573,7 @@ export default {
     university_plus: '大学以上',
   },
   setupFields: {
-    topic: 'テーマ',
+    topic: 'アクティビティ名',
     core_question: '中心となる問い',
     inquiry_focus: '探究のポイント',
     background_info: '背景情報',
@@ -719,7 +719,8 @@ export default {
     confirmTitle: 'アクティビティ設定の確認',
     title: 'アクティビティ設定',
     courseDescription: 'コースの説明',
-    descriptionPlaceholder: '何を探究させたいですか？例：単元、生徒のレベル、話し合いたい論点',
+    descriptionPlaceholder:
+      '探究するテーマを入力してください。例：学校給食の食品ロス。比べたい案やそれぞれの利点・課題、必要な背景も補足できます。',
     descriptionRequired: 'コースの説明を入力してください',
     generating: 'AI がアクティビティ設定を作成しています。お待ちください…',
     generate: '設定を作成',
