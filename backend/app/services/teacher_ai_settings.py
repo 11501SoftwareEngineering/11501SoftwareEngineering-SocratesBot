@@ -84,20 +84,33 @@ async def save_api_key(
 
 
 async def openrouter_api_key(
-    db: AsyncSession, user_id: uuid.UUID, *, course_id: uuid.UUID | None = None
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    course_id: uuid.UUID | None = None,
+    topic_id: uuid.UUID | None = None,
+    session_id: uuid.UUID | None = None,
 ) -> str:
     """Return the teacher key or server-attributed credential (pool resolves at dispatch).
 
-    ``course_id`` is recorded with each call for the admin AI event list.
+    ``course_id``, ``topic_id`` and ``session_id`` are recorded with each call
+    so the admin console can link it to its activity and conversation.
     """
+    links = {"topic_id": topic_id, "session_id": session_id}
     row = await settings_crud.get_settings(db, user_id)
     stored = None if row is None else row.api_key_ciphertext
     if not isinstance(stored, str) or stored == "":
         return AttributedKey(
-            settings.OPENAI_API_KEY.get_secret_value(), user_id, "server", course_id
+            settings.OPENAI_API_KEY.get_secret_value(),
+            user_id,
+            "server",
+            course_id,
+            **links,
         )
     try:
-        return AttributedKey(decrypt_api_key(stored), user_id, "teacher", course_id)
+        return AttributedKey(
+            decrypt_api_key(stored), user_id, "teacher", course_id, **links
+        )
     except RuntimeError:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -142,9 +155,25 @@ async def effective_default_model(db: AsyncSession, teacher_id: uuid.UUID) -> st
     return selected
 
 
-async def course_api_key(db: AsyncSession, course_id: uuid.UUID) -> str:
-    """Resolve the course owner's key, never the caller's billing identity."""
+async def course_api_key(
+    db: AsyncSession,
+    course_id: uuid.UUID,
+    *,
+    topic_id: uuid.UUID | None = None,
+    session_id: uuid.UUID | None = None,
+) -> str:
+    """Resolve the course owner's key, never the caller's billing identity.
+
+    ``topic_id`` / ``session_id`` link the calls to their activity and
+    conversation in the admin console.
+    """
     course = await course_crud.get_course_by_id(db, course_id)
     if course is None:
         raise HTTPException(status_code=503, detail="AI course is unavailable")
-    return await openrouter_api_key(db, course.created_by, course_id=course_id)
+    return await openrouter_api_key(
+        db,
+        course.created_by,
+        course_id=course_id,
+        topic_id=topic_id,
+        session_id=session_id,
+    )

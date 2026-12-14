@@ -111,7 +111,9 @@ def test_setup_permissions(
         "setup/refine",
         "setup/opening-message",
     }:
-        key_lookup.assert_awaited_once_with(course_route_db, topic.course_id)
+        key_lookup.assert_awaited_once_with(
+            course_route_db, topic.course_id, topic_id=topic.id
+        )
     else:
         key_lookup.assert_not_awaited()
 

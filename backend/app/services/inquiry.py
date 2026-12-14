@@ -36,7 +36,7 @@ from app.schemas.inquiry import (
     SaveInquiryRequest,
     first_incomplete_field,
 )
-from app.services import ai_diagnostics
+from app.services import ai_diagnostics, ai_usage
 from app.services import courses as courses_service
 from app.services.model_client import (
     ModelCallError,
@@ -390,6 +390,8 @@ async def create_inquiry_topic(
     except Exception:
         await db.rollback()
         raise
+    # The design calls ran before the topic existed.
+    await ai_usage.attach_topic(topic.id)
     return CreatedInquiryResponse.model_validate(
         {**_response(topic).model_dump(), **feedback.model_dump()}
     )
@@ -548,7 +550,7 @@ async def generate_inquiry(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Invalid model id",
         )
-    api_key = await course_api_key(db, topic.course_id)
+    api_key = await course_api_key(db, topic.course_id, topic_id=topic.id)
     prompt = prompt_for(PromptStage.INQUIRY_DESIGN)
     await db.commit()
     generated, feedback = await _design(
@@ -584,7 +586,7 @@ async def refine_inquiry(
     await _require_setup(topic)
     model_id = topic.model_id or settings.OPENAI_MODEL
     language = topic.content_language or settings.DEFAULT_LANGUAGE_CODE
-    api_key = await course_api_key(db, topic.course_id)
+    api_key = await course_api_key(db, topic.course_id, topic_id=topic.id)
     prompt = prompt_for(PromptStage.INQUIRY_DESIGN)
     await db.commit()
     generated, feedback = await _design(
@@ -622,7 +624,7 @@ async def opening_message(
     topic_id = topic.id
     model_id = topic.model_id or settings.OPENAI_MODEL
     draft = payload.setup
-    api_key = await course_api_key(db, topic.course_id)
+    api_key = await course_api_key(db, topic.course_id, topic_id=topic.id)
     prompt = prompt_for(PromptStage.OPENING)
     await db.commit()
     raw = await _model_json(

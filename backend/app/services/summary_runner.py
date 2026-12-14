@@ -222,7 +222,7 @@ async def _api_key(topic_id: UUID) -> str | None:
         topic = await topic_crud.get_topic_by_id(db, topic_id)
         if topic is None:
             raise ValueError("Missing summary topic")
-        return await course_api_key(db, topic.course_id)
+        return await course_api_key(db, topic.course_id, topic_id=topic.id)
 
 
 async def _fail(attempt_id: UUID) -> None:

@@ -16,11 +16,13 @@ from app.api.openapi_responses import (
 from app.core.enums import AiUsageStage
 from app.schemas.admin_console import (
     AdminAccountFilter,
+    AdminAiEventDetail,
     AdminAiEventPage,
     AdminAiTeacherRow,
     AdminCourseDetail,
     AdminCoursePage,
     AdminPasswordResetResponse,
+    AdminSessionDetail,
     AdminUserCreateRequest,
     AdminUserCreateResponse,
     AdminUserDetail,
@@ -65,6 +67,8 @@ async def list_ai_events(
     end: Day = None,
     teacher_id: UUID | None = None,
     course_id: UUID | None = None,
+    topic_id: UUID | None = None,
+    session_id: UUID | None = None,
     status: AiEventStatusFilter | None = None,
     stage: AiUsageStage | None = None,
     page: Page = 1,
@@ -72,7 +76,8 @@ async def list_ai_events(
 ) -> AdminAiEventPage:
     """AI calls, newest first; ``stats`` totals every call matching the filters.
 
-    ``course_id`` narrows to one course (calls are attributed to its owner).
+    ``course_id`` narrows to one course (calls are attributed to its owner);
+    ``topic_id`` to one activity and ``session_id`` to one conversation.
     """
     return await admin_console_service.list_ai_events(
         db,
@@ -80,11 +85,43 @@ async def list_ai_events(
         end=end,
         teacher_id=teacher_id,
         course_id=course_id,
+        topic_id=topic_id,
+        session_id=session_id,
         status_filter=status,
         stage=stage,
         page=page,
         page_size=page_size,
     )
+
+
+@router.get(
+    "/ai/events/{eventId}", response_model=AdminAiEventDetail, responses=_NOT_FOUND
+)
+async def get_ai_event(
+    eventId: UUID,
+    _admin: SuperAdminUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> AdminAiEventDetail:
+    """One AI call with the raw request sent and the response received.
+
+    Credentials are redacted. The raw payload is kept for
+    ``retention_days`` days; after that ``payload_expired`` is true. For calls
+    on a teacher's own key, tokens, cost and the response's ``usage`` block are
+    left out.
+    """
+    return await admin_console_service.get_ai_event(db, eventId)
+
+
+@router.get(
+    "/sessions/{sessionId}", response_model=AdminSessionDetail, responses=_NOT_FOUND
+)
+async def get_session(
+    sessionId: UUID,
+    _admin: SuperAdminUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> AdminSessionDetail:
+    """A student's whole conversation, its lookups and the AI calls made for it."""
+    return await admin_console_service.get_session_detail(db, sessionId)
 
 
 @router.get("/users", response_model=AdminUserPage)

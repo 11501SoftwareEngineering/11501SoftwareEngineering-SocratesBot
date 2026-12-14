@@ -1,8 +1,10 @@
 """Admin console: accounts (create, rename, reset, delete), courses (view,
-remove members, delete), AI teacher usage and AI events."""
+remove members, delete), AI teacher usage, AI events with their raw payloads,
+and the conversations they belong to."""
 
 from __future__ import annotations
 
+import json
 from datetime import date, datetime, time, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -12,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.authz import is_reserved_super_admin_account, is_super_admin
+from app.core.config import settings
 from app.core.enums import AiUsageStage, AiUsageStatus, UserRole
 from app.core.security import generate_initial_password
 from app.core.yaml_config import yaml_config
@@ -21,6 +24,7 @@ from app.crud import course as course_crud
 from app.schemas.admin_console import (
     AdminAccountFilter,
     AdminAiEvent,
+    AdminAiEventDetail,
     AdminAiEventPage,
     AdminAiEventStats,
     AdminAiTeacherRow,
@@ -32,6 +36,10 @@ from app.schemas.admin_console import (
     AdminCourseTopic,
     AdminPasswordResetResponse,
     AdminPersonRef,
+    AdminSessionDetail,
+    AdminSessionLookup,
+    AdminSessionMessage,
+    AdminTopicRef,
     AdminUserCounts,
     AdminUserCourse,
     AdminUserCreateRequest,
@@ -76,6 +84,124 @@ def _is_server(row: admin_crud.AiEventRow) -> bool:
     return row.credential_source == "server"
 
 
+def _ai_event(row: admin_crud.AiEventRow) -> AdminAiEvent:
+    return AdminAiEvent(
+        id=row.id,
+        started_at=row.started_at,
+        teacher=AdminPersonRef(
+            id=row.teacher_id,
+            account_id=row.teacher_account_id,
+            name=row.teacher_name,
+        ),
+        course=None
+        if row.course_id is None or row.course_name is None
+        else AdminCourseRef(id=row.course_id, name=row.course_name),
+        topic=None
+        if row.topic_id is None or row.topic_title is None
+        else AdminTopicRef(id=row.topic_id, title=row.topic_title),
+        session_id=row.session_id,
+        stage=AiUsageStage(row.stage),
+        task=row.task,
+        model_id=row.model_id,
+        credential_source=row.credential_source,
+        status=AiUsageStatus(row.status),
+        error_reason=row.error_reason,
+        http_status=row.http_status,
+        latency_ms=row.latency_ms,
+        # A teacher's own-key usage stays private to the teacher.
+        total_tokens=row.total_tokens if _is_server(row) else None,
+        cost_usd=_usd(row.cost_usd) if _is_server(row) else None,
+        has_payload=row.has_payload,
+    )
+
+
+def _without_usage(response_text: str | None) -> str | None:
+    """Drop the provider's usage block (tokens, cost) from an own-key response."""
+    if response_text is None:
+        return None
+    try:
+        body = json.loads(response_text)
+    except ValueError:
+        return response_text
+    if not isinstance(body, dict) or "usage" not in body:
+        return response_text
+    body.pop("usage")
+    return json.dumps(body, ensure_ascii=False)
+
+
+async def get_ai_event(db: AsyncSession, event_id: UUID) -> AdminAiEventDetail:
+    """One AI call with its raw request and response.
+
+    Raises:
+        HTTPException: 404 if the call does not exist.
+    """
+    found = await admin_crud.get_ai_event(db, event_id)
+    if found is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="AI event not found"
+        )
+    row, payload = found
+    response_text = None if payload is None else payload.response_text
+    return AdminAiEventDetail(
+        **_ai_event(row).model_dump(),
+        request_json=None if payload is None else payload.request_json,
+        response_text=response_text
+        if _is_server(row)
+        else _without_usage(response_text),
+        response_truncated=False if payload is None else payload.response_truncated,
+        payload_expired=payload is None,
+        retention_days=settings.AI_PAYLOAD_RETENTION_DAYS,
+    )
+
+
+async def get_session_detail(db: AsyncSession, session_id: UUID) -> AdminSessionDetail:
+    """A student's conversation with its lookups and AI calls.
+
+    Raises:
+        HTTPException: 404 if the conversation does not exist.
+    """
+    row = await admin_crud.get_session(db, session_id)
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Session not found"
+        )
+    messages = await admin_crud.list_session_messages(db, session_id)
+    lookups = await admin_crud.list_session_lookups(db, session_id)
+    events = await admin_crud.list_session_ai_events(db, session_id)
+    return AdminSessionDetail(
+        id=row.id,
+        student=AdminPersonRef(
+            id=row.student_id, account_id=row.student_account_id, name=row.student_name
+        ),
+        course=AdminCourseRef(id=row.course_id, name=row.course_name),
+        topic=AdminTopicRef(id=row.topic_id, title=row.topic_title),
+        status=row.status,
+        outcome=row.outcome,
+        goal_reached=row.goal_reached,
+        ending_reason=row.ending_reason,
+        started_at=row.started_at,
+        completed_at=row.completed_at,
+        ended_at=row.ended_at,
+        messages=[
+            AdminSessionMessage(
+                id=m.id, sender=m.sender, content=m.content, created_at=m.created_at
+            )
+            for m in messages
+        ],
+        lookups=[
+            AdminSessionLookup(
+                id=m.id,
+                sender=m.sender,
+                content=m.content,
+                quote=m.quote,
+                created_at=m.created_at,
+            )
+            for m in lookups
+        ],
+        ai_events=[_ai_event(e) for e in events],
+    )
+
+
 def _failure_rate(failed: int, completed: int) -> float | None:
     return failed / completed if completed else None
 
@@ -110,6 +236,8 @@ async def list_ai_events(
     end: date | None = None,
     teacher_id: UUID | None = None,
     course_id: UUID | None = None,
+    topic_id: UUID | None = None,
+    session_id: UUID | None = None,
     status_filter: AiEventStatusFilter | None = None,
     stage: AiUsageStage | None = None,
     page: int = 1,
@@ -123,38 +251,15 @@ async def list_ai_events(
         end=upper,
         teacher_id=teacher_id,
         course_id=course_id,
+        topic_id=topic_id,
+        session_id=session_id,
         status=None if status_filter is None else status_filter.value,
         stage=None if stage is None else stage.value,
         offset=(page - 1) * page_size,
         limit=page_size,
     )
     return AdminAiEventPage(
-        items=[
-            AdminAiEvent(
-                id=row.id,
-                started_at=row.started_at,
-                teacher=AdminPersonRef(
-                    id=row.teacher_id,
-                    account_id=row.teacher_account_id,
-                    name=row.teacher_name,
-                ),
-                course=None
-                if row.course_id is None or row.course_name is None
-                else AdminCourseRef(id=row.course_id, name=row.course_name),
-                stage=AiUsageStage(row.stage),
-                task=row.task,
-                model_id=row.model_id,
-                credential_source=row.credential_source,
-                status=AiUsageStatus(row.status),
-                error_reason=row.error_reason,
-                http_status=row.http_status,
-                latency_ms=row.latency_ms,
-                total_tokens=row.total_tokens,
-                # What a teacher spends on their own key stays private to them.
-                cost_usd=_usd(row.cost_usd) if _is_server(row) else None,
-            )
-            for row in rows
-        ],
+        items=[_ai_event(row) for row in rows],
         total=stats.request_count,
         page=page,
         page_size=page_size,

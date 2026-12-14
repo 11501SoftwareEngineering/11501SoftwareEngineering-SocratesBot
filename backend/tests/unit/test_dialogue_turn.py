@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
@@ -62,6 +63,7 @@ PLANNING = {"method": "present_counterexample", "content": "Consider a case wher
 
 def _topic() -> SimpleNamespace:
     return SimpleNamespace(
+        id=uuid4(),
         content_language="en",
         age_band="16-18",
         max_turns=10,
