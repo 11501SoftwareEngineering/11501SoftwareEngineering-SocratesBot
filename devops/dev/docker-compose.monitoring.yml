@@ -1,4 +1,5 @@
-# Dev monitoring: Grafana + Prometheus + exporters + an nginx routed like prod.
+# Dev monitoring: Grafana + Prometheus + exporters + an nginx routed like prod,
+# plus Alloy → Tempo / Loki for the backend's traces and logs.
 # Start the DB first (make -C devops db-dev), then:
 #   make -C devops monitoring-dev
 # and log in at http://localhost:8080/grafana/ as grafana-admin.
@@ -59,6 +60,8 @@ services:
       MONITORING_PG_HOST: squicrates-postgres-dev:5432
       MONITORING_PG_DB: ${POSTGRES_DB:?set in backend/.env}
       MONITORING_PROMETHEUS_URL: http://squicrates-prometheus-dev:9090
+      MONITORING_LOKI_URL: http://squicrates-loki-dev:3100
+      MONITORING_TEMPO_URL: http://squicrates-tempo-dev:3200
       GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?set in dev/monitoring.env}
     volumes:
       - grafana_data_dev:/var/lib/grafana
@@ -113,9 +116,57 @@ services:
     environment:
       REDIS_ADDR: redis://squicrates-redis-dev:6379
 
+  alloy:
+    <<: *hardening
+    image: grafana/alloy:v1.22.0
+    container_name: squicrates-alloy-dev
+    user: alloy
+    tmpfs:
+      - /var/lib/alloy/data:uid=473,gid=473
+    environment:
+      ALLOY_TEMPO_ENDPOINT: squicrates-tempo-dev:4317
+      ALLOY_LOKI_ENDPOINT: http://squicrates-loki-dev:3100/otlp
+    ports:
+      - 127.0.0.1:4317:4317
+      - 127.0.0.1:4318:4318
+    volumes:
+      - ../monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+    networks:
+      - monitoring-dev
+
+  tempo:
+    <<: *hardening
+    image: grafana/tempo:3.1.1
+    container_name: squicrates-tempo-dev
+    command: ["-config.file=/etc/tempo.yml", "-config.expand-env=true"]
+    tmpfs:
+      - /tmp
+    environment:
+      TEMPO_RETENTION: 72h
+    volumes:
+      - ../monitoring/tempo/tempo.yml:/etc/tempo.yml:ro
+      - tempo_data_dev:/var/tempo
+    networks:
+      - monitoring-dev
+
+  loki:
+    <<: *hardening
+    image: grafana/loki:3.7.11
+    container_name: squicrates-loki-dev
+    command: ["-config.file=/etc/loki/loki.yml", "-config.expand-env=true"]
+    environment:
+      LOKI_RETENTION: 168h
+    volumes:
+      - ../monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki_data_dev:/loki
+    networks:
+      - monitoring-dev
+
 volumes:
   grafana_data_dev:
   prometheus_data_dev:
+  tempo_data_dev:
+  loki_data_dev:
 
 networks:
   monitoring-dev:

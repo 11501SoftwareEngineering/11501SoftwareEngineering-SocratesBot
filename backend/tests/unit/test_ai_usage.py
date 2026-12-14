@@ -14,6 +14,7 @@ from pydantic import BaseModel, ValidationError
 from app.services import ai_diagnostics, ai_usage, model_client
 from app.services.ai_usage import AttributedKey, aggregate, usage_fields
 from app.services.model_client import ModelCallError, OpenAIChatClient
+from tests.conftest import messages_and_fields
 
 pytestmark = pytest.mark.anyio
 
@@ -228,8 +229,8 @@ async def test_completion_write_failure_does_not_recall_provider_or_expose_body(
     db.execute.side_effect = RuntimeError("private-secret")
     monkeypatch.setattr(ai_usage, "AsyncSessionLocal", lambda: db)
     await ai_usage.finish(uuid4(), httpx.Response(200, json={"usage": {"cost": 0.3}}))
-    assert "ai_usage_completion_unavailable" in caplog.text
-    assert "private-secret" not in caplog.text
+    assert "ai_usage_completion_unavailable" in messages_and_fields(caplog)
+    assert "private-secret" not in messages_and_fields(caplog)
 
 
 OPENROUTER_BODY = {

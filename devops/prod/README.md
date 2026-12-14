@@ -21,7 +21,7 @@ sudo make -C devops deploy
 2. `db-prod`：`db-network-prod` 網段不是 `10.200.200.0/24` 就重建、Redis volume 擁有者改為 999，啟動 PostgreSQL / Redis 並等待 healthy
 3. `frontend-prod-build`：`frontend/dist` 改為 uid 1000 所有，build 並輸出
 4. `backend-prod-deploy`：build 映像 → 容器內 `alembic upgrade head` → 重建並等待 healthy → nginx 在跑就 reload，重新解析 backend
-5. `monitoring-prod`：更新監控用的 DB 角色權限（`monitoring-db-roles`），啟動 Grafana、Prometheus 與 exporters
+5. `monitoring-prod`：更新監控用的 DB 角色權限（`monitoring-db-roles`），啟動 Grafana、Prometheus、exporters 與 Alloy、Tempo、Loki
 6. `nginx-prod`：重建 nginx（重新解析 backend、套用新的 `nginx.conf`）
 7. `prod-status`：列出容器，檢查首頁與 nginx → backend → PostgreSQL/Redis，且沒有容器在 Restarting
 
@@ -47,7 +47,9 @@ sudo make -C devops deploy
   - Grafana：儀表板放在 `devops/monitoring/grafana/dashboards/*.json`，用 provisioning 載入，UI 上改了不會存回去。要改儀表：在 UI 調整 → 匯出 JSON → 覆蓋檔案並 commit
   - Prometheus（保留 30 天）：抓 backend `/metrics`、`/api/v1/health` 探測（blackbox exporter）、postgres_exporter、redis_exporter。backend 的 `/metrics` 只在內部網路，nginx 對外回 404
   - nginxlog exporter：nginx 用 syslog（UDP，固定 IP `10.200.200.251`）送一份精簡的 access log 過來，轉成指標，用來看 nginx 自己擋下的請求（例如 `limit_req` 的 429，這些不會到後端）。原本的 `access.log` 照舊
-- **儀表板**：AI 呼叫監控（趨勢與異常；各老師、課程的用量和單筆事件在管理員頁的「AI 用量與事件」）、平台使用狀況（讀 PostgreSQL）、API 健康度（總覽、流量、路由明細、錯誤、延遲；不含健康檢查的請求）、PostgreSQL、Redis（讀 Prometheus）
+  - Alloy：backend 用 OpenTelemetry 把 trace 和日誌以 OTLP 送到 `socrates-alloy:4318`（`docker-compose.backend.yml` 的 `OTEL_EXPORTER_OTLP_ENDPOINT`），Alloy 轉給 Tempo 和 Loki。Alloy 停掉時 backend 照常運作，這段期間的 trace 和日誌只留在 backend 的 console（`docker logs socrates-backend`）
+  - Tempo（trace，保留 7 天）、Loki（日誌，保留 30 天）：資料在 `tempo_data_prod`、`loki_data_prod` volume。回應標頭 `X-Request-ID` 就是該請求的 trace id：在 Grafana 的 Explore 選 Tempo 貼上即可開啟；日誌展開後可從 `trace_id` 跳到 trace，trace 的 span 也可跳回同一個 trace 的日誌。Grafana 未安裝 Logs / Traces Drilldown（`GF_PLUGINS_PREINSTALL_DISABLED`），請用 Explore 或儀表板
+- **儀表板**：AI 呼叫監控（趨勢與異常；各老師、課程的用量和單筆事件在管理員頁的「AI 用量與事件」）、平台使用狀況（讀 PostgreSQL）、API 健康度（總覽、流量、路由明細、錯誤、延遲；不含健康檢查的請求）、PostgreSQL、Redis（讀 Prometheus）、日誌與追蹤（日誌量、WARNING/ERROR 日誌、AI 失敗事件、慢或失敗的 trace；讀 Loki、Tempo）
 - **DB 角色**（`devops/monitoring/sql/monitoring_roles.sql`）
   - `grafana_ro`：唯讀、30 秒查詢上限，只能讀統計需要的表與欄位，讀不到對話內容、密碼、token、AI key
   - `postgres_exporter`：只有內建的 `pg_monitor`
@@ -57,9 +59,9 @@ sudo make -C devops deploy
 ### 本機（dev）
 
 1. `devops/dev/monitoring.env`：一樣複製 `prod/monitoring.env.example` 並填入密碼
-2. 啟動 DB（`make -C devops db-dev` 或 `docker compose -f devops/dev/docker-compose.db.yml up -d`）；要看 API 的指標再啟動本機後端（`make -C backend dev`）
+2. 啟動 DB（`make -C devops db-dev` 或 `docker compose -f devops/dev/docker-compose.db.yml up -d`）；要看 API 的指標、trace 和日誌再啟動本機後端（`make -C backend dev`）。後端要送 trace 和日誌，`backend/.env` 需設 `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`（Alloy 只開在本機的 4317/4318）
 3. `make -C devops monitoring-dev`（會先建立 DB 角色；`make db-reset` 之後要再跑一次 `make -C devops monitoring-dev-db-roles`）
-4. 開啟 `http://localhost:8080/grafana/`，以 `grafana-admin` 和 `dev/monitoring.env` 中的 `GRAFANA_ADMIN_PASSWORD` 登入（若已在 Grafana 中修改過，請使用修改後的帳號密碼）；Prometheus 位於 `http://localhost:9090`。dev nginx 也會將 `/api/` 轉發至本機後端，登入 API 套用與正式環境相同的頻率限制，可以對 `http://localhost:8080/api/v1/auth/login` 發送請求，測試 nginx 回傳的 429
+4. 開啟 `http://localhost:8080/grafana/`，以 `grafana-admin` 和 `dev/monitoring.env` 中的 `GRAFANA_ADMIN_PASSWORD` 登入（若已在 Grafana 中修改過，請使用修改後的帳號密碼）；Prometheus 位於 `http://localhost:9090`。Tempo 保留 3 天、Loki 保留 7 天。dev nginx 也會將 `/api/` 轉發至本機後端，登入 API 套用與正式環境相同的頻率限制，可以對 `http://localhost:8080/api/v1/auth/login` 發送請求，測試 nginx 回傳的 429
 5. 停止：`make -C devops monitoring-dev-down`
 
 ## 單一步驟部署

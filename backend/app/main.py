@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from app.api.v1.router import api_router
 from app.core.api_paths import API_V1_PREFIX
@@ -18,14 +18,13 @@ from app.core.exceptions import AuthRequired
 from app.core.metrics import setup_metrics
 from app.core.migration import run_migrations
 from app.core.redis import close_redis
+from app.core.telemetry import current_trace_id, setup_telemetry, shutdown_telemetry
 from app.core.validation_errors import sanitize_validation_errors
 from app.middleware import CsrfMiddleware, RequestLoggingMiddleware
 from app.services.attempt_lease import reclaim_open_attempts, watch_leases
 from scripts.seed.runner import run_seed_db
 
-logging.basicConfig(
-    level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s"
-)
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -48,9 +47,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             await watcher
         await close_redis()
         await engine.dispose()
+        shutdown_telemetry()
 
 
 app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
+setup_telemetry(app)
 
 
 @app.exception_handler(AuthRequired)
@@ -76,6 +77,29 @@ async def request_validation_handler(
         content={
             "detail": sanitize_validation_errors(jsonable_encoder(exc.errors())),
         },
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_error_handler(
+    request: Request, exc: Exception
+) -> PlainTextResponse:
+    """Log the traceback while the request span is active.
+
+    uvicorn also logs it, but after the span ends and without the trace id.
+    """
+    logger.error(
+        "unhandled %s on %s %s",
+        type(exc).__name__,
+        request.method,
+        request.url.path,
+        exc_info=exc,
+    )
+    trace_id = current_trace_id()
+    return PlainTextResponse(
+        "Internal Server Error",
+        status_code=500,
+        headers={"X-Request-ID": trace_id} if trace_id else None,
     )
 
 
