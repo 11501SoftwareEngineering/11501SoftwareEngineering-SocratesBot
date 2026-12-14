@@ -69,8 +69,9 @@ function aiEventsInRange(url: URL) {
 }
 
 /**
- * AI 事件的統計，規則同後端：成功的呼叫缺少 token 或成本時那一項是 null；
- * 失敗但沒有用量、還在進行中的呼叫不影響總和。失敗率 = 失敗 ÷ 已結束的呼叫。
+ * AI 事件的統計，規則同後端：tokens 與成本只算系統 key（老師自有 key 的用量不給管理員看）；
+ * 成功的呼叫缺少 token 或成本時那一項是 null；失敗但沒有用量、還在進行中的呼叫不影響總和。
+ * 失敗率 = 失敗 ÷ 已結束的呼叫。
  */
 function aiTotals(events: DbAiEvent[]) {
   const known = (pick: (e: DbAiEvent) => number | null, only?: (e: DbAiEvent) => boolean) => {
@@ -78,19 +79,13 @@ function aiTotals(events: DbAiEvent[]) {
     if (rows.some((e) => e.status === 'success' && pick(e) === null)) return null
     return rows.reduce((n, e) => n + (pick(e) ?? 0), 0)
   }
+  const server = (e: DbAiEvent) => e.credential_source === 'server'
   const failed = events.filter((e) => e.status === 'failed').length
   const completed = events.filter((e) => e.status !== 'pending').length
   return {
     request_count: events.length,
-    total_tokens: known((e) => e.total_tokens),
-    server_cost_usd: known(
-      (e) => e.cost_usd,
-      (e) => e.credential_source === 'server',
-    ),
-    teacher_cost_usd: known(
-      (e) => e.cost_usd,
-      (e) => e.credential_source === 'teacher',
-    ),
+    server_tokens: known((e) => e.total_tokens, server),
+    server_cost_usd: known((e) => e.cost_usd, server),
     failed_count: failed,
     failure_rate: completed ? failed / completed : null,
   }
@@ -816,8 +811,12 @@ export const handlers = [
       ...page,
       items: page.items.map(({ teacher_id, course_id, ...event }) => {
         const course = db.courses.find((c) => c.id === course_id)
+        const ownKey = event.credential_source === 'teacher'
         return {
           ...event,
+          // 老師自有 key 的用量只有老師本人看得到
+          total_tokens: ownKey ? null : event.total_tokens,
+          cost_usd: ownKey ? null : event.cost_usd,
           teacher: adminPerson(teacher_id),
           course: course ? { id: course.id, name: course.name } : null,
         }

@@ -120,19 +120,14 @@ const tiles = computed(() => {
       value: formatCount(s?.request_count),
     },
     {
-      key: 'tokens',
-      label: t('adminConsole.ai.columns.tokens'),
-      value: formatCount(s?.total_tokens),
+      key: 'serverTokens',
+      label: t('adminConsole.ai.columns.serverTokens'),
+      value: formatCount(s?.server_tokens),
     },
     {
       key: 'serverCost',
       label: t('adminConsole.ai.columns.serverCost'),
       value: formatUsd(s?.server_cost_usd),
-    },
-    {
-      key: 'teacherCost',
-      label: t('adminConsole.ai.columns.teacherCost'),
-      value: formatUsd(s?.teacher_cost_usd),
     },
     {
       key: 'failureRate',
@@ -277,8 +272,23 @@ const statusClass = (value: AdminAiStatus) =>
                   {{ errorReasonLabel(event.error_reason) }}
                 </span>
               </td>
-              <td :class="tableClass.td">{{ formatCount(event.total_tokens) }}</td>
-              <td :class="tableClass.td">{{ formatUsd(event.cost_usd, 4) }}</td>
+              <!-- 老師自有 key 的用量只有老師本人看得到 -->
+              <template v-if="event.credential_source === 'teacher'">
+                <td
+                  v-for="cell in ['tokens', 'cost']"
+                  :key="cell"
+                  :class="[tableClass.td, 'text-muted-foreground']"
+                  :title="t('adminConsole.ai.ownKeyUsageHidden')"
+                  :data-testid="`hidden-${cell}-${event.id}`"
+                >
+                  <span aria-hidden="true">—</span>
+                  <span class="sr-only">{{ t('adminConsole.ai.ownKeyUsageHidden') }}</span>
+                </td>
+              </template>
+              <template v-else>
+                <td :class="tableClass.td">{{ formatCount(event.total_tokens) }}</td>
+                <td :class="tableClass.td">{{ formatUsd(event.cost_usd, 4) }}</td>
+              </template>
               <td :class="tableClass.td">{{ formatLatency(event.latency_ms) }}</td>
             </tr>
           </tbody>
