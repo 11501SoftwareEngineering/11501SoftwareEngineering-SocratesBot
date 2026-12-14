@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -84,9 +85,8 @@ def elevated_client(
                 name="Teacher A",
                 api_key_configured=True,
                 request_count=5,
-                total_tokens=400,
+                server_tokens=400,
                 server_cost_usd=Decimal("0.50"),
-                teacher_cost_usd=Decimal("0.10"),
                 failed_count=1,
                 completed_count=4,
                 last_used_at=datetime(2026, 12, 3, tzinfo=UTC),
@@ -97,9 +97,8 @@ def elevated_client(
                 name="Teacher B",
                 api_key_configured=False,
                 request_count=0,
-                total_tokens=0,
+                server_tokens=0,
                 server_cost_usd=Decimal(0),
-                teacher_cost_usd=Decimal(0),
                 failed_count=0,
                 completed_count=0,
                 last_used_at=None,
@@ -127,15 +126,27 @@ def elevated_client(
             total_tokens=None,
             cost_usd=None,
         )
+        own_key = dataclasses.replace(
+            row,
+            id=uuid.uuid4(),
+            credential_source="teacher",
+            status="success",
+            error_reason=None,
+            http_status=200,
+            total_tokens=900,
+            cost_usd=Decimal("0.3"),
+        )
+        system_key = dataclasses.replace(
+            own_key, id=uuid.uuid4(), credential_source="server"
+        )
         stats = admin_crud.AiEventStats(
             request_count=3,
-            total_tokens=None,
+            server_tokens=None,
             server_cost_usd=Decimal("0.2"),
-            teacher_cost_usd=Decimal(0),
             failed_count=1,
             completed_count=2,
         )
-        return [row], stats
+        return [row, own_key, system_key], stats
 
     async def fake_get_people(_db, ids):
         names = {teacher_a: ("ta", "Teacher A"), teacher_b: ("tb", "Teacher B")}
@@ -424,7 +435,7 @@ def test_reset_elevated_teacher_password_forbidden(
     assert elevated.password.password_hash == original_hash
 
 
-def test_ai_teachers_lists_cost_by_key_and_failure_rate(
+def test_ai_teachers_lists_system_key_cost_and_failure_rate(
     elevated_client: TestClient, store: FakeStore
 ) -> None:
     headers = _admin_headers(elevated_client, store)
@@ -432,8 +443,9 @@ def test_ai_teachers_lists_cost_by_key_and_failure_rate(
     assert response.status_code == 200
     first, second = response.json()
     assert first["teacher"]["account_id"] == "ta"
-    assert first["server_cost_usd"] == 0.5
-    assert first["teacher_cost_usd"] == 0.1
+    assert (first["server_tokens"], first["server_cost_usd"]) == (400, 0.5)
+    # What a teacher spends on their own key stays private to the teacher.
+    assert "teacher_cost_usd" not in first and "total_tokens" not in first
     assert first["failure_rate"] == 0.25
     assert first["last_used_at"].startswith("2026-12-03")
     # A teacher without an API key and without calls is still listed.
@@ -487,9 +499,8 @@ def test_ai_events_filters_page_and_stats(
     assert body["total"] == 3 and body["page"] == 2
     assert body["stats"] == {
         "request_count": 3,
-        "total_tokens": None,
+        "server_tokens": None,
         "server_cost_usd": 0.2,
-        "teacher_cost_usd": 0.0,
         "failed_count": 1,
         "failure_rate": 0.5,
     }
@@ -498,6 +509,9 @@ def test_ai_events_filters_page_and_stats(
     assert item["teacher"]["account_id"] == "ta"
     assert (item["status"], item["error_reason"]) == ("failed", "http_429")
     assert item["credential_source"] == "server"
+    own_key, system_key = body["items"][1:]
+    assert (own_key["total_tokens"], own_key["cost_usd"]) == (None, None)
+    assert (system_key["total_tokens"], system_key["cost_usd"]) == (900, 0.3)
 
 
 @pytest.mark.parametrize(

@@ -481,9 +481,8 @@ describe('管理員主控台', () => {
     teacher: { id: 't1', account_id: 'lin', name: '林老師' },
     api_key_configured: true,
     request_count: 1000,
-    total_tokens: 50000,
+    server_tokens: 50000,
     server_cost_usd: 1.2,
-    teacher_cost_usd: 0.3,
     failed_count: 100,
     failure_rate: 0.1,
     last_used_at: '2026-12-03T02:05:00Z',
@@ -492,9 +491,8 @@ describe('管理員主控台', () => {
     teacher: { id: 't2', account_id: 'wang', name: '王老師' },
     api_key_configured: true,
     request_count: 3000,
-    total_tokens: null,
+    server_tokens: null,
     server_cost_usd: 0.5,
-    teacher_cost_usd: 2,
     failed_count: 0,
     failure_rate: 0,
     last_used_at: '2026-12-02T00:00:00Z',
@@ -503,9 +501,8 @@ describe('管理員主控台', () => {
     teacher: { id: 't3', account_id: 'chen', name: '陳老師' },
     api_key_configured: false,
     request_count: 0,
-    total_tokens: 0,
+    server_tokens: 0,
     server_cost_usd: 0,
-    teacher_cost_usd: 0,
     failed_count: 0,
     failure_rate: null,
     last_used_at: null,
@@ -528,32 +525,67 @@ describe('管理員主控台', () => {
         total_tokens: null,
         cost_usd: null,
       },
+      {
+        id: 'e2',
+        started_at: '2026-12-03T02:00:00Z',
+        teacher: wang.teacher,
+        course: { id: 'c2', name: '物理' },
+        stage: 'report',
+        task: 'personal_report',
+        model_id: 'openai/gpt-6-luna',
+        credential_source: 'teacher',
+        status: 'success',
+        error_reason: null,
+        http_status: 200,
+        latency_ms: 900,
+        total_tokens: null,
+        cost_usd: null,
+      },
+      {
+        id: 'e3',
+        started_at: '2026-12-03T01:55:00Z',
+        teacher: lin.teacher,
+        course: { id: 'c1', name: '哲學概論' },
+        stage: 'dialogue',
+        task: 'dialogue_reply',
+        model_id: 'openai/gpt-6-luna',
+        credential_source: 'server',
+        status: 'success',
+        error_reason: null,
+        http_status: 200,
+        latency_ms: 700,
+        total_tokens: 1234,
+        cost_usd: 0.0123,
+      },
     ],
     total: 41,
     page: 1,
     page_size: 20,
     stats: {
       request_count: 41,
-      total_tokens: 12000,
+      server_tokens: 12000,
       server_cost_usd: 0.25,
-      teacher_cost_usd: 0,
       failed_count: 20,
       failure_rate: 0.5,
     },
   }
   const names = (w: VueWrapper) => w.findAll('tbody tr').map((r) => r.find('th').text())
 
-  it('AI 頁分頁一：每位老師一列，沒設定 API 的有提示，預設依系統 key 成本排序', async () => {
+  it('AI 頁分頁一：每位老師一列，只顯示系統 key 的用量，沒設定 API 的有提示，預設依系統 key 成本排序', async () => {
     vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([chen, wang, lin])
     const w = await mountAt('/admin/ai', AiUsageView)
     expect(adminConsoleApi.getAiTeachers).toHaveBeenCalledWith({})
     expect(names(w)).toEqual(['lin', 'wang', 'chen'])
     const [linRow, , chenRow] = w.findAll('tbody tr')
     expect(linRow!.text()).toContain('US$1.20')
-    expect(linRow!.text()).toContain('US$0.30')
+    expect(linRow!.text()).toContain('50,000')
+    expect(linRow!.find('[data-testid="own-key"]').text()).toBe('已設定')
+    // 老師自有 key 的花費不給管理員看
+    expect(w.find('[data-testid="sort-teacher_cost_usd"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('自有 key 成本')
     expect(linRow!.text()).toContain('10%')
     expect(linRow!.text()).toContain('2026-12-03 10:05')
-    expect(chenRow!.text()).toContain('尚未設定 API')
+    expect(chenRow!.find('[data-testid="own-key"]').text()).toBe('尚未設定 API')
     expect(w.find('a[href="/admin/users/t1"]').exists()).toBe(false)
     expect(
       w
@@ -578,13 +610,17 @@ describe('管理員主控台', () => {
     await flushPromises()
     expect(router.currentRoute.value.query).toMatchObject({ sort: 'request_count', dir: 'asc' })
     expect(names(w)).toEqual(['chen', 'lin', 'wang'])
-    // wang 的總 tokens 不明：升冪、降冪都排最後
-    await w.find('[data-testid="sort-total_tokens"]').trigger('click')
+    // wang 的系統 key tokens 不明：升冪、降冪都排最後
+    await w.find('[data-testid="sort-server_tokens"]').trigger('click')
     await flushPromises()
     expect(names(w).slice(-1)[0]).toBe('wang')
-    await w.find('[data-testid="sort-total_tokens"]').trigger('click')
+    await w.find('[data-testid="sort-server_tokens"]').trigger('click')
     await flushPromises()
     expect(names(w).slice(-1)[0]).toBe('wang')
+    // 依有沒有設定自己的 API key 排序：沒設定的在最後
+    await w.find('[data-testid="sort-api_key_configured"]').trigger('click')
+    await flushPromises()
+    expect(names(w).slice(-1)[0]).toBe('chen')
   })
 
   it('AI 頁分頁一：日期篩選寫進網址並帶給 API', async () => {
@@ -627,21 +663,21 @@ describe('管理員主控台', () => {
     expect(inverted).toEqual([])
   })
 
-  it('AI 頁分頁一：老師移除自己的 key 但成本不明時顯示「—」，不說沒設定', async () => {
-    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([
-      { ...chen, request_count: 3, teacher_cost_usd: null },
-    ])
-    const w = await mountAt('/admin/ai', AiUsageView)
-    expect(w.find('tbody tr').text()).not.toContain('尚未設定 API')
-  })
-
   it('AI 頁分頁二：事件列表顯示失敗原因、課程連結和跟著篩選的統計', async () => {
     vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin, wang])
     vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
     const w = await mountAt('/admin/ai?tab=events', AiUsageView)
     expect(adminConsoleApi.getAiEvents).toHaveBeenCalledWith({ page: 1, page_size: 20 })
     expect(w.find('[data-testid="stat-requests"]').text()).toBe('41')
+    expect(w.find('[data-testid="stat-serverTokens"]').text()).toBe('12,000')
     expect(w.find('[data-testid="stat-serverCost"]').text()).toBe('US$0.25')
+    expect(w.find('[data-testid="stat-teacherCost"]').exists()).toBe(false)
+    // 老師自有 key 的呼叫：tokens 和成本顯示「—」並說明原因；系統 key 照常顯示
+    const hidden = w.find('[data-testid="hidden-cost-e2"]')
+    expect(hidden.text()).toContain('—')
+    expect(hidden.attributes('title')).toBe('老師自有 key 的用量只有老師本人看得到')
+    expect(w.find('[data-testid="hidden-tokens-e2"]').exists()).toBe(true)
+    expect(w.findAll('tbody tr')[2]!.text()).toContain('1,234')
     expect(w.find('[data-testid="stat-failureRate"]').text()).toBe('50%')
     expect(w.find('[data-testid="reason-e1"]').text()).toBe('HTTP 429')
     expect(w.find('tbody tr').text()).toContain('2026-12-03 10:05')

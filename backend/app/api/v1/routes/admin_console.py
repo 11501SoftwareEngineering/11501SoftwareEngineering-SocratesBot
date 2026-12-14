@@ -48,10 +48,11 @@ async def list_ai_teachers(
     start: Day = None,
     end: Day = None,
 ) -> list[AdminAiTeacherRow]:
-    """Every teacher's AI calls, cost by key source, failure rate and last use.
+    """Every teacher's AI calls, system-key tokens and cost, failure rate and last use.
 
     ``start``/``end`` are inclusive Asia/Taipei dates; omit both for all time.
-    Calls are attributed to the course owner, with either key.
+    Calls are attributed to the course owner, with either key. Usage on a
+    teacher's own key counts as a call but its tokens and cost are not shown.
     """
     return await admin_console_service.list_ai_teachers(db, start=start, end=end)
 
