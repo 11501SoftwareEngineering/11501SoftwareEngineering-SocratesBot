@@ -573,7 +573,7 @@ export default {
     university_plus: 'University and above',
   },
   setupFields: {
-    topic: 'Topic',
+    topic: 'Activity title',
     core_question: 'Core question',
     inquiry_focus: 'Inquiry focus',
     background_info: 'Background',
@@ -722,7 +722,7 @@ export default {
     title: 'Activity settings',
     courseDescription: 'Course description',
     descriptionPlaceholder:
-      'What should students explore? For example: the unit, students’ level, or the issue to discuss',
+      'Enter a topic for students to explore, such as food waste at school lunch. You can add options to compare, trade-offs, or relevant context.',
     descriptionRequired: 'Please enter a course description',
     generating: 'AI is preparing the activity settings, please wait…',
     generate: 'Generate settings',

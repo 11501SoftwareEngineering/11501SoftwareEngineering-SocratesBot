@@ -573,7 +573,7 @@ export default {
     university_plus: '대학생 이상',
   },
   setupFields: {
-    topic: '주제',
+    topic: '활동 제목',
     core_question: '핵심 질문',
     inquiry_focus: '탐구 초점',
     background_info: '배경 정보',
@@ -719,7 +719,7 @@ export default {
     title: '활동 설정',
     courseDescription: '강좌 설명',
     descriptionPlaceholder:
-      '학생들이 무엇을 탐구하길 원하나요? 예: 단원, 학생 수준, 토론하고 싶은 쟁점',
+      '학생들이 탐구할 주제를 입력하세요. 예를 들어 학교 급식의 음식물 낭비를 다룰 수 있습니다. 비교할 대안, 고려할 점, 배경을 덧붙여도 됩니다.',
     descriptionRequired: '강좌 설명을 입력해 주세요',
     generating: 'AI가 활동 설정을 만들고 있습니다. 잠시 기다려 주세요…',
     generate: '설정 만들기',

@@ -568,7 +568,7 @@ export default {
     university_plus: '大學以上',
   },
   setupFields: {
-    topic: '主題',
+    topic: '活動標題',
     core_question: '核心問題',
     inquiry_focus: '探究重點',
     background_info: '背景資訊',
@@ -708,7 +708,8 @@ export default {
     confirmTitle: '確認活動設定',
     title: '活動設定',
     courseDescription: '課程描述',
-    descriptionPlaceholder: '這次想讓學生探究什麼？例如課程單元、學生程度、想討論的爭議',
+    descriptionPlaceholder:
+      '請寫下想讓學生探究的主題，例如「校園午餐的食物浪費」。也可補充想比較的做法、取捨或必要背景。',
     descriptionRequired: '請輸入課程描述',
     generating: 'AI 正在整理活動設定，請稍候…',
     generate: '產生設定',

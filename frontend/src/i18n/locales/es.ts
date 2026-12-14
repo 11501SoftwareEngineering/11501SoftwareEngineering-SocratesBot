@@ -577,7 +577,7 @@ export default {
     university_plus: 'Universidad o más',
   },
   setupFields: {
-    topic: 'Tema',
+    topic: 'Título de la actividad',
     core_question: 'Pregunta central',
     inquiry_focus: 'Foco de indagación',
     background_info: 'Contexto',
@@ -727,7 +727,7 @@ export default {
     title: 'Configuración de la actividad',
     courseDescription: 'Descripción del curso',
     descriptionPlaceholder:
-      '¿Qué quieres que exploren? Por ejemplo: la unidad, el nivel de los estudiantes o el debate',
+      'Indica un tema para explorar, por ejemplo, el desperdicio de comida en el comedor escolar. Puedes añadir opciones, dilemas o contexto.',
     descriptionRequired: 'Escribe una descripción del curso',
     generating: 'La IA está preparando la configuración, espera un momento…',
     generate: 'Generar configuración',
