@@ -30,6 +30,8 @@ _WINDOW_NS = 60 * 10**9
 _CONTEXT_BEFORE_S = 60
 _MAX_VALUE_CHARS = 500
 _MAX_EXCERPTS = 8
+_MAX_SPANS = 100
+_MAX_LOGS = 100
 _SPAN_ATTRIBUTES = frozenset(
     {
         "http.method",
@@ -326,6 +328,29 @@ def _tree(
     )
 
 
+def bounded_spans(spans: list[Span]) -> list[Span]:
+    by_id = {span.id: span for span in spans}
+    ordered = sorted(spans, key=lambda span: span.start_ns)
+    keep: set[str] = set()
+    for span in [s for s in ordered if s.error] + ordered:
+        chain: list[str] = []
+        node: Span | None = span
+        while node is not None and node.id not in keep and node.id not in chain:
+            chain.append(node.id)
+            node = by_id.get(node.parent_id or "")
+        if len(keep) + len(chain) <= _MAX_SPANS:
+            keep.update(chain)
+    return [span for span in spans if span.id in keep]
+
+
+def bounded_logs(logs: list[LogEntry]) -> list[LogEntry]:
+    ranked = sorted(
+        range(len(logs)), key=lambda i: logs[i].level not in _PROBLEM_LEVELS
+    )
+    keep = set(ranked[:_MAX_LOGS])
+    return [entry for i, entry in enumerate(logs) if i in keep]
+
+
 def build_evidence(
     spans: list[Span],
     logs: list[LogEntry],
@@ -342,9 +367,10 @@ def build_evidence(
         duration_ms=round((root.end_ns - root.start_ns) / 1e6, 2),
         started_at=_time(root.start_ns),
     )
-    ids = {span.id for span in spans}
+    kept_spans, kept_logs = bounded_spans(spans), bounded_logs(logs)
+    ids = {span.id for span in kept_spans}
     children: dict[str | None, list[Span]] = {}
-    for span in spans:
+    for span in kept_spans:
         children.setdefault(
             span.parent_id if span.parent_id in ids else None, []
         ).append(span)
@@ -359,7 +385,7 @@ def build_evidence(
             f"{(span.end_ns - span.start_ns) / 1e6:.1f}ms)"
             + (f" ERROR {span.error}" if span.error else ""),
         )
-        for span in spans
+        for span in kept_spans
     ]
     timeline += [
         (
@@ -367,8 +393,14 @@ def build_evidence(
             f"{offset(int(entry.time.timestamp() * 1e9))} LOG {entry.level.upper()} "
             f"{entry.logger}: {entry.message}",
         )
-        for entry in logs
+        for entry in kept_logs
     ]
+    omitted = (len(spans) - len(kept_spans), len(logs) - len(kept_logs))
+    note = (
+        [f"OMITTED {omitted[0]} spans and {omitted[1]} log lines"]
+        if any(omitted)
+        else []
+    )
 
     frames = log_frames or [
         frame
@@ -379,8 +411,9 @@ def build_evidence(
     unique = list({(f.file, f.line): f for f in frames}.values())
     return Evidence(
         trigger=trigger,
-        error_logs=[entry for entry in logs if entry.level in _PROBLEM_LEVELS],
-        timeline=[line for _, line in sorted(timeline, key=lambda pair: pair[0])],
+        error_logs=[entry for entry in kept_logs if entry.level in _PROBLEM_LEVELS],
+        timeline=[line for _, line in sorted(timeline, key=lambda pair: pair[0])]
+        + note,
         span_tree=[
             _tree(span, children, root.start_ns)
             for span in sorted(children.get(None, []), key=lambda s: s.start_ns)

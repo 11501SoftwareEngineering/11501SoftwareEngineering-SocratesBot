@@ -1,8 +1,11 @@
+from datetime import UTC, datetime
+
 import httpx
 import pytest
 
+from app.schemas.incident_analysis import LogEntry
 from app.services import incident_evidence
-from app.services.incident_evidence import SOURCE_DIR, EvidenceError, collect
+from app.services.incident_evidence import SOURCE_DIR, EvidenceError, Span, collect
 from tests.fixtures.incident_analysis.fakes import TRACE_ID, tempo_and_loki
 
 pytestmark = pytest.mark.anyio
@@ -137,3 +140,44 @@ def test_search_ids_without_their_leading_zeros_still_match() -> None:
     [request] = incident_evidence.parse_context({"traces": found}, trace_id=analyzed)
 
     assert request.trace_id == other
+
+
+def test_a_long_request_is_cut_down_around_its_error() -> None:
+    def span(number: int, parent: int | None, error: str | None = None) -> Span:
+        return Span(
+            id=f"{number:016x}",
+            parent_id=None if parent is None else f"{parent:016x}",
+            name=f"span {number}",
+            kind="server" if parent is None else "internal",
+            start_ns=number * 1000,
+            end_ns=number * 1000 + 500,
+            error=error,
+            attributes={},
+            stacktraces=(),
+        )
+
+    def log(number: int, level: str) -> LogEntry:
+        return LogEntry(
+            time=datetime.fromtimestamp(number, UTC),
+            level=level,
+            logger="app",
+            message=f"log {number}",
+            attributes={},
+            traceback=None,
+        )
+
+    spans = [span(0, None), *(span(n, 0) for n in range(1, 300)), span(300, 299)]
+    spans.append(span(301, 300, error="RuntimeError"))
+    logs = [log(n, "info") for n in range(299)] + [log(299, "error")]
+
+    evidence = incident_evidence.build_evidence(spans, logs, [], [], SOURCE_DIR)
+
+    def names(nodes) -> list[str]:
+        return [n for node in nodes for n in (node.name, *names(node.children))]
+
+    kept = names(evidence.span_tree)
+    assert len(kept) == 100
+    assert {"span 0", "span 299", "span 300", "span 301"} <= set(kept)
+    assert [entry.message for entry in evidence.error_logs] == ["log 299"]
+    assert evidence.timeline[-1] == "OMITTED 202 spans and 200 log lines"
+    assert len(evidence.timeline) == 100 + 100 + 1

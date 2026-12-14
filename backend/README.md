@@ -288,7 +288,7 @@ Server key rotation: set optional OPENAI_API_KEYS to a comma-separated server po
 
 管理員後台的「AI 事件分析」對一個失敗請求的 trace 產生報告：錯誤類別、根因、要修改的檔案與函式、修正建議，以及重現錯誤的 Python 腳本。完整報告在 Grafana 的「AI 事件分析」儀表板看，見 `devops/prod/README.md` 的「監控（Grafana）」。
 
-- **流程**：`POST /api/v1/admin/incident-analyses` 收到 trace id 後，從 Tempo 與 Loki 收集證據：觸發的請求、時間軸、span 樹、前一分鐘的其他請求、錯誤日誌，以及 traceback 中屬於 `app/` 的程式碼片段（`app/services/incident_evidence.py`）。接著依序呼叫模型三次：分流（三種模式選一）、該模式的專家分析、產生重現腳本（`app/services/incident_runner.py`）。狀態依序是 `queued`、`collecting`、`analyzing`、`done`，任何一步出錯就變成 `failed` 並附上原因
+- **流程**：`POST /api/v1/admin/incident-analyses` 收到 trace id 後，從 Tempo 與 Loki 收集證據：觸發的請求、時間軸、span 樹、前一分鐘的其他請求、錯誤日誌，以及 traceback 中屬於 `app/` 的程式碼片段（`app/services/incident_evidence.py`）。Span 與日誌各最多 100 筆：先留出錯的 span 與它的上層、錯誤與警告日誌，其餘依時間取最早的，時間軸最後一行寫出省略的數量。接著依序呼叫模型三次：分流（三種模式選一）、該模式的專家分析、產生重現腳本（`app/services/incident_runner.py`）。狀態依序是 `queued`、`collecting`、`analyzing`、`done`，任何一步出錯就變成 `failed` 並附上原因
 - **模型**：用 AI 機器人的 `OPENAI_BASE_URL`、server key 與 `OPENAI_MODEL`；`INCIDENT_ANALYSIS_MODEL` 可另外指定。Prompt 是 `app/core/prompts/incident_*.toml`，用繁體中文並寫明 JSON 格式；模型回覆不符合格式時，分析直接失敗，不會留下結果
 - **權限**：跟其他管理員 API 一樣，只有 `SUPER_ADMIN_ACCOUNTS` 裡的帳號能用
 - **儲存**：不寫資料庫。進行中的分析只在這個 process 的記憶體，最多同時 2 個（`INCIDENT_ANALYSIS_MAX_CONCURRENT`），結束後保留 1 小時讓頁面讀回；同一個 trace 進行中時，再次開始會回傳同一個分析。每個結束的分析記一筆 `incident_report` 日誌（含完整報告與腳本），由 Loki 保存
