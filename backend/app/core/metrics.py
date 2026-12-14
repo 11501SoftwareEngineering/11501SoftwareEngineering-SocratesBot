@@ -18,6 +18,11 @@ Tempo. Only OpenMetrics carries exemplars: ``/metrics`` answers in OpenMetrics
 when the ``Accept`` header asks for it (Prometheus does), else in the classic
 text format.
 
+Also on the default registry (app/core/presence.py):
+  online_users   users seen on an authenticated request in the last 5 minutes;
+                 read from Redis, so every worker reports the same value
+                 (use max() in Grafana)
+
 Counters live in this process: fine for the single ``fastapi run`` worker in
 backend/Dockerfile. With ``--workers`` > 1 each worker would answer with its
 own numbers, and prometheus_client's multiprocess mode drops exemplars.

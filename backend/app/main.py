@@ -17,6 +17,7 @@ from app.core.database import engine
 from app.core.exceptions import AuthRequired
 from app.core.metrics import setup_metrics
 from app.core.migration import run_migrations
+from app.core.presence import watch_presence
 from app.core.redis import close_redis
 from app.core.telemetry import current_trace_id, setup_telemetry, shutdown_telemetry
 from app.core.validation_errors import sanitize_validation_errors
@@ -38,13 +39,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             # No credential dump on hot reload; use `make seed` for the summary.
             await run_seed_db(print_summary=False)
     await reclaim_open_attempts()
-    watcher = asyncio.create_task(watch_leases())
+    watchers = [
+        asyncio.create_task(watch_leases()),
+        asyncio.create_task(watch_presence()),
+    ]
     try:
         yield
     finally:
-        watcher.cancel()
-        with suppress(asyncio.CancelledError):
-            await watcher
+        for watcher in watchers:
+            watcher.cancel()
+        for watcher in watchers:
+            with suppress(asyncio.CancelledError):
+                await watcher
         await close_redis()
         await engine.dispose()
         shutdown_telemetry()
