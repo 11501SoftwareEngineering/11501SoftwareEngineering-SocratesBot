@@ -288,12 +288,10 @@ async def test_background_key_lookup_uses_course_and_rejects_missing_topic(
     db = AsyncMock()
     db.__aenter__.return_value = db
     monkeypatch.setattr(runner, "AsyncSessionLocal", lambda: db)
-    topic = SimpleNamespace(course_id=uuid4())
+    topic = SimpleNamespace(id=uuid4(), course_id=uuid4())
+    session = SimpleNamespace(id=uuid4(), topic_id=topic.id)
     if runner is report_runner:
-        db.get.side_effect = [
-            SimpleNamespace(topic_id=uuid4()),
-            None if missing else topic,
-        ]
+        db.get.side_effect = [session, None if missing else topic]
     else:
         monkeypatch.setattr(
             runner.topic_crud,
@@ -308,4 +306,8 @@ async def test_background_key_lookup_uses_course_and_rejects_missing_topic(
         lookup.assert_not_awaited()
     else:
         assert await runner._api_key(uuid4()) == "teacher-secret"
-        lookup.assert_awaited_once_with(db, topic.course_id)
+        # The calls are linked to their activity (and conversation, for reports).
+        links = {"topic_id": topic.id}
+        if runner is report_runner:
+            links["session_id"] = session.id
+        lookup.assert_awaited_once_with(db, topic.course_id, **links)

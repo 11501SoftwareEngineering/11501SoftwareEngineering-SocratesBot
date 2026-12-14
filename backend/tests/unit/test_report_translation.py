@@ -68,6 +68,7 @@ def setup(monkeypatch):
     monkeypatch.setattr(service.OpenAIChatClient, "complete_object", model)
     attempt = SimpleNamespace(
         id=uuid4(),
+        session_id=uuid4(),
         generation_meta={
             "report_source": {
                 "material": {"interfaceLanguage": "zh-TW"},
@@ -76,7 +77,7 @@ def setup(monkeypatch):
         },
     )
     topic = SimpleNamespace(
-        content_language="en", model_id="changed-model", course_id=uuid4()
+        id=uuid4(), content_language="en", model_id="changed-model", course_id=uuid4()
     )
     body = {
         "viewpoint_summary": "學生認為應該保留教師判斷。",

@@ -41,7 +41,7 @@ const items = computed(() => [
     to: 'AdminCourses',
     routes: ['AdminCourses', 'AdminCourse'],
   },
-  { key: 'ai', label: t('routes.adminAi'), to: 'AdminAi', routes: ['AdminAi'] },
+  { key: 'ai', label: t('routes.adminAi'), to: 'AdminAi', routes: ['AdminAi', 'AdminSession'] },
   {
     key: 'incidents',
     label: t('routes.adminIncidents'),

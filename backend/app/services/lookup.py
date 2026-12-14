@@ -199,7 +199,9 @@ async def ask_lookup(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Lookup limit reached"
         )
-    api_key = await course_api_key(db, topic.course_id)
+    api_key = await course_api_key(
+        db, topic.course_id, topic_id=topic.id, session_id=session_id
+    )
     prompt = prompt_for(PromptStage.DIALOGUE_LOOKUP)
     model_id = topic.model_id or settings.OPENAI_MODEL
     material = lookup_material(

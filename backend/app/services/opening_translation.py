@@ -85,7 +85,15 @@ async def translated_opening(db, session, topic, source: str, language: str) -> 
                 if cached is not None:
                     return cached
                 text = await _generate(
-                    db, course_id, source, source_language, language, model_id, prompt
+                    db,
+                    course_id,
+                    source,
+                    source_language,
+                    language,
+                    model_id,
+                    prompt,
+                    topic_id=topic_id,
+                    session_id=session_id,
                 )
                 await message_crud.merge_session_meta(
                     db, session_id, **{cache_key: text}
@@ -105,8 +113,19 @@ async def translated_opening(db, session, topic, source: str, language: str) -> 
         ) from None
 
 
-async def _generate(db, course_id, source, source_language, language, model_id, prompt):
-    key = await course_api_key(db, course_id)
+async def _generate(
+    db,
+    course_id,
+    source,
+    source_language,
+    language,
+    model_id,
+    prompt,
+    *,
+    topic_id=None,
+    session_id=None,
+):
+    key = await course_api_key(db, course_id, topic_id=topic_id, session_id=session_id)
     await db.commit()
     try:
         raw = await OpenAIChatClient().complete_object(

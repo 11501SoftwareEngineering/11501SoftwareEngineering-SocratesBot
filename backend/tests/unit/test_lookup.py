@@ -309,7 +309,7 @@ async def test_busy_check_happens_after_the_last_await(monkeypatch) -> None:
     session = _session(topic)
     _install(monkeypatch, topic, session, [], [])
 
-    async def key_while_another_lookup_starts(_db, _course_id):
+    async def key_while_another_lookup_starts(_db, _course_id, **_links):
         lookup._BUSY.add(session.id)
         return "sk-course"
 

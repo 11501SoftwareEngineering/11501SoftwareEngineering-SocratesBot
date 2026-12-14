@@ -65,6 +65,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setattr("app.main.reclaim_open_attempts", skip_reclaim)
     monkeypatch.setattr("app.main.watch_leases", skip_watch)
     monkeypatch.setattr("app.main.watch_presence", skip_watch)
+    monkeypatch.setattr("app.main.watch_payload_retention", skip_watch)
     previous_overrides = app.dependency_overrides.copy()
 
     try:
