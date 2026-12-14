@@ -271,7 +271,9 @@ def parse_logs(loki: dict, source_dir: Path) -> tuple[list[LogEntry], list[Frame
 def parse_context(search: dict, *, trace_id: str) -> list[ContextRequest]:
     requests = []
     for found in search.get("traces", []):
-        if found["traceID"] == trace_id:
+        # Tempo's search drops the leading zeros of a trace id.
+        found_id = found["traceID"].zfill(32)
+        if found_id == trace_id:
             continue
         spans = found.get("spanSet", {}).get("spans", [])
         # select() reports an attribute the span lacks as the string "nil".
@@ -285,7 +287,7 @@ def parse_context(search: dict, *, trace_id: str) -> list[ContextRequest]:
         requests.append(
             ContextRequest(
                 time=_time(int(found["startTimeUnixNano"])),
-                trace_id=found["traceID"],
+                trace_id=found_id,
                 method=attributes.get("http.method", ""),
                 route=attributes.get("http.route", "(no route)"),
                 status_code=int(status) if status else None,

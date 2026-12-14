@@ -81,9 +81,9 @@ async def test_a_trace_tempo_does_not_have_fails_with_a_reason() -> None:
         await collect(TRACE_ID, transport=transport)
 
 
-def test_a_request_without_a_route_is_named_so() -> None:
-    unmatched = {
-        "traceID": "0" * 32,
+def _search_hit(trace_id: str) -> dict:
+    return {
+        "traceID": trace_id,
         "rootTraceName": "GET",
         "startTimeUnixNano": "1797056206019478000",
         "durationMs": 2,
@@ -100,8 +100,10 @@ def test_a_request_without_a_route_is_named_so() -> None:
         },
     }
 
+
+def test_a_request_without_a_route_is_named_so() -> None:
     [request] = incident_evidence.parse_context(
-        {"traces": [unmatched]}, trace_id=TRACE_ID
+        {"traces": [_search_hit("0" * 32)]}, trace_id=TRACE_ID
     )
 
     assert (request.method, request.route, request.status_code) == (
@@ -126,3 +128,12 @@ def test_frames_from_any_checkout_map_to_our_source() -> None:
         )
         is None
     )
+
+
+def test_search_ids_without_their_leading_zeros_still_match() -> None:
+    analyzed, other = "0" + "a" * 31, "00" + "b" * 30
+    found = [_search_hit(analyzed.lstrip("0")), _search_hit(other.lstrip("0"))]
+
+    [request] = incident_evidence.parse_context({"traces": found}, trace_id=analyzed)
+
+    assert request.trace_id == other
