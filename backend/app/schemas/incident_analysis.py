@@ -109,6 +109,13 @@ def _filled(value: str) -> str:
 Filled = Annotated[str, AfterValidator(_filled)]
 
 
+def _one_line(value: str) -> str:
+    value = value.strip()
+    if "\n" in value or "\r" in value:
+        raise ValueError("must be one line")
+    return value
+
+
 class ModelOutput(BaseModel):
     """A model's structured reply. Its JSON schema is the request's strict schema,
     so checks that the schema cannot carry live in validators.
@@ -131,7 +138,7 @@ class Location(ModelOutput):
 
 class Signature(ModelOutput):
     status_code: int
-    error_fragment: Filled
+    error_fragment: Annotated[Filled, AfterValidator(_one_line)]
 
     @field_validator("status_code")
     @classmethod

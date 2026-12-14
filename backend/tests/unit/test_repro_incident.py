@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from app.core.config import settings
 from app.schemas.incident_analysis import Analysis, Incident, Triage
@@ -43,7 +43,7 @@ def yes(path: Path) -> bool:
     return True
 
 
-async def _incident(script: str) -> Incident:
+async def _incident(script: str, analysis: dict = ANALYSIS) -> Incident:
     evidence = await collect(TRACE_ID, transport=tempo_and_loki())
     queued = Incident(trace_id=TRACE_ID)
     return (
@@ -51,7 +51,7 @@ async def _incident(script: str) -> Incident:
         .advance(evidence=evidence)
         .advance(
             triage=Triage.model_validate(TRIAGE),
-            analysis=Analysis.model_validate(ANALYSIS),
+            analysis=Analysis.model_validate(analysis),
             script=script,
         )
     )
@@ -194,6 +194,27 @@ async def test_a_script_runs_only_once_approved(tmp_path, model) -> None:
     assert outcome is Outcome.DECLINED
     assert asked == []
     assert sorted(p.name for p in (tmp_path / "attempt-1").iterdir()) == ["repro.py"]
+
+
+async def test_the_signature_is_one_stripped_line(tmp_path, model) -> None:
+    asked = model()
+    padded = {
+        **ANALYSIS,
+        "expected_signature": {
+            "status_code": 500,
+            "error_fragment": " Internal Server Error\n",
+        },
+    }
+
+    outcome = await reproduce(
+        await _incident(REPRODUCES, padded), tmp_path, ENV, 30, approve=yes
+    )
+
+    assert outcome is Outcome.REPRODUCED
+    assert asked == []
+    two_lines = {"status_code": 500, "error_fragment": '{"detail":\n"x"}'}
+    with pytest.raises(ValidationError, match="must be one line"):
+        Analysis.model_validate({**ANALYSIS, "expected_signature": two_lines})
 
 
 def test_the_backend_must_be_on_this_machine(monkeypatch, capsys) -> None:

@@ -16,7 +16,7 @@ instructions = '''
 - location：要修改的位置。file 用 code_excerpts 裡的路徑（例如 app/services/auth.py），function 是函式名稱，line 是行號。
 - fix：具體到可以直接實作的修改方式，例如要加的驗證或錯誤處理，以及應回傳的狀態碼。
 - verification：確認修好的步驟與測試案例。
-- expected_signature：呼叫端「現在」會看到的 HTTP status_code，以及 error_fragment：回應內容中一小段完全相同的子字串，重現腳本必須看到它。這個後端的錯誤回應是 JSON {"detail": ...}；未處理的例外是 status 500、純文字內容 "Internal Server Error"。
+- expected_signature：呼叫端「現在」會看到的 HTTP status_code，以及 error_fragment：回應內容中一小段完全相同、不跨行的子字串，重現腳本必須看到它。這個後端的錯誤回應是 JSON {"detail": ...}；未處理的例外是 status 500、純文字內容 "Internal Server Error"。
 
 語言：root_cause、fix、verification 與 category 用繁體中文。evidence、error_fragment、檔名、函式名稱與程式碼保持原文，不要翻譯。
 
