@@ -1,0 +1,274 @@
+# ============================================
+# Case 1: Course blacklist
+# ============================================
+# A teacher blacklists a student. A blacklisted student is out of the course,
+# cannot join with the invite code, and cannot be assigned as a TA. Only the
+# teacher reads the blacklist. Unblacklisting lets the student join again (spec:
+# join, blacklist and blacklist-list sections).
+#
+# The requests form one chain in file order; the last one deletes the course.
+
+# @import ../shared/common.http
+
+###
+
+# ============================================
+# The course, two students and a TA
+# ============================================
+# @name createCourse
+# @ref teacherLogin
+{{
+    exports.courseName = `Blacklist course ${Date.now().toString(36)}`;
+}}
+POST {{BASE_URL}}/courses
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "name": "{{courseName}}",
+    "description": "Created by the course-blacklist journey"
+}
+
+{{
+    test.status(200);
+
+    const data = JSON.parse(response.body);
+    exports.courseId = data.course_id;
+    exports.inviteCode = data.invite_code;
+}}
+
+###
+
+# @name joinStudentA
+# @ref createCourse
+# @ref loginStudentA
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+?? status == 200
+
+###
+
+# @name joinStudentB
+# @ref joinStudentA
+# @ref loginStudentB
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentBToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+?? status == 200
+
+###
+
+# @name assignTa
+# @ref joinStudentB
+# @ref registerTa
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{taAccount}}",
+    "permissions": ["edit_topics"]
+}
+
+{{
+    test.status(200);
+
+    exports.taUserId = JSON.parse(response.body).user_id;
+}}
+
+###
+
+# @name listStudents
+# @ref assignTa
+# @ref teacherLogin
+GET {{BASE_URL}}/courses/{{courseId}}/members?role=student
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { ok } = require('assert');
+
+    const members = JSON.parse(response.body);
+    const a = members.find((m) => m.account_id === studentAAccount);
+    const b = members.find((m) => m.account_id === studentBAccount);
+    ok(a && b, 'both students are listed');
+    exports.studentAUserId = a.user_id;
+    exports.studentBUserId = b.user_id;
+}}
+
+###
+
+# ============================================
+# What the teacher cannot blacklist
+# ============================================
+# A user id that never joined the course cannot be blacklisted.
+# @name blacklistNeverJoined
+# @ref listStudents
+POST {{BASE_URL}}/courses/{{courseId}}/blacklist
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "user_id": "00000000-0000-4000-8000-00000000dead"
+}
+
+?? status == 404
+
+###
+
+# A TA cannot be blacklisted.
+# @name blacklistTa
+# @ref blacklistNeverJoined
+POST {{BASE_URL}}/courses/{{courseId}}/blacklist
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "user_id": "{{taUserId}}"
+}
+
+?? status == 400
+
+###
+
+# ============================================
+# Blacklisting removes a student from the course
+# ============================================
+# @name blacklistStudentB
+# @ref blacklistTa
+POST {{BASE_URL}}/courses/{{courseId}}/blacklist
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "user_id": "{{studentBUserId}}"
+}
+
+?? status == 204
+
+###
+
+# The teacher sees the student in the blacklist of this course.
+# @name listBlacklistAsTeacher
+# @ref blacklistStudentB
+GET {{BASE_URL}}/courses/blacklist?course_id={{courseId}}
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { ok } = require('assert');
+
+    const entries = JSON.parse(response.body);
+    ok(entries.some((e) => e.user_id === studentBUserId), 'student B is blacklisted');
+}}
+
+###
+
+# A blacklisted student cannot join with a valid invite code.
+# @name blockedStudentJoins
+# @ref listBlacklistAsTeacher
+# @ref loginStudentB
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentBToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+?? status == 400
+
+###
+
+# A blacklisted student cannot be assigned as a TA.
+# @name blacklistedAssignedAsTa
+# @ref blockedStudentJoins
+# @ref teacherLogin
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{studentBAccount}}",
+    "check": true
+}
+
+?? status == 400
+
+###
+
+# ============================================
+# Only the teacher reads the blacklist
+# ============================================
+# @name studentReadsBlacklist
+# @ref blacklistedAssignedAsTa
+# @ref loginStudentA
+GET {{BASE_URL}}/courses/blacklist?course_id={{courseId}}
+Authorization: {{studentAToken}}
+
+?? status == 403
+
+###
+
+# @name taReadsBlacklist
+# @ref studentReadsBlacklist
+# @ref loginTa
+GET {{BASE_URL}}/courses/blacklist?course_id={{courseId}}
+Authorization: {{taToken}}
+
+?? status == 403
+
+###
+
+# ============================================
+# Unblacklisting lets the student join again
+# ============================================
+# @name unblacklistStudentB
+# @ref taReadsBlacklist
+# @ref teacherLogin
+DELETE {{BASE_URL}}/courses/{{courseId}}/blacklist/{{studentBUserId}}
+Authorization: {{teacherToken}}
+
+?? status == 204
+
+###
+
+# @name studentBJoinsAgain
+# @ref unblacklistStudentB
+# @ref loginStudentB
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentBToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+?? status == 200
+
+###
+
+# ============================================
+# Cleanup
+# ============================================
+# The last request of the chain. Its name is the case's test.
+# @name deleteCourseAfterBlacklist
+# @ref studentBJoinsAgain
+# @ref teacherLogin
+DELETE {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{teacherToken}}
+
+?? status == 204
