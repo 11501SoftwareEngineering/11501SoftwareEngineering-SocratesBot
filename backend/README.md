@@ -307,7 +307,9 @@ Server key rotation: set optional OPENAI_API_KEYS to a comma-separated server po
 
 `INCIDENT` 請給絕對路徑，因為 `make -C` 會先切換到 `backend/`。
 
-腳本以子行程執行，只拿到 `BASE_URL`、`REPRO_ACCOUNT_ID`、`REPRO_PASSWORD`（預設 `dev-teacher`、`password1`），你環境裡的 key 不會傳給它。每次執行的結果分三種：
+腳本是模型根據正式環境的證據寫的，證據可能夾帶使用者輸入，所以每一版腳本（包括 Fix 與 Rethink 改寫的）執行前都會印出來，輸入 `y` 才會執行；其他輸入就停止，腳本留在目錄裡。`BASE_URL` 只接受 `localhost`、`127.0.0.1` 或 `::1`。
+
+腳本以子行程執行，只拿到 `BASE_URL`、`REPRO_ACCOUNT_ID`、`REPRO_PASSWORD`（預設 `dev-teacher`、`password1`），你環境裡的 key 不會傳給它，但它仍有你帳號的檔案與網路權限。每次執行的結果分三種：
 
 - 輸出中出現報告的預期訊號（例如 `HTTP 500 Internal Server Error`）：重現成功，結束。
 - 腳本崩潰（exit code 非 0）：把腳本與錯誤輸出交給模型修正（Fix），再跑一次。

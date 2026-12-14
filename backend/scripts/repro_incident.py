@@ -16,10 +16,12 @@ import asyncio
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from app.core.config import BACKEND_DIR
 from app.core.prompts import PromptStage
@@ -30,12 +32,14 @@ from app.services.model_client import ModelCallError
 ATTEMPTS = 3
 RUNS_DIR = BACKEND_DIR / ".local" / "incident-repro"
 _TAIL_CHARS = 4000
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 class Outcome(StrEnum):
     REPRODUCED = "reproduced"
     CRASHED = "crashed"
     NOT_REPRODUCED = "not_reproduced"
+    DECLINED = "declined"
 
 
 _LABEL = {
@@ -64,6 +68,18 @@ def _text(output: str | bytes | None) -> str:
     if isinstance(output, bytes):
         return output.decode("utf-8", errors="replace")
     return output or ""
+
+
+def approve_on_terminal(path: Path) -> bool:
+    """stdin holds the incident JSON, so the answer comes from the terminal."""
+    print(f"----- {path}\n{path.read_text(encoding='utf-8')}\n-----")
+    try:
+        with open("/dev/tty", encoding="utf-8") as tty:
+            print("這支腳本會以你的權限執行。輸入 y 執行 [y/N]：", end="", flush=True)
+            return tty.readline().strip().lower() == "y"
+    except OSError:
+        print("沒有終端機可以確認，不執行", file=sys.stderr)
+        return False
 
 
 def run_script(path: Path, env: dict[str, str], timeout_s: float) -> Run:
@@ -117,7 +133,12 @@ async def _next_script(
 
 
 async def reproduce(
-    incident: Incident, out_dir: Path, env: dict[str, str], timeout_s: float
+    incident: Incident,
+    out_dir: Path,
+    env: dict[str, str],
+    timeout_s: float,
+    *,
+    approve: Callable[[Path], bool],
 ) -> Outcome:
     signature_line = incident.analysis.expected_signature.text
     print(f"嘗試紀錄目錄：{out_dir}")
@@ -128,6 +149,9 @@ async def reproduce(
         folder.mkdir(parents=True)
         path = folder / "repro.py"
         path.write_text(script, encoding="utf-8")
+        if not approve(path):
+            print(f"第 {attempt} 次的腳本沒有執行：{path}")
+            return Outcome.DECLINED
         run = run_script(path, env, timeout_s)
         outcome = classify(run, signature_line)
         (folder / "output.txt").write_text(
@@ -153,6 +177,8 @@ def main() -> int:
         "--timeout", type=float, default=120.0, help="每次執行的秒數上限"
     )
     args = parser.parse_args()
+    if urlsplit(args.base_url).hostname not in _LOCAL_HOSTS:
+        parser.error("--base-url must point at this machine")
     if sys.stdin.isatty():
         parser.error("pipe the downloaded incident JSON on stdin")
 
@@ -170,7 +196,9 @@ def main() -> int:
         "REPRO_PASSWORD": args.password,
     }
     try:
-        outcome = asyncio.run(reproduce(incident, out_dir, env, args.timeout))
+        outcome = asyncio.run(
+            reproduce(incident, out_dir, env, args.timeout, approve=approve_on_terminal)
+        )
     except (ModelCallError, ModelOutputError) as exc:
         print(f"模型沒有給出可用的腳本：{getattr(exc, 'reason', exc)}", file=sys.stderr)
         return 2

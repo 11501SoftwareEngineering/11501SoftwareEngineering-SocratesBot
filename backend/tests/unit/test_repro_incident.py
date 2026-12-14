@@ -1,5 +1,7 @@
 import asyncio
 import json
+import sys
+from pathlib import Path
 
 import pytest
 from pydantic import SecretStr
@@ -9,6 +11,7 @@ from app.schemas.incident_analysis import Analysis, Incident, Triage
 from app.services import incident_runner
 from app.services.incident_evidence import collect
 from app.services.model_client import OpenAIChatClient
+from scripts import repro_incident
 from scripts.repro_incident import Outcome, reproduce
 from tests.fixtures.incident_analysis.fakes import (
     ANALYSIS,
@@ -34,6 +37,10 @@ ENV = {
 @pytest.fixture
 def anyio_backend() -> str:
     return "asyncio"
+
+
+def yes(path: Path) -> bool:
+    return True
 
 
 async def _incident(script: str) -> Incident:
@@ -81,7 +88,9 @@ async def test_a_script_that_reproduces_stops_after_one_attempt(
 ) -> None:
     asked = model()
 
-    outcome = await reproduce(await _incident(REPRODUCES), tmp_path, ENV, 30)
+    outcome = await reproduce(
+        await _incident(REPRODUCES), tmp_path, ENV, 30, approve=yes
+    )
 
     assert outcome is Outcome.REPRODUCED
     assert asked == []
@@ -91,10 +100,18 @@ async def test_a_script_that_reproduces_stops_after_one_attempt(
 
 async def test_a_crash_goes_to_fix_with_the_traceback(tmp_path, model) -> None:
     asked = model(fix=REPRODUCES)
+    shown: list[str] = []
 
-    outcome = await reproduce(await _incident(CRASHES), tmp_path, ENV, 30)
+    def approve(path: Path) -> bool:
+        shown.append(path.read_text())
+        return True
+
+    outcome = await reproduce(
+        await _incident(CRASHES), tmp_path, ENV, 30, approve=approve
+    )
 
     assert outcome is Outcome.REPRODUCED
+    assert shown == [CRASHES, REPRODUCES]
     assert _asked(asked) == ["incident_script_fix"]
     material = json.loads(
         asked[0]["messages"][1]["content"]
@@ -109,7 +126,7 @@ async def test_a_crash_goes_to_fix_with_the_traceback(tmp_path, model) -> None:
 async def test_a_run_without_the_signature_goes_to_rethink(tmp_path, model) -> None:
     asked = model(rethink=REPRODUCES)
 
-    outcome = await reproduce(await _incident(MISSES), tmp_path, ENV, 30)
+    outcome = await reproduce(await _incident(MISSES), tmp_path, ENV, 30, approve=yes)
 
     assert outcome is Outcome.REPRODUCED
     assert _asked(asked) == ["incident_script_rethink"]
@@ -125,7 +142,7 @@ async def test_a_run_without_the_signature_goes_to_rethink(tmp_path, model) -> N
 async def test_three_attempts_at_most(tmp_path, model) -> None:
     asked = model(fix=MISSES, rethink=CRASHES)
 
-    outcome = await reproduce(await _incident(CRASHES), tmp_path, ENV, 30)
+    outcome = await reproduce(await _incident(CRASHES), tmp_path, ENV, 30, approve=yes)
 
     assert outcome is Outcome.CRASHED
     assert _asked(asked) == ["incident_script_fix", "incident_script_rethink"]
@@ -147,7 +164,7 @@ async def test_the_script_sees_only_its_own_variables(
         f"print({SIGNATURE!r})\n"
     )
 
-    await reproduce(await _incident(shows_env), tmp_path, ENV, 30)
+    await reproduce(await _incident(shows_env), tmp_path, ENV, 30, approve=yes)
 
     output = (tmp_path / "attempt-1" / "output.txt").read_text()
     assert "['BASE_URL', 'REPRO_ACCOUNT_ID', 'REPRO_PASSWORD']" in output
@@ -159,8 +176,33 @@ async def test_a_script_that_hangs_counts_as_not_reproduced(tmp_path, model) -> 
     hangs = "import time\ntime.sleep(30)\n"
 
     outcome = await asyncio.wait_for(
-        reproduce(await _incident(hangs), tmp_path, ENV, 0.5), timeout=20
+        reproduce(await _incident(hangs), tmp_path, ENV, 0.5, approve=yes), timeout=20
     )
 
     assert outcome is Outcome.REPRODUCED
     assert _asked(asked) == ["incident_script_rethink"]
+
+
+async def test_a_script_runs_only_once_approved(tmp_path, model) -> None:
+    asked = model()
+    writes_a_file = "open('ran', 'w').close()\n"
+
+    outcome = await reproduce(
+        await _incident(writes_a_file), tmp_path, ENV, 30, approve=lambda path: False
+    )
+
+    assert outcome is Outcome.DECLINED
+    assert asked == []
+    assert sorted(p.name for p in (tmp_path / "attempt-1").iterdir()) == ["repro.py"]
+
+
+def test_the_backend_must_be_on_this_machine(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(
+        sys, "argv", ["repro_incident", "--base-url", "https://socrates.example.org"]
+    )
+
+    with pytest.raises(SystemExit) as exited:
+        repro_incident.main()
+
+    assert exited.value.code == 2
+    assert "--base-url must point at this machine" in capsys.readouterr().err
