@@ -49,7 +49,12 @@ sudo make -C devops deploy
   - nginxlog exporter：nginx 用 syslog（UDP，固定 IP `10.200.200.251`）送一份精簡的 access log 過來，轉成指標，用來看 nginx 自己擋下的請求（例如 `limit_req` 的 429，這些不會到後端）。原本的 `access.log` 照舊
   - Alloy：backend 用 OpenTelemetry 把 trace 和日誌以 OTLP 送到 `socrates-alloy:4318`（`docker-compose.backend.yml` 的 `OTEL_EXPORTER_OTLP_ENDPOINT`），Alloy 轉給 Tempo 和 Loki。Alloy 停掉時 backend 照常運作，這段期間的 trace 和日誌只留在 backend 的 console（`docker logs socrates-backend`）
   - Tempo（trace，保留 7 天）、Loki（日誌，保留 30 天）：資料在 `tempo_data_prod`、`loki_data_prod` volume。回應標頭 `X-Request-ID` 就是該請求的 trace id：在 Grafana 的 Explore 選 Tempo 貼上即可開啟；日誌展開後可從 `trace_id` 跳到 trace，trace 的 span 也可跳回同一個 trace 的日誌。Grafana 未安裝 Logs / Traces Drilldown（`GF_PLUGINS_PREINSTALL_DISABLED`），請用 Explore 或儀表板
-- **儀表板**：AI 呼叫監控（趨勢與異常；各老師、課程的用量和單筆事件在管理員頁的「AI 用量與事件」）、平台使用狀況（讀 PostgreSQL）、API 健康度（總覽、流量、路由明細、錯誤、延遲；不含健康檢查的請求）、PostgreSQL、Redis（讀 Prometheus）、日誌與追蹤（日誌量、WARNING/ERROR 日誌、AI 失敗事件、慢或失敗的 trace；讀 Loki、Tempo）
+- **儀表板**：AI 呼叫監控（趨勢與異常；各老師、課程的用量和單筆事件在管理員頁的「AI 用量與事件」）、平台使用狀況（讀 PostgreSQL）、API 健康度（總覽、流量、路由明細、錯誤、延遲；不含健康檢查的請求）、PostgreSQL、Redis（讀 Prometheus）、日誌與追蹤（日誌量、WARNING/ERROR 日誌、AI 失敗事件、慢或失敗的 trace；讀 Loki、Tempo）、AI 事件分析（見下一項）
+- **AI 事件分析**：對一個失敗請求的 trace 產生報告，內容有錯誤類別、根因、要修改的檔案與函式、修正建議，以及重現錯誤的 Python 腳本
+  - 開始分析：前端管理員後台的「AI 事件分析」（只有 Super Admin）。「日誌與追蹤」的 trace 表格與 Loki 日誌的 `trace_id` 都有「用 AI 分析」連結，另開分頁到這一頁並帶上 trace id。Grafana 會在站內路徑前面加 `/grafana`，所以連結寫成 `/grafana/../admin/incidents`，由瀏覽器解析成 `/admin/incidents`
+  - 分析在 backend 進行：backend 讀 Tempo 和 Loki（`docker-compose.backend.yml` 的 `INCIDENT_ANALYSIS_TEMPO_URL`、`INCIDENT_ANALYSIS_LOKI_URL`），附上 traceback 中我們自己程式碼的片段，再用跟 AI 機器人相同的 `OPENAI_BASE_URL`、server key 與 `OPENAI_MODEL` 呼叫模型（`INCIDENT_ANALYSIS_MODEL` 可另外指定模型）。正式環境只產生腳本，不會執行
+  - 看報告：Grafana 的「AI 事件分析」儀表板，讀 Loki 的 `incident_report` 日誌（每個分析結束時一筆，含完整報告與腳本），跟日誌一樣保留 30 天。不寫資料庫；進行中的分析只在 backend 的記憶體，backend 重啟時會中斷
+  - 在本機重現報告裡的錯誤：見 `backend/README.md` 的「AI 事件分析」
 - **DB 角色**（`devops/monitoring/sql/monitoring_roles.sql`）
   - `grafana_ro`：唯讀、30 秒查詢上限，只能讀統計需要的表與欄位，讀不到對話內容、密碼、token、AI key
   - `postgres_exporter`：只有內建的 `pg_monitor`
@@ -60,7 +65,7 @@ sudo make -C devops deploy
 
 1. `devops/dev/monitoring.env`：一樣複製 `prod/monitoring.env.example` 並填入密碼
 2. 啟動 DB（`make -C devops db-dev` 或 `docker compose -f devops/dev/docker-compose.db.yml up -d`）；要看 API 的指標、trace 和日誌再啟動本機後端（`make -C backend dev`）。後端要送 trace 和日誌，`backend/.env` 需設 `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`（Alloy 只開在本機的 4317/4318）
-3. `make -C devops monitoring-dev`（會先建立 DB 角色；`make db-reset` 之後要再跑一次 `make -C devops monitoring-dev-db-roles`）
+3. `make -C devops monitoring-dev`（會先建立 DB 角色；`make db-reset` 之後要再跑一次 `make -C devops monitoring-dev-db-roles`）。dev 的 Tempo 與 Loki 開在本機的 3200 與 3100，本機後端的 AI 事件分析預設就讀它們；dev nginx 會把「用 AI 分析」連結的 `/admin/` 轉到前端的 Vite 開發伺服器（`http://localhost:5173`）
 4. 開啟 `http://localhost:8080/grafana/`，以 `grafana-admin` 和 `dev/monitoring.env` 中的 `GRAFANA_ADMIN_PASSWORD` 登入（若已在 Grafana 中修改過，請使用修改後的帳號密碼）；Prometheus 位於 `http://localhost:9090`。Tempo 保留 3 天、Loki 保留 7 天。dev nginx 也會將 `/api/` 轉發至本機後端，登入 API 套用與正式環境相同的頻率限制，可以對 `http://localhost:8080/api/v1/auth/login` 發送請求，測試 nginx 回傳的 429
 5. 停止：`make -C devops monitoring-dev-down`
 

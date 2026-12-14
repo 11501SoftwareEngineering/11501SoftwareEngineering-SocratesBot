@@ -77,6 +77,7 @@ export default {
     adminCourses: 'Courses',
     adminCourse: 'Course',
     adminAi: 'AI usage & events',
+    adminIncidents: 'AI incident analysis',
     adminGrafana: 'Monitoring',
     teacherCourses: 'My courses',
     aiSettings: 'AI usage & keys',
@@ -367,6 +368,42 @@ export default {
         '“{name}” will be removed from this course. Their past conversations are kept, and they can’t rejoin with the invite code.',
       removeTaDescription:
         '“{name}” will lose their TA permissions and their conversations in this course, and they can’t rejoin with the invite code.',
+    },
+    incidents: {
+      title: 'AI incident analysis',
+      intro:
+        'Generate an AI report for a failed request: the error category, the root cause, where to fix it, a suggested fix, and a script that reproduces the error. Use the AI analysis link on a trace or log line in Grafana, or paste the value of the X-Request-ID response header.',
+      traceId: 'Trace ID',
+      traceIdHint: 'The X-Request-ID response header',
+      traceIdInvalid: 'A trace ID is 32 hexadecimal characters',
+      start: 'Analyze',
+      startFailed: 'Could not start the analysis',
+      loadFailed: 'Could not load the analysis',
+      expired:
+        'This analysis is gone: the backend keeps it for an hour after it ends, or it restarted. Analyze again.',
+      category: 'Error category',
+      rootCause: 'Root cause',
+      location: 'Where to fix',
+      fix: 'Suggested fix',
+      download: 'Download incident JSON',
+      openReport: 'Full report in Grafana',
+      repro: 'Reproduce locally',
+      reproHint:
+        'After downloading the incident JSON, run this command from the repository root. The script calls your local backend; when it fails, the model fixes or redesigns it, up to 3 times.',
+      copyCommand: 'Copy command',
+      commandCopied: 'Command copied',
+      status: {
+        queued: 'Queued',
+        collecting: 'Collecting evidence',
+        analyzing: 'Analyzing',
+        done: 'Done',
+        failed: 'Failed',
+      },
+      modes: {
+        MODE_CLIENT_CONFIG: 'Client or configuration',
+        MODE_DATABASE_LOGIC: 'Code logic or data',
+        MODE_PERFORMANCE_CONCURRENCY: 'Performance or concurrency',
+      },
     },
     ai: {
       title: 'AI usage & events',

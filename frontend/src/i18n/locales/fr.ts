@@ -78,6 +78,7 @@ export default {
     adminCourses: 'Cours',
     adminCourse: 'Cours',
     adminAi: 'Usage et événements IA',
+    adminIncidents: 'Analyse IA des incidents',
     adminGrafana: 'Supervision',
     teacherCourses: 'Mes cours',
     aiSettings: 'Utilisation de l’IA et clés',
@@ -370,6 +371,42 @@ export default {
         '« {name} » sera retiré de ce cours. Ses conversations sont conservées et il ne pourra pas revenir avec le code d’invitation.',
       removeTaDescription:
         '« {name} » perdra ses droits d’assistant et ses conversations dans ce cours, et ne pourra pas revenir avec le code d’invitation.',
+    },
+    incidents: {
+      title: 'Analyse IA des incidents',
+      intro:
+        "Génère un rapport IA sur une requête en échec : la catégorie d'erreur, la cause racine, l'endroit à corriger, un correctif suggéré et un script qui reproduit l'erreur. Utilisez le lien d'analyse IA sur une trace ou une ligne de log dans Grafana, ou collez la valeur de l'en-tête de réponse X-Request-ID.",
+      traceId: 'ID de trace',
+      traceIdHint: "Valeur de l'en-tête de réponse X-Request-ID",
+      traceIdInvalid: 'Un ID de trace comporte 32 caractères hexadécimaux',
+      start: 'Analyser',
+      startFailed: "Impossible de lancer l'analyse",
+      loadFailed: "Impossible de charger l'analyse",
+      expired:
+        "Cette analyse n'existe plus : le backend la garde une heure après la fin, ou il a redémarré. Relancez l'analyse.",
+      category: "Catégorie d'erreur",
+      rootCause: 'Cause racine',
+      location: 'Endroit à corriger',
+      fix: 'Correctif suggéré',
+      download: "Télécharger le JSON de l'incident",
+      openReport: 'Rapport complet dans Grafana',
+      repro: 'Reproduire en local',
+      reproHint:
+        "Après avoir téléchargé le JSON de l'incident, exécutez cette commande à la racine du dépôt. Le script appelle votre backend local ; en cas d'échec, le modèle le corrige ou le repense, jusqu'à 3 fois.",
+      copyCommand: 'Copier la commande',
+      commandCopied: 'Commande copiée',
+      status: {
+        queued: "En file d'attente",
+        collecting: 'Collecte des preuves',
+        analyzing: 'Analyse en cours',
+        done: 'Terminé',
+        failed: 'Échec',
+      },
+      modes: {
+        MODE_CLIENT_CONFIG: 'Appelant ou configuration',
+        MODE_DATABASE_LOGIC: 'Logique du code ou données',
+        MODE_PERFORMANCE_CONCURRENCY: 'Performance ou concurrence',
+      },
     },
     ai: {
       title: 'Usage de l’IA et événements',

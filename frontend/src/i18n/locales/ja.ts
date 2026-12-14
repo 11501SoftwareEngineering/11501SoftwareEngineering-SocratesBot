@@ -77,6 +77,7 @@ export default {
     adminCourses: 'コース管理',
     adminCourse: 'コース詳細',
     adminAi: 'AI 使用量とイベント',
+    adminIncidents: 'AI インシデント分析',
     adminGrafana: 'モニタリング',
     teacherCourses: 'マイコース',
     aiSettings: 'AI 利用状況とキー',
@@ -366,6 +367,42 @@ export default {
         '「{name}」をこのコースから退出させます。これまでの対話は残り、招待コードで再参加はできません。',
       removeTaDescription:
         '「{name}」のTA権限とこのコースでの対話が削除され、招待コードで再参加はできません。',
+    },
+    incidents: {
+      title: 'AI インシデント分析',
+      intro:
+        '失敗したリクエストの AI レポートを作成します：エラーの分類、根本原因、修正箇所、修正案、エラーを再現するスクリプト。Grafana のトレースやログ行の AI 分析リンクから開くか、レスポンスヘッダー X-Request-ID の値を貼り付けてください。',
+      traceId: 'トレース ID',
+      traceIdHint: 'レスポンスヘッダー X-Request-ID の値',
+      traceIdInvalid: 'トレース ID は 16 進数 32 文字です',
+      start: '分析する',
+      startFailed: '分析を開始できませんでした',
+      loadFailed: '分析を読み込めませんでした',
+      expired:
+        'この分析は見つかりません：バックエンドは終了後 1 時間だけ保持するか、再起動されました。もう一度分析してください。',
+      category: 'エラーの分類',
+      rootCause: '根本原因',
+      location: '修正箇所',
+      fix: '修正案',
+      download: 'インシデント JSON をダウンロード',
+      openReport: 'Grafana で完全なレポートを見る',
+      repro: 'ローカルで再現',
+      reproHint:
+        'インシデント JSON をダウンロードしたら、リポジトリのルートでこのコマンドを実行します。スクリプトはローカルのバックエンドを呼び出し、失敗するとモデルが修正または再設計します（最大 3 回）。',
+      copyCommand: 'コマンドをコピー',
+      commandCopied: 'コマンドをコピーしました',
+      status: {
+        queued: '待機中',
+        collecting: '証拠を収集中',
+        analyzing: '分析中',
+        done: '完了',
+        failed: '失敗',
+      },
+      modes: {
+        MODE_CLIENT_CONFIG: '呼び出し側または設定',
+        MODE_DATABASE_LOGIC: 'プログラムのロジックまたはデータ',
+        MODE_PERFORMANCE_CONCURRENCY: 'パフォーマンスまたは並行処理',
+      },
     },
     ai: {
       title: 'AI 使用量とイベント',

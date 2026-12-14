@@ -32,7 +32,7 @@ services:
 
   grafana:
     <<: *hardening
-    image: grafana/grafana-oss:13.0.2
+    image: grafana/grafana:13.2.7
     container_name: squicrates-grafana-dev
     tmpfs:
       - /tmp
@@ -144,6 +144,9 @@ services:
       - /tmp
     environment:
       TEMPO_RETENTION: 72h
+    # The host backend reads traces for AI 事件分析
+    ports:
+      - 127.0.0.1:3200:3200
     volumes:
       - ../monitoring/tempo/tempo.yml:/etc/tempo.yml:ro
       - tempo_data_dev:/var/tempo
@@ -157,6 +160,9 @@ services:
     command: ["-config.file=/etc/loki/loki.yml", "-config.expand-env=true"]
     environment:
       LOKI_RETENTION: 168h
+    # The host backend reads logs for AI 事件分析
+    ports:
+      - 127.0.0.1:3100:3100
     volumes:
       - ../monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
       - loki_data_dev:/loki
