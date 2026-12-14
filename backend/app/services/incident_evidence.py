@@ -137,8 +137,9 @@ def parse_spans(trace: dict) -> list[Span]:
                 if status.get("code") == "STATUS_CODE_ERROR":
                     error = status.get("message") or next(
                         (
-                            f"{e.get('exception.type')}: {e.get('exception.message')}"
+                            e["exception.type"]
                             for e in exceptions
+                            if "exception.type" in e
                         ),
                         "error",
                     )
