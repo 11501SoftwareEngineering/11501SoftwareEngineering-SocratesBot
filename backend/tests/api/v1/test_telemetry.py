@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 from opentelemetry.trace import SpanKind, format_trace_id
+from pydantic import BaseModel, ValidationError
 
 from app.main import app
 
@@ -52,4 +53,47 @@ def test_unhandled_error_reaches_logs_with_its_trace_id(telemetry) -> None:
         if r.log_record.severity_text == "ERROR"
     ]
     assert error.trace_id == span.context.trace_id
-    assert "RuntimeError: synthetic failure" in error.attributes["exception.stacktrace"]
+    assert error.attributes["exception.stacktrace"].endswith(
+        'in fail\n    raise RuntimeError("synthetic failure")\nRuntimeError'
+    )
+
+
+def test_exception_messages_are_not_exported(telemetry) -> None:
+    private = "my-private-answer-42"
+
+    class Answer(BaseModel):
+        steps: int
+
+    async def fail() -> None:
+        try:
+            Answer.model_validate({"steps": private})
+        except ValidationError as exc:
+            raise RuntimeError(f"could not read {private}") from exc
+
+    app.add_api_route("/api/v1/test-unhandled", fail)
+    try:
+        TestClient(app, raise_server_exceptions=False).get("/api/v1/test-unhandled")
+    finally:
+        app.router.routes.pop()
+
+    (span,) = server_spans(telemetry)
+    (event,) = [e for e in span.events if e.name == "exception"]
+    (error,) = [
+        r.log_record
+        for r in telemetry.logs.get_finished_logs()
+        if r.log_record.severity_text == "ERROR"
+    ]
+    exported = [s.to_json() for s in telemetry.spans.get_finished_spans()] + [
+        r.to_json() for r in telemetry.logs.get_finished_logs()
+    ]
+    assert not [text for text in exported if private in text]
+    assert span.status.description == "RuntimeError"
+    assert "exception.message" not in event.attributes
+    for stacktrace in (
+        event.attributes["exception.stacktrace"],
+        error.attributes["exception.stacktrace"],
+    ):
+        assert "\npydantic_core._pydantic_core.ValidationError\n" in stacktrace
+        assert "The above exception was the direct cause" in stacktrace
+        assert "in fail\n" in stacktrace
+        assert stacktrace.endswith("\nRuntimeError")
