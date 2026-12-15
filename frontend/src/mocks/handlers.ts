@@ -126,14 +126,13 @@ function adminPerson(userId: string) {
   return { id: userId, account_id: u?.account_id ?? '', name: u?.name ?? '' }
 }
 
-/** 事件列表的一列（規則同後端：老師自有 key 的用量只有老師本人看得到） */
+/** 事件列表的一列（規則同後端：老師自有 key 的花費只有老師本人看得到） */
 function adminAiEvent({ teacher_id, course_id, topic_id, ...event }: DbAiEvent) {
   const course = db.courses.find((c) => c.id === course_id)
   const topic = db.topics.find((t) => t.id === topic_id)
   const ownKey = event.credential_source === 'teacher'
   return {
     ...event,
-    total_tokens: ownKey ? null : event.total_tokens,
     cost_usd: ownKey ? null : event.cost_usd,
     teacher: adminPerson(teacher_id),
     course: course ? { id: course.id, name: course.name } : null,
@@ -160,9 +159,11 @@ function mockAiPayload(event: DbAiEvent) {
             model: event.model_id,
             provider: 'OpenAI',
             choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: reply } }],
-            ...(event.credential_source === 'server' && {
-              usage: { total_tokens: event.total_tokens, cost: event.cost_usd },
-            }),
+            // 老師自有 key 的花費只有老師本人看得到，原始回應也拿掉
+            usage: {
+              total_tokens: event.total_tokens,
+              ...(event.credential_source === 'server' && { cost: event.cost_usd }),
+            },
           })
   return {
     request_json: {

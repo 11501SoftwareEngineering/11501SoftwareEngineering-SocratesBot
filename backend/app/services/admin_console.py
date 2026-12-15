@@ -5,6 +5,7 @@ and the conversations they belong to."""
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime, time, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -109,23 +110,37 @@ def _ai_event(row: admin_crud.AiEventRow) -> AdminAiEvent:
         http_status=row.http_status,
         latency_ms=row.latency_ms,
         # A teacher's own-key usage stays private to the teacher.
-        total_tokens=row.total_tokens if _is_server(row) else None,
+        total_tokens=row.total_tokens,
+        # What a teacher spends on their own key stays private to them.
         cost_usd=_usd(row.cost_usd) if _is_server(row) else None,
         has_payload=row.has_payload,
     )
 
 
-def _without_usage(response_text: str | None) -> str | None:
-    """Drop the provider's usage block (tokens, cost) from an own-key response."""
+# Any JSON field whose name mentions cost (``cost``, ``upstream_inference_cost``...).
+_COST_FIELD = re.compile(
+    r'("[A-Za-z_]*cost[A-Za-z_]*"\s*:\s*)(-?[0-9][0-9.eE+-]*|"[^"]*")'
+)
+
+
+def _without_cost(response_text: str | None) -> str | None:
+    """Drop what an own-key call cost from its raw response; tokens stay.
+
+    OpenRouter reports it in ``usage.cost`` and ``usage.cost_details``. Text
+    that is not JSON (cut off at the size limit, an error page) has every
+    cost-like field blanked instead.
+    """
     if response_text is None:
         return None
     try:
         body = json.loads(response_text)
     except ValueError:
+        return _COST_FIELD.sub(r"\1null", response_text)
+    usage = body.get("usage") if isinstance(body, dict) else None
+    if not isinstance(usage, dict):
         return response_text
-    if not isinstance(body, dict) or "usage" not in body:
-        return response_text
-    body.pop("usage")
+    usage.pop("cost", None)
+    usage.pop("cost_details", None)
     return json.dumps(body, ensure_ascii=False)
 
 
@@ -147,7 +162,7 @@ async def get_ai_event(db: AsyncSession, event_id: UUID) -> AdminAiEventDetail:
         request_json=None if payload is None else payload.request_json,
         response_text=response_text
         if _is_server(row)
-        else _without_usage(response_text),
+        else _without_cost(response_text),
         response_truncated=False if payload is None else payload.response_truncated,
         payload_expired=payload is None,
         retention_days=settings.AI_PAYLOAD_RETENTION_DAYS,
