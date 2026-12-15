@@ -237,11 +237,8 @@ const closeDescription = computed(() =>
       ]"
     />
 
-    <div class="mt-[23px] flex flex-wrap items-start justify-between gap-3">
-      <div class="min-w-0 flex-1 basis-[28rem]">
-        <h2 class="text-h1-title text-foreground">{{ activityTitle }}</h2>
-        <p v-if="coreQuestion" class="mt-2 text-body-lg text-foreground">{{ coreQuestion }}</p>
-      </div>
+    <div class="mt-[23px] flex flex-wrap items-center justify-between gap-3">
+      <h2 class="min-w-0 text-h1-title text-foreground">{{ activityTitle }}</h2>
       <RouterLink
         v-if="topic?.topic_status === 'setup' && can('edit_topics')"
         :to="{ name: 'TeacherActivitySetup', params: { courseId, topicId } }"
@@ -254,6 +251,8 @@ const closeDescription = computed(() =>
         {{ generateLabel }}
       </Button>
     </div>
+    <!-- 核心問題放在標題列外面，填滿整個寬度，不跟按鈕搶位置 -->
+    <p v-if="coreQuestion" class="mt-2 text-body-lg text-foreground">{{ coreQuestion }}</p>
     <p v-if="preparing" role="status" class="mt-2 text-body text-muted-foreground">
       {{ t('perspective.generatingHint') }}
     </p>
