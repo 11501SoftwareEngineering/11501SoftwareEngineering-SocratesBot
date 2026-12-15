@@ -118,7 +118,6 @@ def elevated_client(
             course_name="Physics",
             topic_id=uuid.uuid4(),
             topic_title="Who decides",
-            session_id=uuid.uuid4(),
             stage=AiUsageStage.DIALOGUE.value,
             task="dialogue_status",
             model_id="openai/gpt-5-mini",
@@ -248,7 +247,6 @@ def _admin_headers(client: TestClient, store: FakeStore) -> dict[str, str]:
         ("delete", f"/api/v1/admin/courses/{uuid.uuid4()}"),
         ("delete", f"/api/v1/admin/courses/{uuid.uuid4()}/members/{uuid.uuid4()}"),
         ("get", f"/api/v1/admin/ai/events/{uuid.uuid4()}"),
-        ("get", f"/api/v1/admin/sessions/{uuid.uuid4()}"),
     ],
 )
 def test_non_admin_forbidden(
@@ -518,8 +516,9 @@ def test_ai_events_filters_page_and_stats(
     assert item["teacher"]["account_id"] == "ta"
     assert (item["status"], item["error_reason"]) == ("failed", "http_429")
     assert item["credential_source"] == "server"
-    assert item["topic"]["title"] == "Who decides"
-    assert item["session_id"] and item["has_payload"] is True
+    # The activity is shown only in the detail; conversations are not linked.
+    assert "topic" not in item and "session_id" not in item
+    assert item["has_payload"] is True
     own_key, system_key = body["items"][1:]
     assert (own_key["total_tokens"], own_key["cost_usd"]) == (900, None)
     assert (system_key["total_tokens"], system_key["cost_usd"]) == (900, 0.3)
@@ -633,7 +632,6 @@ def _event_row(**overrides) -> admin_crud.AiEventRow:
         "course_name": "Physics",
         "topic_id": uuid.uuid4(),
         "topic_title": "Who decides",
-        "session_id": uuid.uuid4(),
         "stage": AiUsageStage.DIALOGUE.value,
         "task": "dialogue_reply",
         "model_id": "openai/gpt-6-luna",
@@ -653,21 +651,6 @@ RESPONSE = (
     '{"id": "gen-1", "choices": [], "usage": {"total_tokens": 900, "cost": 0.3,'
     ' "cost_details": {"upstream_inference_cost": 0.3}}}'
 )
-
-
-def test_ai_events_filter_by_activity_and_conversation(
-    elevated_client: TestClient, store: FakeStore
-) -> None:
-    headers = _admin_headers(elevated_client, store)
-    topic_id, session_id = uuid.uuid4(), uuid.uuid4()
-    response = elevated_client.get(
-        "/api/v1/admin/ai/events",
-        params={"topic_id": str(topic_id), "session_id": str(session_id)},
-        headers=headers,
-    )
-    assert response.status_code == 200
-    calls = elevated_client.ai_calls["events"]
-    assert (calls["topic_id"], calls["session_id"]) == (topic_id, session_id)
 
 
 @pytest.mark.parametrize("source", ["server", "teacher"])
@@ -736,72 +719,3 @@ def test_ai_event_detail_after_retention(
     ).json()
     assert body["payload_expired"] is True
     assert (body["request_json"], body["response_text"]) == (None, None)
-
-
-def test_session_detail_lists_messages_lookups_and_ai_calls(
-    elevated_client: TestClient, store: FakeStore, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    headers = _admin_headers(elevated_client, store)
-    session_id = uuid.uuid4()
-    at = datetime(2026, 12, 3, tzinfo=UTC)
-    session = admin_crud.SessionRow(
-        id=session_id,
-        student_id=uuid.uuid4(),
-        student_account_id="s1",
-        student_name="Student One",
-        course_id=uuid.uuid4(),
-        course_name="Physics",
-        topic_id=uuid.uuid4(),
-        topic_title="Who decides",
-        status="COMPLETED",
-        outcome="completed",
-        goal_reached=True,
-        ending_reason="goal_reached",
-        started_at=at,
-        completed_at=at,
-        ended_at=at,
-    )
-    messages = [
-        admin_crud.SessionMessageRow(uuid.uuid4(), "ai", "Why?", None, at),
-        admin_crud.SessionMessageRow(uuid.uuid4(), "student", "Because.", None, at),
-    ]
-    lookups = [
-        admin_crud.SessionMessageRow(uuid.uuid4(), "student", "What is X?", "Why?", at)
-    ]
-    events = [
-        _event_row(session_id=session_id),
-        _event_row(session_id=session_id, credential_source="teacher"),
-    ]
-
-    async def fake_get_session(_db, ident):
-        return session if ident == session_id else None
-
-    async def fake_messages(_db, _ident):
-        return messages
-
-    async def fake_lookups(_db, _ident):
-        return lookups
-
-    async def fake_events(_db, _ident):
-        return events
-
-    monkeypatch.setattr("app.crud.admin_console.get_session", fake_get_session)
-    monkeypatch.setattr("app.crud.admin_console.list_session_messages", fake_messages)
-    monkeypatch.setattr("app.crud.admin_console.list_session_lookups", fake_lookups)
-    monkeypatch.setattr("app.crud.admin_console.list_session_ai_events", fake_events)
-
-    response = elevated_client.get(
-        f"/api/v1/admin/sessions/{session_id}", headers=headers
-    )
-    assert response.status_code == 200
-    body = response.json()
-    assert body["student"]["account_id"] == "s1"
-    assert body["topic"]["title"] == "Who decides"
-    assert [m["content"] for m in body["messages"]] == ["Why?", "Because."]
-    assert body["lookups"][0]["quote"] == "Why?"
-    assert [e["cost_usd"] for e in body["ai_events"]] == [0.3, None]
-
-    missing = elevated_client.get(
-        f"/api/v1/admin/sessions/{uuid.uuid4()}", headers=headers
-    )
-    assert missing.status_code == 404

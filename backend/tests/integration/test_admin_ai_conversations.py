@@ -18,8 +18,6 @@ from app.crud import course as course_crud
 from app.crud import user as user_crud
 from app.models.ai_usage import AiUsageEvent, AiUsagePayload
 from app.models.course import Course
-from app.models.lookup_message import LookupMessage
-from app.models.message import DialogueMessage
 from app.models.session import Session
 from app.models.topic import Topic
 from app.models.user import User
@@ -75,30 +73,6 @@ def test_ai_calls_link_to_conversations_and_keep_payloads() -> None:
             db.add(session)
             await db.flush()
             topic_id, session_id = topic.id, session.id
-            # Like save_exchange: one transaction, explicitly increasing times.
-            at = datetime.now(UTC)
-            db.add_all(
-                [
-                    DialogueMessage(
-                        session_id=session_id,
-                        sender="ai",
-                        content="Why?",
-                        created_at=at,
-                    ),
-                    DialogueMessage(
-                        session_id=session_id,
-                        sender="student",
-                        content="Because.",
-                        created_at=at + timedelta(microseconds=1),
-                    ),
-                    LookupMessage(
-                        session_id=session_id,
-                        sender="student",
-                        content="What is a reason?",
-                        quote="Why?",
-                    ),
-                ]
-            )
             await db.commit()
 
         key = ai_usage.AttributedKey(
@@ -138,7 +112,9 @@ def test_ai_calls_link_to_conversations_and_keep_payloads() -> None:
                 assert found is not None
                 row, payload = found
                 assert (row.topic_id, row.topic_title) == (topic_id, "Who decides")
-                assert row.session_id == session_id and row.has_payload is True
+                assert row.has_payload is True
+                linked = await db.get(AiUsageEvent, event_id)
+                assert linked.session_id == session_id
                 assert payload is not None
                 assert "fake-attempt-credential" not in str(payload.request_json)
                 assert "Because." in str(payload.request_json)
@@ -148,49 +124,6 @@ def test_ai_calls_link_to_conversations_and_keep_payloads() -> None:
                 setup_row = await db.get(AiUsageEvent, setup_id)
                 assert setup_row.topic_id == topic_id
                 assert setup_row.session_id is None
-
-                filtered, stats = await admin_crud.list_ai_events(
-                    db,
-                    start=None,
-                    end=None,
-                    teacher_id=None,
-                    status=None,
-                    stage=None,
-                    offset=0,
-                    limit=10,
-                    topic_id=topic_id,
-                )
-                assert {e.id for e in filtered} == {event_id, setup_id}
-                by_session, _ = await admin_crud.list_ai_events(
-                    db,
-                    start=None,
-                    end=None,
-                    teacher_id=None,
-                    status=None,
-                    stage=None,
-                    offset=0,
-                    limit=10,
-                    session_id=session_id,
-                )
-                assert [e.id for e in by_session] == [event_id]
-                assert stats.request_count == 2
-
-                detail = await admin_crud.get_session(db, session_id)
-                assert detail is not None
-                assert detail.student_account_id == f"adm-c-s-{suffix}"
-                assert (detail.course_id, detail.topic_title) == (
-                    course_id,
-                    "Who decides",
-                )
-                messages = await admin_crud.list_session_messages(db, session_id)
-                assert [m.content for m in messages] == ["Why?", "Because."]
-                lookups = await admin_crud.list_session_lookups(db, session_id)
-                assert [(m.content, m.quote) for m in lookups] == [
-                    ("What is a reason?", "Why?")
-                ]
-                events = await admin_crud.list_session_ai_events(db, session_id)
-                assert [e.id for e in events] == [event_id]
-                assert await admin_crud.get_session(db, uuid.uuid4()) is None
 
                 # Retention removes the payload but keeps the usage row.
                 await db.execute(

@@ -580,30 +580,17 @@ describe('假後端：管理員主控台', () => {
     expect(future.every((r: { request_count: number }) => r.request_count === 0)).toBe(true)
   })
 
-  it('AI 事件：連到活動和對話，可以看詳細和對話紀錄', async () => {
+  it('AI 事件：列表不帶活動和對話，詳細才顯示活動和原始內容', async () => {
     const { token } = await login('admin')
     const { data: all } = await call('/admin/ai/events?page_size=100', { token })
-    type Item = {
-      id: string
-      topic: { id: string; title: string } | null
-      session_id: string | null
-      has_payload: boolean
-      credential_source: string
-    }
-    const linked = all.items.find((e: Item) => e.session_id && e.has_payload) as Item
-    expect(linked.topic?.title).toBeTruthy()
+    type Item = { id: string; has_payload: boolean; credential_source: string }
+    expect(all.items.every((e: object) => !('topic' in e) && !('session_id' in e))).toBe(true)
 
-    const { data: inSession } = await call(`/admin/ai/events?session_id=${linked.session_id}`, {
-      token,
-    })
-    expect(inSession.items.every((e: Item) => e.session_id === linked.session_id)).toBe(true)
-    const { data: inTopic } = await call(`/admin/ai/events?topic_id=${linked.topic!.id}`, {
-      token,
-    })
-    expect(inTopic.items.every((e: Item) => e.topic?.id === linked.topic!.id)).toBe(true)
-
+    const linked = db.aiEvents.find((e) => e.topic_id && e.has_payload)!
     const { res, data: detail } = await call(`/admin/ai/events/${linked.id}`, { token })
     expect(res.status).toBe(200)
+    expect(detail.topic.title).toBeTruthy()
+    expect(detail).not.toHaveProperty('session_id')
     expect(detail.payload_expired).toBe(false)
     expect(detail.request_json.messages.length).toBeGreaterThan(0)
     const expired = all.items.find((e: Item) => !e.has_payload) as Item
@@ -617,14 +604,6 @@ describe('假後端：管理員主控台', () => {
     expect(own.response_text ?? '').toContain('total_tokens')
     expect(own.response_text ?? '').not.toContain('cost')
     expect((await call('/admin/ai/events/nope', { token })).res.status).toBe(404)
-
-    const { res: sessionRes, data: session } = await call(`/admin/sessions/${linked.session_id}`, {
-      token,
-    })
-    expect(sessionRes.status).toBe(200)
-    expect(session.messages.length).toBeGreaterThan(0)
-    expect(session.ai_events.some((e: Item) => e.id === linked.id)).toBe(true)
-    expect((await call('/admin/sessions/nope', { token })).res.status).toBe(404)
   })
 
   it('AI 事件列表：新的在前、可篩選，統計跟著篩選', async () => {

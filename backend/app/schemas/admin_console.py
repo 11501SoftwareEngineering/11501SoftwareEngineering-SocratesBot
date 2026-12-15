@@ -188,11 +188,6 @@ class AdminAiEvent(BaseModel):
     started_at: datetime
     teacher: AdminPersonRef
     course: AdminCourseRef | None
-    # The activity the call served; null for calls before the link was recorded
-    # or after the activity was deleted.
-    topic: AdminTopicRef | None
-    # The student's conversation, for dialogue and report calls.
-    session_id: UUID | None
     stage: AiUsageStage
     task: str
     model_id: str
@@ -238,40 +233,11 @@ class AdminAiEventDetail(AdminAiEvent):
     payload fields are null.
     """
 
+    # The activity the call served; null for calls before the link was recorded
+    # or after the activity was deleted. Only here, not in the list.
+    topic: AdminTopicRef | None
     request_json: dict | None
     response_text: str | None
     response_truncated: bool
     payload_expired: bool
     retention_days: int
-
-
-class AdminSessionMessage(BaseModel):
-    id: UUID
-    sender: str = Field(examples=["student", "ai"])
-    content: str
-    created_at: datetime
-
-
-class AdminSessionLookup(AdminSessionMessage):
-    """A lookup question or answer; ``quote`` is the dialogue text it refers to."""
-
-    quote: str | None
-
-
-class AdminSessionDetail(BaseModel):
-    """A student's conversation, its lookups and the AI calls made for it."""
-
-    id: UUID
-    student: AdminPersonRef
-    course: AdminCourseRef
-    topic: AdminTopicRef
-    status: str
-    outcome: str
-    goal_reached: bool
-    ending_reason: str | None
-    started_at: datetime
-    completed_at: datetime | None
-    ended_at: datetime | None
-    messages: list[AdminSessionMessage]
-    lookups: list[AdminSessionLookup]
-    ai_events: list[AdminAiEvent]

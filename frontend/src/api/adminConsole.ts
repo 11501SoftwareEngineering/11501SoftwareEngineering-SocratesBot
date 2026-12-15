@@ -100,10 +100,6 @@ export interface AdminAiEvent {
   teacher: AdminPerson
   /** 課程已刪除時是 null */
   course: { id: string; name: string } | null
-  /** 這次呼叫服務的活動；舊資料或活動已刪除時是 null */
-  topic: AdminTopicRef | null
-  /** 學生端（對話、查詢小幫手、報告）的呼叫才有 */
-  session_id: string | null
   stage: UsageStage
   task: string
   model_id: string
@@ -127,6 +123,8 @@ export interface AdminTopicRef {
 
 /** GET /admin/ai/events/{id}：一次 AI 呼叫和送出、收到的原始內容（金鑰已遮蔽） */
 export interface AdminAiEventDetail extends AdminAiEvent {
+  /** 這次呼叫服務的活動（只在詳細裡顯示）；舊資料或活動已刪除時是 null */
+  topic: AdminTopicRef | null
   /** 送給 AI 的 JSON（model、messages…）；超過保留期限後是 null */
   request_json: Record<string, unknown> | null
   /** AI 回傳的原始內容；沒有回應或超過保留期限時是 null */
@@ -134,36 +132,6 @@ export interface AdminAiEventDetail extends AdminAiEvent {
   response_truncated: boolean
   payload_expired: boolean
   retention_days: number
-}
-
-export interface AdminSessionMessage {
-  id: string
-  sender: 'student' | 'ai' | string
-  content: string
-  created_at: string
-}
-
-/** 查詢小幫手的問答；quote 是學生引用的對話內容 */
-export interface AdminSessionLookup extends AdminSessionMessage {
-  quote: string | null
-}
-
-/** GET /admin/sessions/{id}：學生的完整對話、查詢小幫手紀錄和這段對話的 AI 呼叫 */
-export interface AdminSessionDetail {
-  id: string
-  student: AdminPerson
-  course: { id: string; name: string }
-  topic: AdminTopicRef
-  status: string
-  outcome: string
-  goal_reached: boolean
-  ending_reason: string | null
-  started_at: string
-  completed_at: string | null
-  ended_at: string | null
-  messages: AdminSessionMessage[]
-  lookups: AdminSessionLookup[]
-  ai_events: AdminAiEvent[]
 }
 
 /** 符合篩選條件的所有事件的統計（不只目前這一頁） */
@@ -191,8 +159,6 @@ export interface AdminAiDateParams {
 export interface AdminAiEventParams extends AdminAiDateParams {
   teacher_id?: string
   course_id?: string
-  topic_id?: string
-  session_id?: string
   status?: Exclude<AdminAiStatus, 'pending'>
   stage?: UsageStage
   page?: number
@@ -224,7 +190,6 @@ export const adminConsoleKeys = {
     ['adminConsole', 'aiTeachers', compact(params)] as const,
   aiEvents: (params: AdminAiEventParams) => ['adminConsole', 'aiEvents', compact(params)] as const,
   aiEvent: (id: string) => ['adminConsole', 'aiEvent', id] as const,
-  session: (id: string) => ['adminConsole', 'session', id] as const,
   users: (params: AdminUserListParams) => ['adminConsole', 'users', compact(params)] as const,
   user: (id: string) => ['adminConsole', 'user', id] as const,
   courses: (params: AdminListParams) => ['adminConsole', 'courses', compact(params)] as const,
@@ -326,11 +291,6 @@ export const adminConsoleApi = {
   /** 一次 AI 呼叫的原始輸入輸出 */
   async getAiEvent(eventId: string) {
     const res = await apiClient.get<AdminAiEventDetail>(`/admin/ai/events/${enc(eventId)}`)
-    return res.data
-  },
-  /** 學生的完整對話 */
-  async getSession(sessionId: string) {
-    const res = await apiClient.get<AdminSessionDetail>(`/admin/sessions/${enc(sessionId)}`)
     return res.data
   },
   async getUsers(params: AdminUserListParams) {

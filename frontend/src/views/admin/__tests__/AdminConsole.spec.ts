@@ -7,7 +7,6 @@ import AdminLayout from '@/components/admin/AdminLayout.vue'
 import { useAdminMenu } from '@/composables/useAdminMenu'
 import AiUsageView from '../AiUsageView.vue'
 import CourseDetailView from '../CourseDetailView.vue'
-import SessionDetailView from '../SessionDetailView.vue'
 import CourseManageView from '../CourseManageView.vue'
 import UserDetailView from '../UserDetailView.vue'
 import UserManageView from '../UserManageView.vue'
@@ -15,7 +14,6 @@ import {
   adminConsoleApi,
   type AdminAiEventDetail,
   type AdminAiEventPage,
-  type AdminSessionDetail,
   type AdminAiTeacherRow,
   type AdminCourseDetail,
   type AdminUser,
@@ -33,7 +31,6 @@ vi.mock('@/api/adminConsole', async (importOriginal) => {
       getAiTeachers: vi.fn<Api['getAiTeachers']>(),
       getAiEvents: vi.fn<Api['getAiEvents']>(),
       getAiEvent: vi.fn<Api['getAiEvent']>(),
-      getSession: vi.fn<Api['getSession']>(),
       getUsers: vi.fn<Api['getUsers']>(),
       getUser: vi.fn<Api['getUser']>(),
       renameUser: vi.fn<Api['renameUser']>(),
@@ -96,7 +93,6 @@ describe('管理員主控台', () => {
         { path: '/admin/courses', name: 'AdminCourses', component: CourseManageView },
         { path: '/admin/courses/:courseId', name: 'AdminCourse', component: CourseDetailView },
         { path: '/admin/ai', name: 'AdminAi', component: stub },
-        { path: '/admin/sessions/:sessionId', name: 'AdminSession', component: SessionDetailView },
       ],
     })
     await router.push(path)
@@ -520,8 +516,6 @@ describe('管理員主控台', () => {
         started_at: '2026-12-03T02:05:00Z',
         teacher: lin.teacher,
         course: { id: 'c1', name: '哲學概論' },
-        topic: { id: 'tp1', title: '善意的謊言' },
-        session_id: 's1',
         has_payload: true,
         stage: 'dialogue',
         task: 'dialogue_status',
@@ -539,8 +533,6 @@ describe('管理員主控台', () => {
         started_at: '2026-12-03T02:00:00Z',
         teacher: wang.teacher,
         course: { id: 'c2', name: '物理' },
-        topic: null,
-        session_id: null,
         has_payload: false,
         stage: 'report',
         task: 'personal_report',
@@ -558,8 +550,6 @@ describe('管理員主控台', () => {
         started_at: '2026-12-03T01:55:00Z',
         teacher: lin.teacher,
         course: { id: 'c1', name: '哲學概論' },
-        topic: { id: 'tp1', title: '善意的謊言' },
-        session_id: null,
         has_payload: true,
         stage: 'dialogue',
         task: 'dialogue_reply',
@@ -705,14 +695,9 @@ describe('管理員主控台', () => {
     expect(w.find('tbody tr').findAll('td')[1]!.text()).toBe(eventPage.items[0]!.teacher.account_id)
     expect(w.find('tbody a[href^="/admin/users"]').exists()).toBe(false)
     expect(w.find('tbody a[href^="/admin/courses"]').exists()).toBe(false)
-    // 對話／活動：活動名稱篩選這個活動，學生端的呼叫可以查看對話
-    const scope = w.find('[data-testid="scope-e1"]')
-    expect(scope.find('a[href="/admin/ai?tab=events&topic=tp1"]').text()).toBe('善意的謊言')
-    expect(scope.find('a[href="/admin/sessions/s1"]').text()).toBe('查看對話')
-    expect(w.find('[data-testid="scope-e2"]').text()).toBe('—')
-    expect(w.find('[data-testid="scope-e3"]').find('a[href^="/admin/sessions"]').exists()).toBe(
-      false,
-    )
+    // 表格不顯示活動，也不連到學生的對話
+    expect(w.find('thead').text()).not.toContain('活動')
+    expect(w.find('tbody a').exists()).toBe(false)
   })
 
   it('AI 頁分頁二：篩選帶給 API；只看失敗時失敗率顯示「—」；換條件回第 1 頁', async () => {
@@ -959,6 +944,7 @@ describe('管理員主控台', () => {
 
   const eventDetail: AdminAiEventDetail = {
     ...eventPage.items[0]!,
+    topic: { id: 'tp1', title: '善意的謊言' },
     status: 'success',
     error_reason: null,
     http_status: 200,
@@ -979,25 +965,7 @@ describe('管理員主控台', () => {
     retention_days: 30,
   }
 
-  it('AI 頁分頁二：網址上的活動、對話篩選帶給 API，顯示成可以清除的標籤', async () => {
-    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
-    vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
-    const w = await mountAt('/admin/ai?tab=events&topic=tp1&session=s1', AiUsageView)
-    expect(adminConsoleApi.getAiEvents).toHaveBeenCalledWith({
-      topic_id: 'tp1',
-      session_id: 's1',
-      page: 1,
-      page_size: 20,
-    })
-    expect(w.find('[data-testid="scope-topic"]').text()).toBe('活動：善意的謊言')
-    expect(w.find('[data-testid="scope-session"]').text()).toBe('這段對話')
-    await w.find('button[aria-label="清除「這段對話」篩選"]').trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ tab: 'events', topic: 'tp1' })
-    expect(w.find('[data-testid="scope-session"]').exists()).toBe(false)
-  })
-
-  it('AI 頁分頁二：詳細顯示送給 AI 的內容和回應，可以連到對話', async () => {
+  it('AI 頁分頁二：詳細顯示活動、送給 AI 的內容和回應，不顯示 key、不連到對話', async () => {
     vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
     vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
     vi.mocked(adminConsoleApi.getAiEvent).mockResolvedValue(eventDetail)
@@ -1021,12 +989,13 @@ describe('管理員主控台', () => {
     expect(dialog.querySelector('[data-testid="fact-topic"]')!.textContent?.trim()).toBe(
       '善意的謊言',
     )
-    expect(
-      dialog.querySelector('[data-testid="detail-conversation-link"]')!.getAttribute('href'),
-    ).toBe('/admin/sessions/s1')
+    // 系統 key 的呼叫照常列成本
+    expect(dialog.querySelector('[data-testid="fact-cost"]')).not.toBeNull()
+    expect(dialog.querySelector('[data-testid="fact-keySource"]')).toBeNull()
+    expect(dialog.querySelector('a[href^="/admin/sessions"]')).toBeNull()
   })
 
-  it('AI 頁分頁二：詳細裡老師自有 key 只顯示 tokens、不顯示花費；原始內容過期時顯示提示', async () => {
+  it('AI 頁分頁二：詳細裡老師自有 key 只顯示 tokens、不列成本；原始內容過期時顯示提示', async () => {
     vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
     vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
     vi.mocked(adminConsoleApi.getAiEvent).mockResolvedValue({
@@ -1042,62 +1011,10 @@ describe('管理員主控台', () => {
     await flushPromises()
     const dialog = document.querySelector('[role="dialog"]')!
     expect(dialog.querySelector('[data-testid="fact-tokens"]')!.textContent?.trim()).toBe('777')
-    expect(dialog.querySelector('[data-testid="fact-cost"]')!.textContent?.trim()).toBe(
-      '老師自有 key 的花費只有老師本人看得到',
-    )
+    expect(dialog.querySelector('[data-testid="fact-cost"]')).toBeNull()
+    expect(dialog.textContent).not.toContain('本人看得到')
     expect(dialog.querySelector('[data-testid="payload-expired"]')!.textContent?.trim()).toBe(
       '原始內容只保留 30 天，已經刪除',
     )
-    expect(dialog.querySelector('[data-testid="detail-conversation-link"]')).toBeNull()
-  })
-
-  const sessionDetail: AdminSessionDetail = {
-    id: 's1',
-    student: { id: 'u1', account_id: 'stu1', name: '王小明' },
-    course: { id: 'c1', name: '哲學概論' },
-    topic: { id: 'tp1', title: '善意的謊言' },
-    status: 'COMPLETED',
-    outcome: 'completed',
-    goal_reached: true,
-    ending_reason: 'goal_reached',
-    started_at: '2026-12-03T02:00:00Z',
-    completed_at: '2026-12-03T02:30:00Z',
-    ended_at: '2026-12-03T02:30:00Z',
-    messages: [
-      { id: 'm1', sender: 'ai', content: '你覺得呢？', created_at: '2026-12-03T02:00:00Z' },
-      { id: 'm2', sender: 'student', content: '可以說謊', created_at: '2026-12-03T02:01:00Z' },
-    ],
-    lookups: [
-      {
-        id: 'l1',
-        sender: 'student',
-        content: '什麼是善意？',
-        quote: '你覺得呢？',
-        created_at: '2026-12-03T02:02:00Z',
-      },
-    ],
-    ai_events: [eventPage.items[0]!],
-  }
-
-  it('對話紀錄頁：顯示完整對話、查詢小幫手和這段對話的 AI 呼叫', async () => {
-    vi.mocked(adminConsoleApi.getSession).mockResolvedValue(sessionDetail)
-    vi.mocked(adminConsoleApi.getAiEvent).mockResolvedValue(eventDetail)
-    const w = await mountAt('/admin/sessions/s1', SessionDetailView)
-    expect(adminConsoleApi.getSession).toHaveBeenCalledWith('s1')
-    expect(w.find('h1').text()).toBe('善意的謊言')
-    expect(w.find('[data-testid="session-student"]').text()).toBe('stu1（王小明）')
-    expect(w.findAll('[data-testid="session-message"]').map((m) => m.find('p').text())).toEqual([
-      '你覺得呢？',
-      '可以說謊',
-    ])
-    expect(w.find('[data-testid="session-lookup"]').text()).toContain('引用：你覺得呢？')
-    expect(w.findAll('[data-testid="session-ai-event"]')).toHaveLength(1)
-    // 麵包屑回到 AI 事件列表
-    expect(w.find('a[href="/admin/ai?tab=events"]').exists()).toBe(true)
-    // 在對話頁打開詳細時，不再顯示「查看對話」
-    await w.find('[data-testid="detail-e1"]').trigger('click')
-    await flushPromises()
-    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('送給 AI 的內容')
-    expect(document.querySelector('[data-testid="detail-conversation-link"]')).toBeNull()
   })
 })
