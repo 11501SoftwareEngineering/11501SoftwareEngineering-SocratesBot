@@ -3,7 +3,7 @@ import AppBanner from '@/components/common/AppBanner.vue'
 /**
  * 老師／助教：全班觀點。對應 Figma「P13-1_Teacher_Result」（摘要審閱）、「P13-2_Teacher_Result」（學生報告）、
  * 「P13_StudentReport」（學生報告細節）。
- *   上方：題目、「重新整理摘要」、完成人數／可用報告／觀點群組
+ *   上方：活動標題＋核心問題、「重新整理摘要」、完成人數／可用報告／觀點群組
  *   分頁：摘要審閱｜學生報告（網址 ?tab=reports&group=群組，可以直接分享篩選結果）
  * API：GET /topics/{topicId}/setup（題目）、GET /topics/{topicId}/reports、GET/POST /topics/{topicId}/summary、
  *      GET /topics/{topicId}/conversation-status、POST /topics/{topicId}/end-conversation（後端 #272）
@@ -57,7 +57,10 @@ const setup = useQuery({
   enabled: () => isTeacher.value || (course.value?.my_permissions ?? []).includes('edit_topics'),
   retry: false,
 })
-const title = computed(() => setup.data.value?.setup.core_question ?? topic.value?.title ?? '…')
+// 活動標題當大標；核心問題常常很長，用內文字級放在標題下面。
+// 助教沒有 edit_topics 時拿不到 setup，只顯示標題。
+const activityTitle = computed(() => topic.value?.title ?? setup.data.value?.setup.topic ?? '…')
+const coreQuestion = computed(() => setup.data.value?.setup.core_question ?? '')
 
 const summary = useQuery({
   queryKey: computed(() => summaryKeys.summary(topicId.value)),
@@ -234,8 +237,11 @@ const closeDescription = computed(() =>
       ]"
     />
 
-    <div class="mt-[23px] flex flex-wrap items-center justify-between gap-3">
-      <h2 class="text-h1-title text-foreground">{{ title }}</h2>
+    <div class="mt-[23px] flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0 flex-1 basis-[28rem]">
+        <h2 class="text-h1-title text-foreground">{{ activityTitle }}</h2>
+        <p v-if="coreQuestion" class="mt-2 text-body-lg text-foreground">{{ coreQuestion }}</p>
+      </div>
       <RouterLink
         v-if="topic?.topic_status === 'setup' && can('edit_topics')"
         :to="{ name: 'TeacherActivitySetup', params: { courseId, topicId } }"
