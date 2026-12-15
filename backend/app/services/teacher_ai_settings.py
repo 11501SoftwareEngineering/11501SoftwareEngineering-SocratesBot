@@ -89,14 +89,13 @@ async def openrouter_api_key(
     *,
     course_id: uuid.UUID | None = None,
     topic_id: uuid.UUID | None = None,
-    session_id: uuid.UUID | None = None,
 ) -> str:
     """Return the teacher key or server-attributed credential (pool resolves at dispatch).
 
-    ``course_id``, ``topic_id`` and ``session_id`` are recorded with each call
-    so the admin console can link it to its activity and conversation.
+    ``course_id`` and ``topic_id`` are recorded with each call so the admin
+    console can show its activity.
     """
-    links = {"topic_id": topic_id, "session_id": session_id}
+    links = {"topic_id": topic_id}
     row = await settings_crud.get_settings(db, user_id)
     stored = None if row is None else row.api_key_ciphertext
     if not isinstance(stored, str) or stored == "":
@@ -160,12 +159,10 @@ async def course_api_key(
     course_id: uuid.UUID,
     *,
     topic_id: uuid.UUID | None = None,
-    session_id: uuid.UUID | None = None,
 ) -> str:
     """Resolve the course owner's key, never the caller's billing identity.
 
-    ``topic_id`` / ``session_id`` link the calls to their activity and
-    conversation in the admin console.
+    ``topic_id`` links the calls to their activity in the admin console.
     """
     course = await course_crud.get_course_by_id(db, course_id)
     if course is None:
@@ -175,5 +172,4 @@ async def course_api_key(
         course.created_by,
         course_id=course_id,
         topic_id=topic_id,
-        session_id=session_id,
     )

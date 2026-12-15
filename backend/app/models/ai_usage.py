@@ -36,7 +36,6 @@ class AiUsageEvent(Base):
         Index("ix_ai_usage_started", "started_at"),
         Index("ix_ai_usage_course_started", "course_id", "started_at"),
         Index("ix_ai_usage_topic_started", "topic_id", "started_at"),
-        Index("ix_ai_usage_session_started", "session_id", "started_at"),
         CheckConstraint("status IN ('pending', 'success', 'failed')", name="status"),
     )
     id: Mapped[uuid.UUID] = mapped_column(
@@ -67,13 +66,10 @@ class AiUsageEvent(Base):
     course_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("courses.id", ondelete="SET NULL")
     )
-    # The activity and, for student-side calls, the conversation the call
-    # served. Kept when either is deleted only as a dangling NULL.
+    # The activity the call served; NULL once the activity is deleted. Which
+    # student conversation a call served is not recorded.
     topic_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("topics.id", ondelete="SET NULL")
-    )
-    session_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")
     )
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     # From the OpenRouter response body.

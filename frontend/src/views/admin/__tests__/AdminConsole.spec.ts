@@ -965,7 +965,7 @@ describe('管理員主控台', () => {
     retention_days: 30,
   }
 
-  it('AI 頁分頁二：詳細顯示活動、送給 AI 的內容和回應，不顯示 key、不連到對話', async () => {
+  it('AI 頁分頁二：詳細顯示活動和原始輸入輸出 JSON，不顯示 key、不連到對話', async () => {
     vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
     vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
     vi.mocked(adminConsoleApi.getAiEvent).mockResolvedValue(eventDetail)
@@ -975,17 +975,13 @@ describe('管理員主控台', () => {
     expect(adminConsoleApi.getAiEvent).toHaveBeenCalledWith('e1')
     const dialog = document.querySelector('[role="dialog"]')!
     expect(dialog.textContent).toContain('AI 呼叫詳細')
-    const messages = Array.from(dialog.querySelectorAll('[data-testid="request-message"]'))
-    expect(
-      messages.map((m) => [
-        m.querySelector('span')!.textContent,
-        m.querySelector('pre')!.textContent,
-      ]),
-    ).toEqual([
-      ['系統指示', '你是蘇格拉底式的提問者'],
-      ['輸入', '我覺得可以說謊'],
-    ])
-    expect(dialog.querySelector('[data-testid="response-reply"]')!.textContent).toBe('為什麼？')
+    // 只顯示原始 JSON，不整理成學生畫面的樣子
+    const request = dialog.querySelector('[data-testid="request-raw"]')!.textContent!
+    expect(JSON.parse(request)).toEqual(eventDetail.request_json)
+    const response = dialog.querySelector('[data-testid="response-raw"]')!.textContent!
+    expect(JSON.parse(response)).toEqual(JSON.parse(eventDetail.response_text!))
+    expect(dialog.querySelector('[data-testid="request-message"]')).toBeNull()
+    expect(dialog.querySelector('[data-testid="response-reply"]')).toBeNull()
     expect(dialog.querySelector('[data-testid="fact-topic"]')!.textContent?.trim()).toBe(
       '善意的謊言',
     )

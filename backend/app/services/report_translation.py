@@ -106,7 +106,7 @@ async def translated_report(db, attempt, topic, body: dict, language: str) -> di
     if _valid(cached, texts):
         return _apply(body, paths, cached)
     attempt_id, course_id = attempt.id, topic.course_id
-    topic_id, session_id = topic.id, attempt.session_id
+    topic_id = topic.id
     namespace = hashlib.sha256(
         settings.DATABASE_URL.get_secret_value().encode()
     ).hexdigest()
@@ -140,9 +140,7 @@ async def translated_report(db, attempt, topic, body: dict, language: str) -> di
             try:
                 cached = await cached_result()
                 if cached is None:
-                    key = await course_api_key(
-                        db, course_id, topic_id=topic_id, session_id=session_id
-                    )
+                    key = await course_api_key(db, course_id, topic_id=topic_id)
                     await db.commit()
                     cached = await OpenAIChatClient().complete_object(
                         name="personal_report_translation",

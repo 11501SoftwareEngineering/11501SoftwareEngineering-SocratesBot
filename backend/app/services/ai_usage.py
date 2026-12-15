@@ -61,15 +61,13 @@ class AttributedKey(str):
         course_id: UUID | None = None,
         *,
         topic_id: UUID | None = None,
-        session_id: UUID | None = None,
     ):
         obj = super().__new__(cls, value)
         obj.teacher_id = teacher_id
         obj.source = source
         obj.course_id = course_id
-        # The activity and conversation the call serves, for the admin console.
+        # The activity the call serves, for the admin console.
         obj.topic_id = topic_id
-        obj.session_id = session_id
         return obj
 
 
@@ -100,7 +98,6 @@ async def begin(key: str | None, task: str, model_id: str) -> UUID | None:
             credential_source=key.source,
             course_id=getattr(key, "course_id", None),
             topic_id=getattr(key, "topic_id", None),
-            session_id=getattr(key, "session_id", None),
             status=AiUsageStatus.PENDING.value,
         )
         db.add(row)

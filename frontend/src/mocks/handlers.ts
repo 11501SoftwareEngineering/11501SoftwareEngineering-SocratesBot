@@ -128,9 +128,9 @@ function adminPerson(userId: string) {
 
 /**
  * 事件列表的一列（規則同後端：老師自有 key 的花費只有老師本人看得到；
- * 不帶活動和學生的對話，活動只在詳細裡）
+ * 不帶活動，活動只在詳細裡）
  */
-function adminAiEvent({ teacher_id, course_id, topic_id, session_id, ...event }: DbAiEvent) {
+function adminAiEvent({ teacher_id, course_id, topic_id, ...event }: DbAiEvent) {
   const course = db.courses.find((c) => c.id === course_id)
   const ownKey = event.credential_source === 'teacher'
   return {
@@ -144,7 +144,8 @@ function adminAiEvent({ teacher_id, course_id, topic_id, session_id, ...event }:
 /** 假的原始輸入輸出：照 OpenRouter 的格式產生，內容跟活動、階段對得上 */
 function mockAiPayload(event: DbAiEvent) {
   const topic = db.topics.find((t) => t.id === event.topic_id)
-  const session = db.sessions.find((s) => s.id === event.session_id)
+  // 不記錄是哪一段對話：假資料拿這個活動的第一段對話當作送出的內容
+  const session = db.sessions.find((s) => s.topic_id === event.topic_id)
   const lastStudent = session?.messages.filter((m) => m.sender === 'student').slice(-1)[0]
   const reply =
     event.stage === 'dialogue'

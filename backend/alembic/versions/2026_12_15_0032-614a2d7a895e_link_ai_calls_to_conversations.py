@@ -1,4 +1,4 @@
-"""Link AI calls to their activity and conversation; keep raw payloads.
+"""Link AI calls to their activity; keep raw payloads.
 
 Revision ID: 614a2d7a895e
 Revises: e8107f0bb101
@@ -23,7 +23,6 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     """Upgrade schema."""
     op.add_column("ai_usage_events", sa.Column("topic_id", sa.UUID(), nullable=True))
-    op.add_column("ai_usage_events", sa.Column("session_id", sa.UUID(), nullable=True))
     op.create_foreign_key(
         op.f("fk_ai_usage_events_topic_id_topics"),
         "ai_usage_events",
@@ -32,19 +31,8 @@ def upgrade() -> None:
         ["id"],
         ondelete="SET NULL",
     )
-    op.create_foreign_key(
-        op.f("fk_ai_usage_events_session_id_sessions"),
-        "ai_usage_events",
-        "sessions",
-        ["session_id"],
-        ["id"],
-        ondelete="SET NULL",
-    )
     op.create_index(
         "ix_ai_usage_topic_started", "ai_usage_events", ["topic_id", "started_at"]
-    )
-    op.create_index(
-        "ix_ai_usage_session_started", "ai_usage_events", ["session_id", "started_at"]
     )
     op.create_table(
         "ai_usage_payloads",
@@ -78,17 +66,10 @@ def downgrade() -> None:
     """Downgrade schema."""
     op.drop_index("ix_ai_usage_payloads_created", table_name="ai_usage_payloads")
     op.drop_table("ai_usage_payloads")
-    op.drop_index("ix_ai_usage_session_started", table_name="ai_usage_events")
     op.drop_index("ix_ai_usage_topic_started", table_name="ai_usage_events")
-    op.drop_constraint(
-        op.f("fk_ai_usage_events_session_id_sessions"),
-        "ai_usage_events",
-        type_="foreignkey",
-    )
     op.drop_constraint(
         op.f("fk_ai_usage_events_topic_id_topics"),
         "ai_usage_events",
         type_="foreignkey",
     )
-    op.drop_column("ai_usage_events", "session_id")
     op.drop_column("ai_usage_events", "topic_id")
