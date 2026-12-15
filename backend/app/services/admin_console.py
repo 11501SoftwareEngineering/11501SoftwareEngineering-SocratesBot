@@ -105,7 +105,6 @@ def _ai_event(row: admin_crud.AiEventRow) -> AdminAiEvent:
         total_tokens=row.total_tokens,
         # What a teacher spends on their own key stays private to them.
         cost_usd=_usd(row.cost_usd) if _is_server(row) else None,
-        has_payload=row.has_payload,
     )
 
 

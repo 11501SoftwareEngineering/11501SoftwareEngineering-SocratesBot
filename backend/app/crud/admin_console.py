@@ -14,7 +14,6 @@ from decimal import Decimal
 from sqlalchemy import (
     Select,
     case,
-    exists,
     func,
     literal_column,
     or_,
@@ -490,7 +489,6 @@ class AiEventRow:
     latency_ms: int | None
     total_tokens: int | None
     cost_usd: Decimal | None
-    has_payload: bool
 
 
 @dataclass(frozen=True)
@@ -610,7 +608,6 @@ async def list_ai_teacher_usage(
 
 def _event_select() -> Select:
     event = AiUsageEvent
-    has_payload = exists().where(AiUsagePayload.event_id == event.id)
     return (
         select(
             event.id,
@@ -632,7 +629,6 @@ def _event_select() -> Select:
             event.latency_ms,
             event.total_tokens,
             event.cost_usd,
-            has_payload.label("has_payload"),
         )
         .join(User, User.id == event.teacher_id)
         .outerjoin(Course, Course.id == event.course_id)
@@ -661,7 +657,6 @@ def _to_event_row(row) -> AiEventRow:
         latency_ms=row.latency_ms,
         total_tokens=row.total_tokens,
         cost_usd=row.cost_usd,
-        has_payload=bool(row.has_payload),
     )
 
 

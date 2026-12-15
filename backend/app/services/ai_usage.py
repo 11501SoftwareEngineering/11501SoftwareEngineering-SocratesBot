@@ -6,7 +6,6 @@ after ``AI_PAYLOAD_RETENTION_DAYS`` by ``watch_payload_retention``.
 """
 
 import asyncio
-import json
 import logging
 import re
 from contextvars import ContextVar
@@ -145,6 +144,20 @@ def redact(text: str, secret: str | None = None) -> str:
     return _SECRET_LIKE.sub(REDACTED, text)
 
 
+def _redact_json(value, secret: str | None):
+    # Redact string by string: replacing inside the serialized text could cut
+    # through quotes or field names when a key is short or unusual.
+    if isinstance(value, str):
+        return redact(value, secret)
+    if isinstance(value, dict):
+        return {
+            redact(str(k), secret): _redact_json(v, secret) for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact_json(v, secret) for v in value]
+    return value
+
+
 def payload_fields(
     request_payload: dict,
     response: httpx.Response | None,
@@ -152,9 +165,7 @@ def payload_fields(
     secret: str | None = None,
 ) -> dict:
     """Redacted request body and (truncated) response body of one attempt."""
-    request_json = json.loads(
-        redact(json.dumps(request_payload, ensure_ascii=False), secret)
-    )
+    request_json = _redact_json(request_payload, secret)
     if response is None:
         return {
             "request_json": request_json,
@@ -325,7 +336,10 @@ async def delete_expired_payloads(now: datetime | None = None) -> int:
             delete(AiUsagePayload).where(AiUsagePayload.created_at < cutoff)
         )
         await db.commit()
-        return result.rowcount or 0
+    deleted = result.rowcount or 0
+    if deleted:
+        logger.info("ai_payload_retention_deleted count=%d", deleted)
+    return deleted
 
 
 async def watch_payload_retention() -> None:
@@ -333,8 +347,8 @@ async def watch_payload_retention() -> None:
     while True:
         try:
             await delete_expired_payloads()
-        except Exception:
-            logger.info("ai payload retention sweep failed")
+        except Exception as exc:
+            logger.warning("ai_payload_retention_failed error=%s", type(exc).__name__)
         await asyncio.sleep(RETENTION_SWEEP_SECONDS)
 
 

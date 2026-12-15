@@ -128,7 +128,6 @@ def elevated_client(
             latency_ms=120,
             total_tokens=None,
             cost_usd=None,
-            has_payload=True,
         )
         own_key = dataclasses.replace(
             row,
@@ -518,7 +517,6 @@ def test_ai_events_filters_page_and_stats(
     assert item["credential_source"] == "server"
     # The activity is shown only in the detail; conversations are not linked.
     assert "topic" not in item and "session_id" not in item
-    assert item["has_payload"] is True
     own_key, system_key = body["items"][1:]
     assert (own_key["total_tokens"], own_key["cost_usd"]) == (900, None)
     assert (system_key["total_tokens"], system_key["cost_usd"]) == (900, 0.3)
@@ -642,7 +640,6 @@ def _event_row(**overrides) -> admin_crud.AiEventRow:
         "latency_ms": 700,
         "total_tokens": 900,
         "cost_usd": Decimal("0.3"),
-        "has_payload": True,
     }
     return admin_crud.AiEventRow(**{**values, **overrides})
 
@@ -708,7 +705,7 @@ def test_ai_event_detail_after_retention(
     elevated_client: TestClient, store: FakeStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     headers = _admin_headers(elevated_client, store)
-    row = _event_row(has_payload=False)
+    row = _event_row()
 
     async def fake_get_ai_event(_db, _event_id):
         return row, None

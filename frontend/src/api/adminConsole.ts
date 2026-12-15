@@ -112,8 +112,6 @@ export interface AdminAiEvent {
   total_tokens: number | null
   /** 老師自有 key 的呼叫一律是 null（花費只有老師本人看得到） */
   cost_usd: number | null
-  /** 原始輸入輸出還在（保留期限內） */
-  has_payload: boolean
 }
 
 export interface AdminTopicRef {

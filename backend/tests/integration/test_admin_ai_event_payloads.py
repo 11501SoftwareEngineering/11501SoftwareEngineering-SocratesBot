@@ -97,7 +97,6 @@ def test_ai_calls_link_to_activities_and_keep_payloads() -> None:
                 assert found is not None
                 row, payload = found
                 assert (row.topic_id, row.topic_title) == (topic_id, "Who decides")
-                assert row.has_payload is True
                 assert payload is not None
                 assert "fake-attempt-credential" not in str(payload.request_json)
                 assert "Because." in str(payload.request_json)
@@ -117,7 +116,7 @@ def test_ai_calls_link_to_activities_and_keep_payloads() -> None:
             assert await ai_usage.delete_expired_payloads() >= 1
             async with AsyncSessionLocal() as db:
                 row, payload = await admin_crud.get_ai_event(db, event_id)
-                assert payload is None and row.has_payload is False
+                assert row.id == event_id and payload is None
 
                 # Deleting the activity keeps the call, unlinked.
                 await db.execute(delete(Topic).where(Topic.id == topic_id))
