@@ -431,6 +431,8 @@ export default {
         teacher: 'Compte de l’enseignant',
         requests: 'Appels',
         tokens: 'Tokens au total',
+        teacherTokens: 'Tokens clé personnelle',
+        serverTokens: 'Tokens clé système',
         serverCost: 'Coût clé système',
         ownKey: 'Clé API personnelle',
         apiKeySet: 'Configurée',

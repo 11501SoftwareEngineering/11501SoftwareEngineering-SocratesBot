@@ -604,6 +604,10 @@ describe('假後端：管理員主控台', () => {
       ),
     ).toBe(true)
     expect(lin.stats).not.toHaveProperty('teacher_cost_usd')
+    // tokens 依 key 分開：林老師只用系統 key
+    expect(lin.stats).not.toHaveProperty('total_tokens')
+    expect(lin.stats.teacher_tokens).toBe(0)
+    expect(lin.stats.server_tokens).toBeGreaterThan(0)
 
     const { data: all } = await call('/admin/ai/events?page_size=100', { token })
     // 老師自有 key 的呼叫：tokens 照常給，成本不給管理員看

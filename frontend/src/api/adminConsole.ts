@@ -117,7 +117,9 @@ export interface AdminAiEvent {
 /** 符合篩選條件的所有事件的統計（不只目前這一頁） */
 export interface AdminAiEventStats {
   request_count: number
-  total_tokens: number | null
+  /** 老師自有 key 和系統 key 各自的 tokens */
+  teacher_tokens: number | null
+  server_tokens: number | null
   /** 只算系統 key */
   server_cost_usd: number | null
   failed_count: number

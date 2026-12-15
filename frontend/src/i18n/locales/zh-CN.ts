@@ -419,6 +419,8 @@ export default {
         teacher: '老师账号',
         requests: '调用次数',
         tokens: '总 tokens',
+        teacherTokens: '自有 key tokens',
+        serverTokens: '系统 key tokens',
         serverCost: '系统 key 成本',
         ownKey: '自有 API key',
         apiKeySet: '已设置',

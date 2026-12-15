@@ -201,7 +201,9 @@ class AdminAiEventStats(BaseModel):
     """Totals over every event matching the filters (not just this page)."""
 
     request_count: int
-    total_tokens: int | None
+    # Tokens on the teachers' own keys and on the system key.
+    teacher_tokens: int | None
+    server_tokens: int | None
     # System-key calls only.
     server_cost_usd: float | None
     failed_count: int

@@ -424,6 +424,8 @@ export default {
         teacher: '老師帳號',
         requests: '呼叫次數',
         tokens: '總 tokens',
+        teacherTokens: '自有 key tokens',
+        serverTokens: '系統 key tokens',
         serverCost: '系統 key 成本',
         ownKey: '自有 API key',
         apiKeySet: '已設定',

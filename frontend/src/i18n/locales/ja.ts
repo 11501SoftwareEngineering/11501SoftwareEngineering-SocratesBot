@@ -427,6 +427,8 @@ export default {
         teacher: '教師アカウント',
         requests: '呼び出し回数',
         tokens: '合計トークン',
+        teacherTokens: '自身のキーのトークン',
+        serverTokens: 'システムキーのトークン',
         serverCost: 'システムキー費用',
         ownKey: '自分の API キー',
         apiKeySet: '設定済み',

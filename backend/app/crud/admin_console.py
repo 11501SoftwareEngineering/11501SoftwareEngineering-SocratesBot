@@ -484,7 +484,9 @@ class AiEventRow:
 @dataclass(frozen=True)
 class AiEventStats:
     request_count: int
-    total_tokens: int | None
+    # Tokens by key source; cost for system-key calls only.
+    teacher_tokens: int | None
+    server_tokens: int | None
     server_cost_usd: Decimal | None
     failed_count: int
     completed_count: int
@@ -508,9 +510,12 @@ def _usage_columns():
     """Calls and tokens for every key; cost for system-key calls only."""
     event = AiUsageEvent
     server = event.credential_source == "server"
+    teacher = event.credential_source == "teacher"
     return (
         func.count().label("request_count"),
         _known_sum(event.total_tokens).label("total_tokens"),
+        _known_sum(event.total_tokens, where=teacher).label("teacher_tokens"),
+        _known_sum(event.total_tokens, where=server).label("server_tokens"),
         _known_sum(event.cost_usd, where=server).label("server_cost_usd"),
         func.count().filter(event.status == "failed").label("failed_count"),
         func.count()
@@ -617,7 +622,8 @@ async def list_ai_events(
     totals = (await db.execute(select(*_usage_columns()).where(*where))).one()
     stats = AiEventStats(
         request_count=int(totals.request_count),
-        total_tokens=totals.total_tokens,
+        teacher_tokens=totals.teacher_tokens,
+        server_tokens=totals.server_tokens,
         server_cost_usd=totals.server_cost_usd,
         failed_count=int(totals.failed_count),
         completed_count=int(totals.completed_count),

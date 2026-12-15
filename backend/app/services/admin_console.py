@@ -160,7 +160,8 @@ async def list_ai_events(
         page_size=page_size,
         stats=AdminAiEventStats(
             request_count=stats.request_count,
-            total_tokens=stats.total_tokens,
+            teacher_tokens=stats.teacher_tokens,
+            server_tokens=stats.server_tokens,
             server_cost_usd=_usd(stats.server_cost_usd),
             failed_count=stats.failed_count,
             failure_rate=_failure_rate(stats.failed_count, stats.completed_count),

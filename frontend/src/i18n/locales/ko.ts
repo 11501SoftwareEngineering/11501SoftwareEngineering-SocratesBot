@@ -427,6 +427,8 @@ export default {
         teacher: '교사 계정',
         requests: '호출 횟수',
         tokens: '총 토큰',
+        teacherTokens: '본인 키 토큰',
+        serverTokens: '시스템 키 토큰',
         serverCost: '시스템 키 비용',
         ownKey: '본인 API 키',
         apiKeySet: '설정됨',

@@ -563,7 +563,8 @@ describe('管理員主控台', () => {
     page_size: 20,
     stats: {
       request_count: 41,
-      total_tokens: 12000,
+      teacher_tokens: 3000,
+      server_tokens: 12000,
       server_cost_usd: 0.25,
       failed_count: 20,
       failure_rate: 0.5,
@@ -669,7 +670,10 @@ describe('管理員主控台', () => {
     const w = await mountAt('/admin/ai?tab=events', AiUsageView)
     expect(adminConsoleApi.getAiEvents).toHaveBeenCalledWith({ page: 1, page_size: 20 })
     expect(w.find('[data-testid="stat-requests"]').text()).toBe('41')
-    expect(w.find('[data-testid="stat-tokens"]').text()).toBe('12,000')
+    // tokens 依 key 分開；成本只有系統 key
+    expect(w.find('[data-testid="stat-teacherTokens"]').text()).toBe('3,000')
+    expect(w.find('[data-testid="stat-serverTokens"]').text()).toBe('12,000')
+    expect(w.find('[data-testid="stat-tokens"]').exists()).toBe(false)
     expect(w.find('[data-testid="stat-serverCost"]').text()).toBe('US$0.25')
     expect(w.find('[data-testid="stat-teacherCost"]').exists()).toBe(false)
     // 老師自有 key 的呼叫：tokens 照常顯示，成本格留白；不顯示用的是哪一種 key
