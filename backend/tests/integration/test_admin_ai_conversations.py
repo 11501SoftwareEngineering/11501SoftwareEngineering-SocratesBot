@@ -1,4 +1,4 @@
-"""Integration: AI calls linked to conversations, raw payloads and retention."""
+"""Integration: AI calls linked to activities, raw payloads and retention."""
 
 from __future__ import annotations
 
@@ -11,14 +11,13 @@ import pytest
 from sqlalchemy import delete, select, update
 
 from app.core.database import AsyncSessionLocal, engine
-from app.core.enums import SessionStatus, UserRole
+from app.core.enums import UserRole
 from app.core.migration import run_migrations
 from app.crud import admin_console as admin_crud
 from app.crud import course as course_crud
 from app.crud import user as user_crud
 from app.models.ai_usage import AiUsageEvent, AiUsagePayload
 from app.models.course import Course
-from app.models.session import Session
 from app.models.topic import Topic
 from app.models.user import User
 from app.services import ai_usage
@@ -31,7 +30,7 @@ PROVIDER_BODY = {
 
 
 @pytest.mark.integration
-def test_ai_calls_link_to_conversations_and_keep_payloads() -> None:
+def test_ai_calls_link_to_activities_and_keep_payloads() -> None:
     async def _run() -> None:
         await engine.dispose()
         await run_migrations()
@@ -45,13 +44,7 @@ def test_ai_calls_link_to_conversations_and_keep_payloads() -> None:
                 password="password1",
                 role=UserRole.TEACHER,
             )
-            student = await user_crud.create_user(
-                db,
-                account_id=f"adm-c-s-{suffix}",
-                name="Conversation Student",
-                password="password1",
-            )
-            teacher_id, student_id = teacher.id, student.id
+            teacher_id = teacher.id
             course = await course_crud.create_course_with_instructor(
                 db,
                 name=f"Conversation Course {suffix}",
@@ -65,14 +58,7 @@ def test_ai_calls_link_to_conversations_and_keep_payloads() -> None:
             )
             db.add(topic)
             await db.flush()
-            session = Session(
-                topic_id=topic.id,
-                user_id=student_id,
-                status=SessionStatus.IN_PROGRESS.value,
-            )
-            db.add(session)
-            await db.flush()
-            topic_id, session_id = topic.id, session.id
+            topic_id = topic.id
             await db.commit()
 
         key = ai_usage.AttributedKey(
@@ -81,7 +67,6 @@ def test_ai_calls_link_to_conversations_and_keep_payloads() -> None:
             "teacher",
             course_id,
             topic_id=topic_id,
-            session_id=session_id,
         )
         event_id = await ai_usage.begin(key, "dialogue_reply", "test-model")
         await ai_usage.finish(
@@ -113,8 +98,6 @@ def test_ai_calls_link_to_conversations_and_keep_payloads() -> None:
                 row, payload = found
                 assert (row.topic_id, row.topic_title) == (topic_id, "Who decides")
                 assert row.has_payload is True
-                linked = await db.get(AiUsageEvent, event_id)
-                assert linked.session_id == session_id
                 assert payload is not None
                 assert "fake-attempt-credential" not in str(payload.request_json)
                 assert "Because." in str(payload.request_json)
@@ -123,7 +106,6 @@ def test_ai_calls_link_to_conversations_and_keep_payloads() -> None:
 
                 setup_row = await db.get(AiUsageEvent, setup_id)
                 assert setup_row.topic_id == topic_id
-                assert setup_row.session_id is None
 
                 # Retention removes the payload but keeps the usage row.
                 await db.execute(
@@ -137,12 +119,12 @@ def test_ai_calls_link_to_conversations_and_keep_payloads() -> None:
                 row, payload = await admin_crud.get_ai_event(db, event_id)
                 assert payload is None and row.has_payload is False
 
-                # Deleting the conversation keeps the call, unlinked.
-                await db.execute(delete(Session).where(Session.id == session_id))
+                # Deleting the activity keeps the call, unlinked.
+                await db.execute(delete(Topic).where(Topic.id == topic_id))
                 await db.commit()
                 kept = await db.get(AiUsageEvent, event_id)
                 await db.refresh(kept)
-                assert kept.session_id is None and kept.topic_id == topic_id
+                assert kept.topic_id is None
         finally:
             async with AsyncSessionLocal() as db:
                 await db.execute(
@@ -155,9 +137,7 @@ def test_ai_calls_link_to_conversations_and_keep_payloads() -> None:
                 )
                 assert list(remaining) == []
                 await db.execute(delete(Course).where(Course.id == course_id))
-                await db.execute(
-                    delete(User).where(User.id.in_([teacher_id, student_id]))
-                )
+                await db.execute(delete(User).where(User.id == teacher_id))
                 await db.commit()
             await engine.dispose()
 

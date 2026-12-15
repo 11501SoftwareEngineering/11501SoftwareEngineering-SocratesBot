@@ -143,8 +143,6 @@ export interface DbAiEvent {
   teacher_id: string
   course_id: string | null
   topic_id: string | null
-  /** 學生端（對話、報告）的呼叫才有 */
-  session_id: string | null
   stage: UsageStage
   task: string
   model_id: string
@@ -172,7 +170,7 @@ export interface DbModel {
  * 管理員 AI 事件的假資料：王老師（有自己的 key，偶爾用系統 key）、林老師（只用系統 key）；
  * 陳老師沒有課程、沒有呼叫，用來看「沒有用量也列出來」。
  * 用固定規則產生（不用 Math.random），每次重整都一樣；約每 9 小時一筆，最新的一筆還在進行中。
- * 每筆都連到課程裡的一個活動；哲學課（善意的謊言）的對話、報告呼叫再連到學生的對話 ss-t-lie-1～8。
+ * 每筆都連到課程裡的一個活動（不記錄是哪一段學生對話）。
  */
 function seedAiEvents(): DbAiEvent[] {
   const stages: UsageStage[] = [
@@ -211,14 +209,12 @@ function seedAiEvents(): DbAiEvent[] {
     const source = lin || i % 4 === 0 ? 'server' : 'teacher'
     const model = MODELS[lin ? 2 : i % 7 === 0 ? 1 : 0]!
     const courseId = lin ? 'c-ethic' : i % 2 ? 'c-phil' : 'c-civic'
-    const studentSide = stage === 'dialogue' || stage === 'report'
     return {
       id: `ai-${i}`,
       started_at: new Date(latest - i * 9 * 3600_000).toISOString(),
       teacher_id: lin ? 'u-lin' : 'u-wang',
       course_id: courseId,
       topic_id: topicOf[courseId]!,
-      session_id: courseId === 'c-phil' && studentSide ? `ss-t-lie-${1 + (i % 8)}` : null,
       has_payload: i < 80,
       stage,
       task: tasks[stage],

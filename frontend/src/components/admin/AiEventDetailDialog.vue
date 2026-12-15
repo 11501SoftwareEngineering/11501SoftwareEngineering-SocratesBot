@@ -3,8 +3,7 @@
  * 管理員：一次 AI 呼叫的詳細內容（從事件列表打開）。
  *   上方：時間、老師、課程、活動、階段／任務、模型、狀態、耗時、tokens、成本
  *   不顯示用的是哪一種 key、不連到學生的對話；老師自有 key 的呼叫不列成本
- *   送給 AI 的內容：messages 依角色分段（系統指示、輸入、AI），其他參數（model、max_tokens…）收在下面
- *   AI 回應：先顯示回覆內容（choices[0].message.content），完整回應收在「完整回應」裡
+ *   下方只顯示原始內容：送給 AI 的 JSON 和 AI 回傳的原始回應，不整理成學生畫面看到的樣子
  *   原始內容只保留 retention_days 天，過期後顯示提示；金鑰一律已遮蔽
  * eventId 有值就打開；關掉時設回 null。
  * API：GET /admin/ai/events/{id}
@@ -37,56 +36,22 @@ const detail = useQuery({
 })
 const event = computed(() => detail.data.value)
 
-const ROLES = ['system', 'developer', 'user', 'assistant'] as const
-const roleLabel = (role: unknown) =>
-  typeof role === 'string' && (ROLES as readonly string[]).includes(role)
-    ? t(`adminConsole.ai.detail.roles.${role}`)
-    : String(role)
+const pretty = (value: unknown) => JSON.stringify(value, null, 2)
 
-const pretty = (value: unknown) =>
-  typeof value === 'string' ? value : JSON.stringify(value, null, 2)
-
-/** messages 的 content 可能是字串或多段內容（[{type:'text', text}]） */
-function contentText(content: unknown): string {
-  if (typeof content === 'string') return content
-  if (Array.isArray(content)) {
-    return content
-      .map((part) =>
-        part && typeof part === 'object' && 'text' in part ? String(part.text) : pretty(part),
-      )
-      .join('\n')
-  }
-  return pretty(content)
-}
-
-const messages = computed(() => {
-  const list = event.value?.request_json?.messages
-  if (!Array.isArray(list)) return []
-  return list.map((message, index) => ({
-    key: index,
-    role: roleLabel(message?.role),
-    text: contentText(message?.content),
-  }))
+/** 送給 AI 的原始 JSON，照原樣排版（不整理成學生畫面的樣子） */
+const request = computed(() => {
+  const body = event.value?.request_json
+  return body ? pretty(body) : null
 })
 
-/** messages 以外的參數（model、max_tokens、response_format…） */
-const requestOptions = computed(() => {
-  const request = event.value?.request_json
-  if (!request) return null
-  const rest = Object.fromEntries(Object.entries(request).filter(([key]) => key !== 'messages'))
-  return Object.keys(rest).length ? pretty(rest) : null
-})
-
-/** 回應是 JSON 就排版，並把回覆內容拿出來；不是 JSON 就原樣顯示 */
+/** AI 的原始回應：是 JSON 就排版，不是就原樣顯示 */
 const response = computed(() => {
   const text = event.value?.response_text
   if (text == null) return null
   try {
-    const body = JSON.parse(text)
-    const reply = body?.choices?.[0]?.message?.content
-    return { reply: typeof reply === 'string' ? reply : null, raw: pretty(body) }
+    return pretty(JSON.parse(text))
   } catch {
-    return { reply: null, raw: text }
+    return text
   }
 })
 
@@ -176,21 +141,7 @@ const blockClass =
               <h3 id="ai-detail-request" class="text-body-lg font-bold text-foreground">
                 {{ t('adminConsole.ai.detail.request') }}
               </h3>
-              <div
-                v-for="message in messages"
-                :key="message.key"
-                class="flex flex-col gap-1"
-                data-testid="request-message"
-              >
-                <span class="text-body font-bold text-muted-foreground">{{ message.role }}</span>
-                <pre :class="blockClass">{{ message.text }}</pre>
-              </div>
-              <details v-if="requestOptions">
-                <summary class="cursor-pointer text-body text-muted-foreground">
-                  {{ t('adminConsole.ai.detail.requestOptions') }}
-                </summary>
-                <pre :class="[blockClass, 'mt-2']">{{ requestOptions }}</pre>
-              </details>
+              <pre :class="blockClass" data-testid="request-raw">{{ request }}</pre>
             </section>
 
             <section class="flex flex-col gap-3" aria-labelledby="ai-detail-response">
@@ -201,20 +152,7 @@ const blockClass =
                 {{ t('adminConsole.ai.detail.noResponse') }}
               </p>
               <template v-else>
-                <div v-if="response.reply !== null" class="flex flex-col gap-1">
-                  <span class="text-body font-bold text-muted-foreground">
-                    {{ t('adminConsole.ai.detail.reply') }}
-                  </span>
-                  <pre :class="blockClass" data-testid="response-reply">{{ response.reply }}</pre>
-                </div>
-                <details :open="response.reply === null">
-                  <summary class="cursor-pointer text-body text-muted-foreground">
-                    {{ t('adminConsole.ai.detail.rawResponse') }}
-                  </summary>
-                  <pre :class="[blockClass, 'mt-2']" data-testid="response-raw">{{
-                    response.raw
-                  }}</pre>
-                </details>
+                <pre :class="blockClass" data-testid="response-raw">{{ response }}</pre>
                 <p v-if="event.response_truncated" class="text-caption text-muted-foreground">
                   {{ t('adminConsole.ai.detail.truncated') }}
                 </p>

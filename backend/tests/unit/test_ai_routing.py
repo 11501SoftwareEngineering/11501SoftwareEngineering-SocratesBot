@@ -306,8 +306,5 @@ async def test_background_key_lookup_uses_course_and_rejects_missing_topic(
         lookup.assert_not_awaited()
     else:
         assert await runner._api_key(uuid4()) == "teacher-secret"
-        # The calls are linked to their activity (and conversation, for reports).
-        links = {"topic_id": topic.id}
-        if runner is report_runner:
-            links["session_id"] = session.id
-        lookup.assert_awaited_once_with(db, topic.course_id, **links)
+        # The calls are linked to their activity, never to a conversation.
+        lookup.assert_awaited_once_with(db, topic.course_id, topic_id=topic.id)

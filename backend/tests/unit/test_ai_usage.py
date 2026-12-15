@@ -475,20 +475,19 @@ async def test_unattributed_attempt_forgets_the_previous_one():
     assert ai_usage._last_event.get() is None
 
 
-async def test_begin_records_topic_and_session(monkeypatch):
+async def test_begin_records_the_activity_but_no_conversation(monkeypatch):
     added = []
     db = AsyncMock()
     db.__aenter__.return_value = db
     db.add = lambda row: (setattr(row, "id", uuid4()), added.append(row))
     monkeypatch.setattr(ai_usage, "AsyncSessionLocal", lambda: db)
-    topic_id, session_id = uuid4(), uuid4()
-    key = AttributedKey(
-        "sk-private", uuid4(), "server", topic_id=topic_id, session_id=session_id
-    )
+    topic_id = uuid4()
+    key = AttributedKey("sk-private", uuid4(), "server", topic_id=topic_id)
 
     await ai_usage.begin(key, "dialogue_status", "m")
 
-    assert (added[0].topic_id, added[0].session_id) == (topic_id, session_id)
+    assert added[0].topic_id == topic_id
+    assert not hasattr(added[0], "session_id")
 
 
 async def test_attach_topic_links_only_this_contexts_attempts(monkeypatch):
