@@ -95,7 +95,6 @@ async def openrouter_api_key(
     ``course_id`` and ``topic_id`` are recorded with each call so the admin
     console can show its activity.
     """
-    links = {"topic_id": topic_id}
     row = await settings_crud.get_settings(db, user_id)
     stored = None if row is None else row.api_key_ciphertext
     if not isinstance(stored, str) or stored == "":
@@ -104,11 +103,15 @@ async def openrouter_api_key(
             user_id,
             "server",
             course_id,
-            **links,
+            topic_id=topic_id,
         )
     try:
         return AttributedKey(
-            decrypt_api_key(stored), user_id, "teacher", course_id, **links
+            decrypt_api_key(stored),
+            user_id,
+            "teacher",
+            course_id,
+            topic_id=topic_id,
         )
     except RuntimeError:
         raise HTTPException(

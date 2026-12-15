@@ -1,6 +1,6 @@
 """Admin console: accounts (create, rename, reset, delete), courses (view,
-remove members, delete), AI teacher usage, AI events with their raw payloads,
-and the conversations they belong to."""
+remove members, delete), AI teacher usage, and AI events with their activity
+and raw payloads."""
 
 from __future__ import annotations
 
