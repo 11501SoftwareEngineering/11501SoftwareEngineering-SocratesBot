@@ -541,6 +541,21 @@ def test_payload_fields_redact_keys_and_truncate(monkeypatch):
     assert request["note"] == "server-pool-key and own-teacher-key"  # not mutated
 
 
+def test_payload_fields_keep_the_structure_with_an_odd_key(monkeypatch):
+    # A key with a quote, or one that is short, must not cut the JSON apart.
+    monkeypatch.setattr(ai_usage, "_configured_secrets", lambda: ['"'])
+    request = {"model": "m", "temperature": 0.2, "messages": [{"content": 'say "hi"'}]}
+
+    fields = ai_usage.payload_fields(request, None, secret="m")
+
+    r = ai_usage.REDACTED
+    assert fields["request_json"] == {
+        f"{r}odel": r,
+        f"te{r}perature": 0.2,
+        f"{r}essages": [{"content": f"say {r}hi{r}"}],
+    }
+
+
 def test_payload_fields_without_a_response_keep_the_request():
     fields = ai_usage.payload_fields({"model": "m"}, None)
     assert fields == {

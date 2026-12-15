@@ -130,7 +130,7 @@ function adminPerson(userId: string) {
  * 事件列表的一列（規則同後端：老師自有 key 的花費只有老師本人看得到；
  * 不帶活動，活動只在詳細裡）
  */
-function adminAiEvent({ teacher_id, course_id, topic_id, ...event }: DbAiEvent) {
+function adminAiEvent({ teacher_id, course_id, topic_id, has_payload, ...event }: DbAiEvent) {
   const course = db.courses.find((c) => c.id === course_id)
   const ownKey = event.credential_source === 'teacher'
   return {

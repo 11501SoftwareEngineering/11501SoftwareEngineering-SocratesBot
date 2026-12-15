@@ -200,8 +200,6 @@ class AdminAiEvent(BaseModel):
     total_tokens: int | None
     # Null for calls on the teacher's own key (private to the teacher).
     cost_usd: float | None
-    # Whether the raw request/response is still kept (see AdminAiEventDetail).
-    has_payload: bool
 
 
 class AdminAiEventStats(BaseModel):
