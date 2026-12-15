@@ -96,7 +96,7 @@ function aiTotals(events: DbAiEvent[]) {
 
 /** 事件列表的統計：tokens 依 key 分開，不給總 tokens（同後端） */
 function eventStats(events: DbAiEvent[]) {
-  const { total_tokens, ...stats } = aiTotals(events)
+  const { total_tokens: _totalTokens, ...stats } = aiTotals(events)
   return stats
 }
 
@@ -788,7 +788,11 @@ export const handlers = [
       const mine = events.filter((e) => e.teacher_id === id)
       const settings = db.aiSettings.find((s) => s.user_id === id)
       // 老師使用狀況只給總 tokens；依 key 分開的 tokens 是事件列表的統計
-      const { teacher_tokens, server_tokens, ...totals } = aiTotals(mine)
+      const {
+        teacher_tokens: _teacherTokens,
+        server_tokens: _serverTokens,
+        ...totals
+      } = aiTotals(mine)
       return {
         teacher: adminPerson(id),
         api_key_configured: Boolean(settings?.api_key),
