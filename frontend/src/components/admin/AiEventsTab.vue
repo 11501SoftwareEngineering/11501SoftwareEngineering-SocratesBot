@@ -120,9 +120,9 @@ const tiles = computed(() => {
       value: formatCount(s?.request_count),
     },
     {
-      key: 'serverTokens',
-      label: t('adminConsole.ai.columns.serverTokens'),
-      value: formatCount(s?.server_tokens),
+      key: 'tokens',
+      label: t('adminConsole.ai.columns.tokens'),
+      value: formatCount(s?.total_tokens),
     },
     {
       key: 'serverCost',
@@ -272,23 +272,18 @@ const statusClass = (value: AdminAiStatus) =>
                   {{ errorReasonLabel(event.error_reason) }}
                 </span>
               </td>
-              <!-- 老師自有 key 的用量只有老師本人看得到 -->
-              <template v-if="event.credential_source === 'teacher'">
-                <td
-                  v-for="cell in ['tokens', 'cost']"
-                  :key="cell"
-                  :class="[tableClass.td, 'text-muted-foreground']"
-                  :title="t('adminConsole.ai.ownKeyUsageHidden')"
-                  :data-testid="`hidden-${cell}-${event.id}`"
-                >
-                  <span aria-hidden="true">—</span>
-                  <span class="sr-only">{{ t('adminConsole.ai.ownKeyUsageHidden') }}</span>
-                </td>
-              </template>
-              <template v-else>
-                <td :class="tableClass.td">{{ formatCount(event.total_tokens) }}</td>
-                <td :class="tableClass.td">{{ formatUsd(event.cost_usd, 4) }}</td>
-              </template>
+              <td :class="tableClass.td">{{ formatCount(event.total_tokens) }}</td>
+              <!-- 老師自有 key 的花費只有老師本人看得到 -->
+              <td
+                v-if="event.credential_source === 'teacher'"
+                :class="[tableClass.td, 'text-muted-foreground']"
+                :title="t('adminConsole.ai.ownKeyCostHidden')"
+                :data-testid="`hidden-cost-${event.id}`"
+              >
+                <span aria-hidden="true">—</span>
+                <span class="sr-only">{{ t('adminConsole.ai.ownKeyCostHidden') }}</span>
+              </td>
+              <td v-else :class="tableClass.td">{{ formatUsd(event.cost_usd, 4) }}</td>
               <td :class="tableClass.td">{{ formatLatency(event.latency_ms) }}</td>
             </tr>
           </tbody>

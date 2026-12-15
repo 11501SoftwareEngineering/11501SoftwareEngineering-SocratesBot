@@ -2,8 +2,8 @@
 /**
  * 管理員 AI 頁的分頁一「老師使用狀況」：每位老師一列（含沒設定 API、沒用過的老師）。
  *   老師欄顯示帳號；點下去切到事件列表並篩選這位老師
- *   欄位：呼叫次數、系統 key tokens、系統 key 成本、自有 API key（已設定／尚未設定）、失敗率、最後使用時間
- *   tokens 與成本只算系統 key；老師自有 key 的用量只有老師本人看得到，這裡不顯示
+ *   欄位：呼叫次數、總 tokens、系統 key 成本、自有 API key（已設定／尚未設定）、失敗率、最後使用時間
+ *   成本只算系統 key；老師自有 key 的花費只有老師本人看得到，這裡不顯示
  *   點表頭排序，再點一次反過來；沒有資料（—）的永遠排最後
  * 日期範圍（預設全部時間）和排序都放在網址（?from=&to=&sort=&dir=）。
  * API：GET /admin/ai/teachers
@@ -31,7 +31,7 @@ const to = query.text('to')
 const SORT_KEYS = [
   'teacher',
   'request_count',
-  'server_tokens',
+  'total_tokens',
   'server_cost_usd',
   'api_key_configured',
   'failure_rate',
@@ -72,7 +72,7 @@ const rows = computed(() => {
 const columns = computed(() => [
   { key: 'teacher' as const, label: t('adminConsole.ai.columns.teacher') },
   { key: 'request_count' as const, label: t('adminConsole.ai.columns.requests') },
-  { key: 'server_tokens' as const, label: t('adminConsole.ai.columns.serverTokens') },
+  { key: 'total_tokens' as const, label: t('adminConsole.ai.columns.tokens') },
   { key: 'server_cost_usd' as const, label: t('adminConsole.ai.columns.serverCost') },
   { key: 'api_key_configured' as const, label: t('adminConsole.ai.columns.ownKey') },
   { key: 'failure_rate' as const, label: t('adminConsole.ai.columns.failureRate') },
@@ -174,7 +174,7 @@ const eventsLink = (row: AdminAiTeacherRow) => ({
                 </RouterLink>
               </th>
               <td :class="tableClass.td">{{ formatCount(row.request_count) }}</td>
-              <td :class="tableClass.td">{{ formatCount(row.server_tokens) }}</td>
+              <td :class="tableClass.td">{{ formatCount(row.total_tokens) }}</td>
               <td :class="tableClass.td">{{ formatUsd(row.server_cost_usd) }}</td>
               <td :class="tableClass.td" data-testid="own-key">
                 <template v-if="row.api_key_configured">

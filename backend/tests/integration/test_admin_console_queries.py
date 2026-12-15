@@ -223,8 +223,8 @@ def test_admin_console_queries() -> None:
             }
             mine = usage[teacher_id]
             assert mine.api_key_configured is True
-            # Tokens and cost count system-key calls only.
-            assert (mine.request_count, mine.server_tokens) == (4, 100)
+            # Tokens count every key; cost counts system-key calls only.
+            assert (mine.request_count, mine.total_tokens) == (4, 150)
             assert mine.server_cost_usd == Decimal("0.1")
             assert (mine.failed_count, mine.completed_count) == (1, 3)
             assert mine.last_used_at == day + timedelta(minutes=3)
@@ -258,7 +258,7 @@ def test_admin_console_queries() -> None:
                 day + timedelta(minutes=2),
             ]
             assert events[0].course_name == f"Admin Query Course {suffix}"
-            assert stats.request_count == 4 and stats.server_tokens == 100
+            assert stats.request_count == 4 and stats.total_tokens == 150
             failed, failed_stats = await admin_crud.list_ai_events(
                 db,
                 start=None,
@@ -282,8 +282,8 @@ def test_admin_console_queries() -> None:
                 limit=10,
             )
             assert len(report) == 1
-            # Only an own-key call: no system-key usage to show.
-            assert (report_stats.server_tokens, report_stats.server_cost_usd) == (0, 0)
+            # Only an own-key call: its tokens count, its cost is not shown.
+            assert (report_stats.total_tokens, report_stats.server_cost_usd) == (50, 0)
             other_course, _ = await admin_crud.list_ai_events(
                 db,
                 start=None,

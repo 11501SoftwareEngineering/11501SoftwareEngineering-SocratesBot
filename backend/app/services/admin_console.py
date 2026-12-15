@@ -93,7 +93,7 @@ async def list_ai_teachers(
             ),
             api_key_configured=row.api_key_configured,
             request_count=row.request_count,
-            server_tokens=row.server_tokens,
+            total_tokens=row.total_tokens,
             server_cost_usd=_usd(row.server_cost_usd),
             failed_count=row.failed_count,
             failure_rate=_failure_rate(row.failed_count, row.completed_count),
@@ -149,8 +149,8 @@ async def list_ai_events(
                 error_reason=row.error_reason,
                 http_status=row.http_status,
                 latency_ms=row.latency_ms,
-                # A teacher's own-key usage stays private to the teacher.
-                total_tokens=row.total_tokens if _is_server(row) else None,
+                total_tokens=row.total_tokens,
+                # What a teacher spends on their own key stays private to them.
                 cost_usd=_usd(row.cost_usd) if _is_server(row) else None,
             )
             for row in rows
@@ -160,7 +160,7 @@ async def list_ai_events(
         page_size=page_size,
         stats=AdminAiEventStats(
             request_count=stats.request_count,
-            server_tokens=stats.server_tokens,
+            total_tokens=stats.total_tokens,
             server_cost_usd=_usd(stats.server_cost_usd),
             failed_count=stats.failed_count,
             failure_rate=_failure_rate(stats.failed_count, stats.completed_count),
