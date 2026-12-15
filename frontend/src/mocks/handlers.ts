@@ -80,15 +80,24 @@ function aiTotals(events: DbAiEvent[]) {
     return rows.reduce((n, e) => n + (pick(e) ?? 0), 0)
   }
   const server = (e: DbAiEvent) => e.credential_source === 'server'
+  const teacher = (e: DbAiEvent) => e.credential_source === 'teacher'
   const failed = events.filter((e) => e.status === 'failed').length
   const completed = events.filter((e) => e.status !== 'pending').length
   return {
     request_count: events.length,
     total_tokens: known((e) => e.total_tokens),
+    teacher_tokens: known((e) => e.total_tokens, teacher),
+    server_tokens: known((e) => e.total_tokens, server),
     server_cost_usd: known((e) => e.cost_usd, server),
     failed_count: failed,
     failure_rate: completed ? failed / completed : null,
   }
+}
+
+/** 事件列表的統計：tokens 依 key 分開，不給總 tokens（同後端） */
+function eventStats(events: DbAiEvent[]) {
+  const { total_tokens, ...stats } = aiTotals(events)
+  return stats
 }
 
 /** 帳號管理的分頁：超級管理員只放在「管理員」 */
@@ -778,10 +787,12 @@ export const handlers = [
     const rows = [...ids].map((id) => {
       const mine = events.filter((e) => e.teacher_id === id)
       const settings = db.aiSettings.find((s) => s.user_id === id)
+      // 老師使用狀況只給總 tokens；依 key 分開的 tokens 是事件列表的統計
+      const { teacher_tokens, server_tokens, ...totals } = aiTotals(mine)
       return {
         teacher: adminPerson(id),
         api_key_configured: Boolean(settings?.api_key),
-        ...aiTotals(mine),
+        ...totals,
         last_used_at: mine.reduce<string | null>(
           (latest, e) => (latest === null || e.started_at > latest ? e.started_at : latest),
           null,
@@ -820,7 +831,7 @@ export const handlers = [
           course: course ? { id: course.id, name: course.name } : null,
         }
       }),
-      stats: aiTotals(matching),
+      stats: eventStats(matching),
     })
   }),
 

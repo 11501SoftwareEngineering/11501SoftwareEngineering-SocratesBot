@@ -428,6 +428,8 @@ export default {
         teacher: 'Teacher account',
         requests: 'Calls',
         tokens: 'Total tokens',
+        teacherTokens: 'Own key tokens',
+        serverTokens: 'System key tokens',
         serverCost: 'System key cost',
         ownKey: 'Own API key',
         apiKeySet: 'Set',

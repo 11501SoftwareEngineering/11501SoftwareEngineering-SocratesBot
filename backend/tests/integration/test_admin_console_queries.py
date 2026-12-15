@@ -258,7 +258,8 @@ def test_admin_console_queries() -> None:
                 day + timedelta(minutes=2),
             ]
             assert events[0].course_name == f"Admin Query Course {suffix}"
-            assert stats.request_count == 4 and stats.total_tokens == 150
+            assert stats.request_count == 4
+            assert (stats.teacher_tokens, stats.server_tokens) == (50, 100)
             failed, failed_stats = await admin_crud.list_ai_events(
                 db,
                 start=None,
@@ -283,7 +284,8 @@ def test_admin_console_queries() -> None:
             )
             assert len(report) == 1
             # Only an own-key call: its tokens count, its cost is not shown.
-            assert (report_stats.total_tokens, report_stats.server_cost_usd) == (50, 0)
+            assert (report_stats.teacher_tokens, report_stats.server_tokens) == (50, 0)
+            assert report_stats.server_cost_usd == 0
             other_course, _ = await admin_crud.list_ai_events(
                 db,
                 start=None,

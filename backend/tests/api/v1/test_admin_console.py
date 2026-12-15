@@ -141,7 +141,8 @@ def elevated_client(
         )
         stats = admin_crud.AiEventStats(
             request_count=3,
-            total_tokens=None,
+            teacher_tokens=900,
+            server_tokens=None,
             server_cost_usd=Decimal("0.2"),
             failed_count=1,
             completed_count=2,
@@ -499,7 +500,8 @@ def test_ai_events_filters_page_and_stats(
     assert body["total"] == 3 and body["page"] == 2
     assert body["stats"] == {
         "request_count": 3,
-        "total_tokens": None,
+        "teacher_tokens": 900,
+        "server_tokens": None,
         "server_cost_usd": 0.2,
         "failed_count": 1,
         "failure_rate": 0.5,
