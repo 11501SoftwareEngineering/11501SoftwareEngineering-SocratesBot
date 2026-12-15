@@ -6,14 +6,11 @@
  *   課程要先選老師才能選（選項是這位老師開的課），換老師時課程清回「全部」
  *   統計：呼叫次數、自有 key tokens、系統 key tokens、系統 key 成本、失敗率；符合篩選條件的全部事件（不只這一頁）；狀態篩選不是「全部」時，失敗率沒有意義，顯示「—」
  *   不顯示用的是哪一種 key；老師自有 key 的成本格留白（花費只有老師本人看得到）
- *   「對話／活動」欄：點活動名稱篩選這個活動的呼叫（?topic=），學生端的呼叫可以「查看對話」
- *   網址上的 ?topic= 或 ?session= 會顯示成可以清除的篩選標籤
- *   每列的「詳細」打開 AI 呼叫詳細（送給 AI 的內容和回應）
+ *   不顯示是哪個活動、哪個學生的對話；每列的「詳細」打開 AI 呼叫詳細（活動、送給 AI 的內容和回應）
  * API：GET /admin/ai/events、GET /admin/ai/teachers（老師選單）、GET /admin/users/{id}（課程選單）
  */
 import { computed, ref } from 'vue'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
-import { RouterLink } from 'vue-router'
 import { formatUsd, USAGE_STAGES, type UsageStage } from '@/api/ai'
 import {
   ADMIN_PAGE_SIZE,
@@ -27,10 +24,9 @@ import AiEventDetailDialog from '@/components/admin/AiEventDetailDialog.vue'
 import DateRangeFilter from '@/components/admin/DateRangeFilter.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import AppSelect from '@/components/form/AppSelect.vue'
-import { CloseRingIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { useRouteQuery } from '@/composables/useRouteQuery'
-import { cardClass, tableClass, tableLinkClass } from '@/lib/ui'
+import { cardClass, tableClass } from '@/lib/ui'
 import { formatDateTime } from '@/lib/utils'
 import { useI18n } from 'vue-i18n'
 import {
@@ -65,8 +61,6 @@ const course = computed<string>({
   get: () => (teacher.value !== ALL && courseQuery.value) || ALL,
   set: (value) => (courseQuery.value = value === ALL ? '' : value),
 })
-const topicQuery = query.text('topic', { resetPage: true })
-const sessionQuery = query.text('session', { resetPage: true })
 const status = query.oneOf('status', STATUSES, ALL, { resetPage: true })
 const stage = query.oneOf<(typeof STAGES)[number]>('stage', STAGES, ALL, { resetPage: true })
 const page = query.page()
@@ -108,8 +102,6 @@ const params = computed<AdminAiEventParams>(() => ({
   end: to.value || undefined,
   teacher_id: teacher.value === ALL ? undefined : teacher.value,
   course_id: course.value === ALL ? undefined : course.value,
-  topic_id: topicQuery.value || undefined,
-  session_id: sessionQuery.value || undefined,
   status: status.value === ALL ? undefined : status.value,
   stage: stage.value === ALL ? undefined : (stage.value as UsageStage),
   page: page.value,
@@ -122,34 +114,6 @@ const events = useQuery({
   placeholderData: keepPreviousData,
 })
 const items = computed(() => events.data.value?.items ?? [])
-
-/** 網址上的活動／對話篩選，顯示成可以清除的標籤；活動名稱從列表裡找 */
-const scopeChips = computed(() => {
-  const chips = []
-  if (topicQuery.value) {
-    const title = items.value.find((e) => e.topic?.id === topicQuery.value)?.topic?.title
-    chips.push({
-      key: 'topic',
-      label: title
-        ? t('adminConsole.ai.filters.topicNamed', { title })
-        : t('adminConsole.ai.filters.topic'),
-      clear: () => (topicQuery.value = ''),
-    })
-  }
-  if (sessionQuery.value) {
-    chips.push({
-      key: 'session',
-      label: t('adminConsole.ai.filters.session'),
-      clear: () => (sessionQuery.value = ''),
-    })
-  }
-  return chips
-})
-/** 點活動名稱：只看這個活動的呼叫，其他篩選不變 */
-const topicLink = (topicId: string) => ({
-  name: 'AdminAi',
-  query: { tab: 'events', topic: topicId },
-})
 
 const detailId = ref<string | null>(null)
 
@@ -233,25 +197,6 @@ const statusClass = (value: AdminAiStatus) =>
       />
     </div>
 
-    <div v-if="scopeChips.length" class="flex flex-wrap gap-2">
-      <span
-        v-for="chip in scopeChips"
-        :key="chip.key"
-        class="inline-flex items-center gap-1 rounded-full bg-secondary-light py-1 pl-3 pr-1 text-body"
-        :data-testid="`scope-${chip.key}`"
-      >
-        {{ chip.label }}
-        <button
-          type="button"
-          class="rounded-full p-1 outline-none hover:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          :aria-label="t('adminConsole.ai.filters.clear', { label: chip.label })"
-          @click="chip.clear()"
-        >
-          <CloseRingIcon aria-hidden="true" class="size-5" />
-        </button>
-      </span>
-    </div>
-
     <dl class="grid grid-cols-2 gap-4 sm:grid-cols-5">
       <div v-for="tile in tiles" :key="tile.key" class="rounded-lg bg-background px-4 py-3">
         <dt class="text-body text-muted-foreground">{{ tile.label }}</dt>
@@ -270,7 +215,7 @@ const statusClass = (value: AdminAiStatus) =>
       @retry="events.refetch()"
     >
       <div class="-mx-3 overflow-x-auto">
-        <table :class="[tableClass.table, 'min-w-[1120px]']">
+        <table :class="[tableClass.table, 'min-w-[960px]']">
           <thead :class="tableClass.head">
             <tr>
               <th scope="col" :class="tableClass.th">
@@ -281,9 +226,6 @@ const statusClass = (value: AdminAiStatus) =>
               </th>
               <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.course') }}
-              </th>
-              <th scope="col" :class="tableClass.th">
-                {{ t('adminConsole.ai.columns.scope') }}
               </th>
               <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.stage') }}
@@ -319,24 +261,6 @@ const statusClass = (value: AdminAiStatus) =>
               <td :class="tableClass.td">
                 <template v-if="event.course">{{ event.course.name }}</template>
                 <span v-else class="text-muted-foreground">—</span>
-              </td>
-              <td :class="[tableClass.td, 'max-w-56']" :data-testid="`scope-${event.id}`">
-                <RouterLink
-                  v-if="event.topic"
-                  :to="topicLink(event.topic.id)"
-                  :class="[tableLinkClass, 'line-clamp-2']"
-                  :title="t('adminConsole.ai.viewActivityEvents', { title: event.topic.title })"
-                >
-                  {{ event.topic.title }}
-                </RouterLink>
-                <span v-else class="text-muted-foreground">—</span>
-                <RouterLink
-                  v-if="event.session_id"
-                  :to="{ name: 'AdminSession', params: { sessionId: event.session_id } }"
-                  :class="[tableLinkClass, 'mt-1 block text-caption']"
-                >
-                  {{ t('adminConsole.ai.viewConversation') }}
-                </RouterLink>
               </td>
               <td :class="tableClass.td">
                 {{ stageLabel(event.stage) }}

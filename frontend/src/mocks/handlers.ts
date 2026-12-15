@@ -126,17 +126,18 @@ function adminPerson(userId: string) {
   return { id: userId, account_id: u?.account_id ?? '', name: u?.name ?? '' }
 }
 
-/** 事件列表的一列（規則同後端：老師自有 key 的花費只有老師本人看得到） */
-function adminAiEvent({ teacher_id, course_id, topic_id, ...event }: DbAiEvent) {
+/**
+ * 事件列表的一列（規則同後端：老師自有 key 的花費只有老師本人看得到；
+ * 不帶活動和學生的對話，活動只在詳細裡）
+ */
+function adminAiEvent({ teacher_id, course_id, topic_id, session_id, ...event }: DbAiEvent) {
   const course = db.courses.find((c) => c.id === course_id)
-  const topic = db.topics.find((t) => t.id === topic_id)
   const ownKey = event.credential_source === 'teacher'
   return {
     ...event,
     cost_usd: ownKey ? null : event.cost_usd,
     teacher: adminPerson(teacher_id),
     course: course ? { id: course.id, name: course.name } : null,
-    topic: topic ? { id: topic.id, title: topic.setup.topic } : null,
   }
 }
 
@@ -865,16 +866,12 @@ export const handlers = [
     const url = new URL(request.url)
     const teacherId = url.searchParams.get('teacher_id')
     const courseId = url.searchParams.get('course_id')
-    const topicId = url.searchParams.get('topic_id')
-    const sessionId = url.searchParams.get('session_id')
     const status = url.searchParams.get('status')
     const stage = url.searchParams.get('stage')
     if (status && !['success', 'failed'].includes(status)) return fail(422, 'Invalid status')
     const matching = (empty ? [] : aiEventsInRange(url))
       .filter((e) => !teacherId || e.teacher_id === teacherId)
       .filter((e) => !courseId || e.course_id === courseId)
-      .filter((e) => !topicId || e.topic_id === topicId)
-      .filter((e) => !sessionId || e.session_id === sessionId)
       .filter((e) => !status || e.status === status)
       .filter((e) => !stage || e.stage === stage)
       .sort((x, y) => y.started_at.localeCompare(x.started_at))
@@ -892,47 +889,15 @@ export const handlers = [
     const event = db.aiEvents.find((e) => e.id === params.eventId)
     if (!event) return fail(404, 'AI event not found')
     const payload = event.has_payload ? mockAiPayload(event) : null
+    const topic = db.topics.find((t) => t.id === event.topic_id)
     return HttpResponse.json({
       ...adminAiEvent(event),
+      topic: topic ? { id: topic.id, title: topic.setup.topic } : null,
       request_json: payload?.request_json ?? null,
       response_text: payload?.response_text ?? null,
       response_truncated: false,
       payload_expired: payload === null,
       retention_days: 30,
-    })
-  }),
-
-  route('adminConsole', 'get', '/admin/sessions/:sessionId', ({ request, params }) => {
-    const admin = authorize(request, ['SUPERADMIN'])
-    if (admin instanceof Response) return admin
-    const session = db.sessions.find((s) => s.id === params.sessionId)
-    const topic = session && db.topics.find((t) => t.id === session.topic_id)
-    const course = topic && db.courses.find((c) => c.id === topic.course_id)
-    if (!session || !topic || !course) return fail(404, 'Session not found')
-    return HttpResponse.json({
-      id: session.id,
-      student: adminPerson(session.student_id),
-      course: { id: course.id, name: course.name },
-      topic: { id: topic.id, title: topic.setup.topic },
-      status: session.status,
-      outcome: session.status === 'COMPLETED' ? 'completed' : 'open',
-      goal_reached: session.goal_reached ?? false,
-      ending_reason: session.ending_reason ?? null,
-      started_at: session.messages[0]?.created_at ?? topic.created_at,
-      completed_at: session.completed_at,
-      ended_at: session.completed_at,
-      messages: session.messages,
-      lookups: lookupsOf(session.id).map((m) => ({
-        id: m.message_id,
-        sender: m.sender,
-        content: m.content,
-        quote: m.quote ?? null,
-        created_at: m.created_at,
-      })),
-      ai_events: db.aiEvents
-        .filter((e) => e.session_id === session.id)
-        .sort((x, y) => x.started_at.localeCompare(y.started_at))
-        .map(adminAiEvent),
     })
   }),
 

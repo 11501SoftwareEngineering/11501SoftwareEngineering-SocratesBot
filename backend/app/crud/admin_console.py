@@ -27,8 +27,6 @@ from app.core.enums import UserRole
 from app.crud.course import MEMBERSHIP_STUDENT
 from app.models.ai_usage import AiUsageEvent, AiUsagePayload
 from app.models.course import Course, CourseInstructor, CourseMembership
-from app.models.lookup_message import LookupMessage
-from app.models.message import DialogueMessage
 from app.models.session import Session
 from app.models.teacher_ai_settings import TeacherAiSettings
 from app.models.topic import Topic
@@ -482,7 +480,6 @@ class AiEventRow:
     course_name: str | None
     topic_id: uuid.UUID | None
     topic_title: str | None
-    session_id: uuid.UUID | None
     stage: str
     task: str
     model_id: str
@@ -625,7 +622,6 @@ def _event_select() -> Select:
             Course.name.label("course_name"),
             event.topic_id,
             Topic.title.label("topic_title"),
-            event.session_id,
             event.stage,
             event.task,
             event.model_id,
@@ -655,7 +651,6 @@ def _to_event_row(row) -> AiEventRow:
         course_name=row.course_name,
         topic_id=row.topic_id,
         topic_title=row.topic_title,
-        session_id=row.session_id,
         stage=row.stage,
         task=row.task,
         model_id=row.model_id,
@@ -680,8 +675,6 @@ async def list_ai_events(
     stage: str | None,
     offset: int,
     course_id: uuid.UUID | None = None,
-    topic_id: uuid.UUID | None = None,
-    session_id: uuid.UUID | None = None,
     limit: int,
 ) -> tuple[list[AiEventRow], AiEventStats]:
     """Newest AI calls first, plus totals over every call matching the filters."""
@@ -690,10 +683,6 @@ async def list_ai_events(
         where.append(AiUsageEvent.teacher_id == teacher_id)
     if course_id is not None:
         where.append(AiUsageEvent.course_id == course_id)
-    if topic_id is not None:
-        where.append(AiUsageEvent.topic_id == topic_id)
-    if session_id is not None:
-        where.append(AiUsageEvent.session_id == session_id)
     if status is not None:
         where.append(AiUsageEvent.status == status)
     if stage is not None:
@@ -742,138 +731,6 @@ async def get_ai_event(
         response_text=payload.response_text,
         response_truncated=payload.response_truncated,
     )
-
-
-@dataclass(frozen=True)
-class SessionRow:
-    id: uuid.UUID
-    student_id: uuid.UUID
-    student_account_id: str
-    student_name: str
-    course_id: uuid.UUID
-    course_name: str
-    topic_id: uuid.UUID
-    topic_title: str
-    status: str
-    outcome: str
-    goal_reached: bool
-    ending_reason: str | None
-    started_at: datetime
-    completed_at: datetime | None
-    ended_at: datetime | None
-
-
-@dataclass(frozen=True)
-class SessionMessageRow:
-    id: uuid.UUID
-    sender: str
-    content: str
-    quote: str | None
-    created_at: datetime
-
-
-async def get_session(db: AsyncSession, session_id: uuid.UUID) -> SessionRow | None:
-    """A conversation with its student, activity and course."""
-    row = (
-        await db.execute(
-            select(
-                Session.id,
-                Session.user_id,
-                User.account_id,
-                User.name,
-                Topic.course_id,
-                Course.name.label("course_name"),
-                Session.topic_id,
-                Topic.title,
-                Session.status,
-                Session.outcome,
-                Session.goal_reached,
-                Session.ending_reason,
-                Session.started_at,
-                Session.completed_at,
-                Session.ended_at,
-            )
-            .join(User, User.id == Session.user_id)
-            .join(Topic, Topic.id == Session.topic_id)
-            .join(Course, Course.id == Topic.course_id)
-            .where(Session.id == session_id)
-        )
-    ).one_or_none()
-    if row is None:
-        return None
-    return SessionRow(
-        id=row.id,
-        student_id=row.user_id,
-        student_account_id=row.account_id,
-        student_name=row.name,
-        course_id=row.course_id,
-        course_name=row.course_name,
-        topic_id=row.topic_id,
-        topic_title=row.title,
-        status=row.status,
-        outcome=row.outcome,
-        goal_reached=row.goal_reached,
-        ending_reason=row.ending_reason,
-        started_at=row.started_at,
-        completed_at=row.completed_at,
-        ended_at=row.ended_at,
-    )
-
-
-async def list_session_messages(
-    db: AsyncSession, session_id: uuid.UUID
-) -> list[SessionMessageRow]:
-    """The conversation, oldest first."""
-    rows = await db.scalars(
-        select(DialogueMessage)
-        .where(DialogueMessage.session_id == session_id)
-        .order_by(DialogueMessage.created_at, DialogueMessage.id)
-    )
-    return [
-        SessionMessageRow(
-            id=m.id,
-            sender=m.sender,
-            content=m.content,
-            quote=None,
-            created_at=m.created_at,
-        )
-        for m in rows
-    ]
-
-
-async def list_session_lookups(
-    db: AsyncSession, session_id: uuid.UUID
-) -> list[SessionMessageRow]:
-    """The student's lookup questions and answers, oldest first."""
-    rows = await db.scalars(
-        select(LookupMessage)
-        .where(LookupMessage.session_id == session_id)
-        .order_by(LookupMessage.created_at, LookupMessage.id)
-    )
-    return [
-        SessionMessageRow(
-            id=m.id,
-            sender=m.sender,
-            content=m.content,
-            quote=m.quote,
-            created_at=m.created_at,
-        )
-        for m in rows
-    ]
-
-
-async def list_session_ai_events(
-    db: AsyncSession, session_id: uuid.UUID
-) -> list[AiEventRow]:
-    """Every AI call made for the conversation, oldest first."""
-    rows = (
-        await db.execute(
-            _event_select()
-            .where(AiUsageEvent.session_id == session_id)
-            .order_by(AiUsageEvent.started_at, AiUsageEvent.id)
-        )
-    ).all()
-    return [_to_event_row(row) for row in rows]
 
 
 async def get_people(

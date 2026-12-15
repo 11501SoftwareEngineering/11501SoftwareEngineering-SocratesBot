@@ -37,9 +37,6 @@ from app.schemas.admin_console import (
     AdminCourseTopic,
     AdminPasswordResetResponse,
     AdminPersonRef,
-    AdminSessionDetail,
-    AdminSessionLookup,
-    AdminSessionMessage,
     AdminTopicRef,
     AdminUserCounts,
     AdminUserCourse,
@@ -97,10 +94,6 @@ def _ai_event(row: admin_crud.AiEventRow) -> AdminAiEvent:
         course=None
         if row.course_id is None or row.course_name is None
         else AdminCourseRef(id=row.course_id, name=row.course_name),
-        topic=None
-        if row.topic_id is None or row.topic_title is None
-        else AdminTopicRef(id=row.topic_id, title=row.topic_title),
-        session_id=row.session_id,
         stage=AiUsageStage(row.stage),
         task=row.task,
         model_id=row.model_id,
@@ -109,7 +102,6 @@ def _ai_event(row: admin_crud.AiEventRow) -> AdminAiEvent:
         error_reason=row.error_reason,
         http_status=row.http_status,
         latency_ms=row.latency_ms,
-        # A teacher's own-key usage stays private to the teacher.
         total_tokens=row.total_tokens,
         # What a teacher spends on their own key stays private to them.
         cost_usd=_usd(row.cost_usd) if _is_server(row) else None,
@@ -159,6 +151,9 @@ async def get_ai_event(db: AsyncSession, event_id: UUID) -> AdminAiEventDetail:
     response_text = None if payload is None else payload.response_text
     return AdminAiEventDetail(
         **_ai_event(row).model_dump(),
+        topic=None
+        if row.topic_id is None or row.topic_title is None
+        else AdminTopicRef(id=row.topic_id, title=row.topic_title),
         request_json=None if payload is None else payload.request_json,
         response_text=response_text
         if _is_server(row)
@@ -166,54 +161,6 @@ async def get_ai_event(db: AsyncSession, event_id: UUID) -> AdminAiEventDetail:
         response_truncated=False if payload is None else payload.response_truncated,
         payload_expired=payload is None,
         retention_days=settings.AI_PAYLOAD_RETENTION_DAYS,
-    )
-
-
-async def get_session_detail(db: AsyncSession, session_id: UUID) -> AdminSessionDetail:
-    """A student's conversation with its lookups and AI calls.
-
-    Raises:
-        HTTPException: 404 if the conversation does not exist.
-    """
-    row = await admin_crud.get_session(db, session_id)
-    if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Session not found"
-        )
-    messages = await admin_crud.list_session_messages(db, session_id)
-    lookups = await admin_crud.list_session_lookups(db, session_id)
-    events = await admin_crud.list_session_ai_events(db, session_id)
-    return AdminSessionDetail(
-        id=row.id,
-        student=AdminPersonRef(
-            id=row.student_id, account_id=row.student_account_id, name=row.student_name
-        ),
-        course=AdminCourseRef(id=row.course_id, name=row.course_name),
-        topic=AdminTopicRef(id=row.topic_id, title=row.topic_title),
-        status=row.status,
-        outcome=row.outcome,
-        goal_reached=row.goal_reached,
-        ending_reason=row.ending_reason,
-        started_at=row.started_at,
-        completed_at=row.completed_at,
-        ended_at=row.ended_at,
-        messages=[
-            AdminSessionMessage(
-                id=m.id, sender=m.sender, content=m.content, created_at=m.created_at
-            )
-            for m in messages
-        ],
-        lookups=[
-            AdminSessionLookup(
-                id=m.id,
-                sender=m.sender,
-                content=m.content,
-                quote=m.quote,
-                created_at=m.created_at,
-            )
-            for m in lookups
-        ],
-        ai_events=[_ai_event(e) for e in events],
     )
 
 
@@ -251,8 +198,6 @@ async def list_ai_events(
     end: date | None = None,
     teacher_id: UUID | None = None,
     course_id: UUID | None = None,
-    topic_id: UUID | None = None,
-    session_id: UUID | None = None,
     status_filter: AiEventStatusFilter | None = None,
     stage: AiUsageStage | None = None,
     page: int = 1,
@@ -266,8 +211,6 @@ async def list_ai_events(
         end=upper,
         teacher_id=teacher_id,
         course_id=course_id,
-        topic_id=topic_id,
-        session_id=session_id,
         status=None if status_filter is None else status_filter.value,
         stage=None if stage is None else stage.value,
         offset=(page - 1) * page_size,

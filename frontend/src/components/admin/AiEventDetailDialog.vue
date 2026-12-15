@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * 管理員：一次 AI 呼叫的詳細內容（事件列表、對話紀錄頁共用）。
- *   上方：時間、老師、課程、活動、階段／任務、模型、Key、狀態、耗時；學生端的呼叫可以連到對話紀錄
+ * 管理員：一次 AI 呼叫的詳細內容（從事件列表打開）。
+ *   上方：時間、老師、課程、活動、階段／任務、模型、狀態、耗時、tokens、成本
+ *   不顯示用的是哪一種 key、不連到學生的對話；老師自有 key 的呼叫不列成本
  *   送給 AI 的內容：messages 依角色分段（系統指示、輸入、AI），其他參數（model、max_tokens…）收在下面
  *   AI 回應：先顯示回覆內容（choices[0].message.content），完整回應收在「完整回應」裡
  *   原始內容只保留 retention_days 天，過期後顯示提示；金鑰一律已遮蔽
@@ -10,19 +11,15 @@
  */
 import { computed } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
-import { RouterLink } from 'vue-router'
 import { formatUsd, USAGE_STAGES } from '@/api/ai'
 import { adminConsoleApi, adminConsoleKeys } from '@/api/adminConsole'
 import QueryState from '@/components/common/QueryState.vue'
 import { Dialog, DialogScrollContent, DialogTitle } from '@/components/ui/dialog'
-import { tableLinkClass } from '@/lib/ui'
 import { formatDateTime } from '@/lib/utils'
 import { useI18n } from 'vue-i18n'
 import { errorReasonLabel, formatCount, formatLatency } from './aiFormat'
 
 const eventId = defineModel<string | null>('eventId', { default: null })
-/** 已經在對話紀錄頁時不再顯示「查看對話」 */
-const props = defineProps<{ hideConversationLink?: boolean }>()
 
 const { t } = useI18n()
 
@@ -98,7 +95,11 @@ const stageLabel = (value: string) => USAGE_STAGES.find((s) => s.value === value
 const facts = computed(() => {
   const e = event.value
   if (!e) return []
-  const ownKey = e.credential_source === 'teacher'
+  // 老師自有 key 的花費只有老師本人看得到：不列成本
+  const cost =
+    e.credential_source === 'teacher'
+      ? []
+      : [{ key: 'cost', label: t('adminConsole.ai.columns.cost'), value: formatUsd(e.cost_usd, 4) }]
   return [
     { key: 'time', label: t('adminConsole.ai.columns.time'), value: formatDateTime(e.started_at) },
     {
@@ -114,11 +115,6 @@ const facts = computed(() => {
       value: `${stageLabel(e.stage)}（${e.task}）`,
     },
     { key: 'model', label: t('adminConsole.ai.columns.model'), value: e.model_id },
-    {
-      key: 'keySource',
-      label: t('adminConsole.ai.columns.keySource'),
-      value: t(`adminConsole.ai.keySource.${e.credential_source}`),
-    },
     {
       key: 'status',
       label: t('adminConsole.ai.columns.status'),
@@ -136,11 +132,7 @@ const facts = computed(() => {
       label: t('adminConsole.ai.columns.tokens'),
       value: formatCount(e.total_tokens),
     },
-    {
-      key: 'cost',
-      label: t('adminConsole.ai.columns.cost'),
-      value: ownKey ? t('adminConsole.ai.ownKeyCostHidden') : formatUsd(e.cost_usd, 4),
-    },
+    ...cost,
   ]
 })
 
@@ -169,15 +161,6 @@ const blockClass =
               </dd>
             </div>
           </dl>
-          <RouterLink
-            v-if="event.session_id && !props.hideConversationLink"
-            :to="{ name: 'AdminSession', params: { sessionId: event.session_id } }"
-            :class="[tableLinkClass, 'self-start text-body']"
-            data-testid="detail-conversation-link"
-          >
-            {{ t('adminConsole.ai.viewConversation') }}
-          </RouterLink>
-
           <p
             v-if="event.payload_expired"
             class="rounded-lg bg-background p-4 text-body text-muted-foreground"
