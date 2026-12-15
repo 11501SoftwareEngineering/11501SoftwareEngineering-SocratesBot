@@ -418,7 +418,6 @@ export default {
       dateTo: '終了日',
       clearDates: '日付をクリア',
       noApiKey: 'API 未設定',
-      ownKeyCostHidden: '教師自身のキーの費用は本人だけが確認できます',
       viewTeacherEvents: '{account} の AI イベントを表示',
       noTeachers: '教師アカウントはまだありません',
       teachersError: '教師の利用状況を取得できませんでした',
@@ -437,7 +436,6 @@ export default {
         course: 'コース',
         stage: '段階',
         model: 'モデル',
-        keySource: 'キー',
         status: '状態',
         cost: '費用',
         latency: '所要時間',
@@ -457,10 +455,6 @@ export default {
         pending: '処理中',
         success: '成功',
         failed: '失敗',
-      },
-      keySource: {
-        server: 'システム',
-        teacher: '自分',
       },
       reasons: {
         http: 'HTTP {code}',
