@@ -102,7 +102,7 @@ const facts = computed(() => {
 })
 
 const blockClass =
-  'max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-background p-3 font-mono text-caption text-foreground'
+  'whitespace-pre-wrap break-words rounded-lg bg-background p-3 font-mono text-caption text-foreground'
 </script>
 
 <template>
