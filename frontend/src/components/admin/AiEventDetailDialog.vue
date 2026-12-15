@@ -134,7 +134,7 @@ const facts = computed(() => {
     {
       key: 'tokens',
       label: t('adminConsole.ai.columns.tokens'),
-      value: ownKey ? t('adminConsole.ai.ownKeyCostHidden') : formatCount(e.total_tokens),
+      value: formatCount(e.total_tokens),
     },
     {
       key: 'cost',

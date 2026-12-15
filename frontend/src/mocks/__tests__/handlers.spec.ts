@@ -609,12 +609,13 @@ describe('假後端：管理員主控台', () => {
     const expired = all.items.find((e: Item) => !e.has_payload) as Item
     const { data: old } = await call(`/admin/ai/events/${expired.id}`, { token })
     expect(old).toMatchObject({ payload_expired: true, request_json: null, response_text: null })
-    // 老師自有 key 的原始回應也不含用量
+    // 老師自有 key 的原始回應有 tokens，但不含花費
     const ownKey = all.items.find(
       (e: Item) => e.credential_source === 'teacher' && e.has_payload,
     ) as Item
     const { data: own } = await call(`/admin/ai/events/${ownKey.id}`, { token })
-    expect(own.response_text ?? '').not.toContain('usage')
+    expect(own.response_text ?? '').toContain('total_tokens')
+    expect(own.response_text ?? '').not.toContain('cost')
     expect((await call('/admin/ai/events/nope', { token })).res.status).toBe(404)
 
     const { res: sessionRes, data: session } = await call(`/admin/sessions/${linked.session_id}`, {

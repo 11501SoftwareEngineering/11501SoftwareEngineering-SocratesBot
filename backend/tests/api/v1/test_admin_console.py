@@ -15,6 +15,7 @@ from app.core.enums import AiUsageStage, UserRole
 from app.core.security import verify_password
 from app.core.yaml_config import yaml_config
 from app.crud import admin_console as admin_crud
+from app.services import admin_console as admin_console_service
 from tests.api.v1.conftest import FakeStore, bearer_from, seed_user
 
 
@@ -648,7 +649,10 @@ def _event_row(**overrides) -> admin_crud.AiEventRow:
     return admin_crud.AiEventRow(**{**values, **overrides})
 
 
-RESPONSE = '{"id": "gen-1", "choices": [], "usage": {"total_tokens": 900, "cost": 0.3}}'
+RESPONSE = (
+    '{"id": "gen-1", "choices": [], "usage": {"total_tokens": 900, "cost": 0.3,'
+    ' "cost_details": {"upstream_inference_cost": 0.3}}}'
+)
 
 
 def test_ai_events_filter_by_activity_and_conversation(
@@ -696,15 +700,25 @@ def test_ai_event_detail_returns_the_raw_payload(
         assert (body["total_tokens"], body["cost_usd"]) == (900, 0.3)
         assert '"cost": 0.3' in body["response_text"]
     else:
-        # A teacher's own-key usage stays private, also inside the raw response.
-        assert (body["total_tokens"], body["cost_usd"]) == (None, None)
-        assert "usage" not in body["response_text"]
+        # What a teacher's own key cost stays private, also inside the raw
+        # response; the tokens are shown.
+        assert (body["total_tokens"], body["cost_usd"]) == (900, None)
+        assert '"total_tokens": 900' in body["response_text"]
+        assert "cost" not in body["response_text"]
         assert "0.3" not in body["response_text"]
 
     missing = elevated_client.get(
         f"/api/v1/admin/ai/events/{uuid.uuid4()}", headers=headers
     )
     assert missing.status_code == 404
+
+
+def test_own_key_cost_is_blanked_in_text_that_is_not_json() -> None:
+    # A response cut off at the size limit no longer parses as JSON.
+    cut = '{"usage": {"total_tokens": 900, "cost": 0.3, "cost_details": {"upstream_inference_cost": "0.3"'
+    text = admin_console_service._without_cost(cut)
+    assert '"total_tokens": 900' in text
+    assert "0.3" not in text
 
 
 def test_ai_event_detail_after_retention(

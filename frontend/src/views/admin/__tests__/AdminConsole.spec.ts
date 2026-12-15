@@ -1026,7 +1026,7 @@ describe('管理員主控台', () => {
     ).toBe('/admin/sessions/s1')
   })
 
-  it('AI 頁分頁二：詳細裡老師自有 key 的用量不顯示；原始內容過期時顯示提示', async () => {
+  it('AI 頁分頁二：詳細裡老師自有 key 只顯示 tokens、不顯示花費；原始內容過期時顯示提示', async () => {
     vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
     vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
     vi.mocked(adminConsoleApi.getAiEvent).mockResolvedValue({
@@ -1041,8 +1041,9 @@ describe('管理員主控台', () => {
     await w.find('[data-testid="detail-e2"]').trigger('click')
     await flushPromises()
     const dialog = document.querySelector('[role="dialog"]')!
+    expect(dialog.querySelector('[data-testid="fact-tokens"]')!.textContent?.trim()).toBe('777')
     expect(dialog.querySelector('[data-testid="fact-cost"]')!.textContent?.trim()).toBe(
-      '老師自有 key 的用量只有老師本人看得到',
+      '老師自有 key 的花費只有老師本人看得到',
     )
     expect(dialog.querySelector('[data-testid="payload-expired"]')!.textContent?.trim()).toBe(
       '原始內容只保留 30 天，已經刪除',
