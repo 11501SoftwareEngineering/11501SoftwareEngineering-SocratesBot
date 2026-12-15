@@ -427,7 +427,6 @@ export default {
       dateTo: 'Enddatum',
       clearDates: 'Datum zurücksetzen',
       noApiKey: 'Kein API-Schlüssel',
-      ownKeyCostHidden: 'Die Kosten eines eigenen Schlüssels sieht nur die Lehrkraft selbst',
       viewTeacherEvents: 'KI-Ereignisse von {account} anzeigen',
       noTeachers: 'Noch keine Lehrkräfte',
       teachersError: 'Nutzung der Lehrkräfte konnte nicht geladen werden',
@@ -446,7 +445,6 @@ export default {
         course: 'Kurs',
         stage: 'Phase',
         model: 'Modell',
-        keySource: 'Schlüssel',
         status: 'Status',
         cost: 'Kosten',
         latency: 'Dauer',
@@ -466,10 +464,6 @@ export default {
         pending: 'Läuft',
         success: 'Erfolgreich',
         failed: 'Fehlgeschlagen',
-      },
-      keySource: {
-        server: 'System',
-        teacher: 'Eigener',
       },
       reasons: {
         http: 'HTTP {code}',

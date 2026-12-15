@@ -672,10 +672,10 @@ describe('管理員主控台', () => {
     expect(w.find('[data-testid="stat-tokens"]').text()).toBe('12,000')
     expect(w.find('[data-testid="stat-serverCost"]').text()).toBe('US$0.25')
     expect(w.find('[data-testid="stat-teacherCost"]').exists()).toBe(false)
-    // 老師自有 key 的呼叫：tokens 照常顯示，成本顯示「—」並說明原因
-    const hidden = w.find('[data-testid="hidden-cost-e2"]')
-    expect(hidden.text()).toContain('—')
-    expect(hidden.attributes('title')).toBe('老師自有 key 的花費只有老師本人看得到')
+    // 老師自有 key 的呼叫：tokens 照常顯示，成本格留白；不顯示用的是哪一種 key
+    expect(w.find('[data-testid="cost-e2"]').text()).toBe('')
+    expect(w.find('[data-testid="cost-e3"]').text()).toBe('US$0.0123')
+    expect(w.find('thead').text()).not.toContain('Key')
     expect(w.findAll('tbody tr')[1]!.text()).toContain('777')
     expect(w.findAll('tbody tr')[2]!.text()).toContain('1,234')
     expect(w.find('[data-testid="stat-failureRate"]').text()).toBe('50%')

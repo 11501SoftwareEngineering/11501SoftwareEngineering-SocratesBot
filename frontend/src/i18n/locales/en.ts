@@ -419,7 +419,6 @@ export default {
       dateTo: 'End date',
       clearDates: 'Clear dates',
       noApiKey: 'No API key set',
-      ownKeyCostHidden: "Spending on a teacher's own key is visible only to that teacher",
       viewTeacherEvents: 'View AI events for {account}',
       noTeachers: 'No teacher accounts yet',
       teachersError: 'Could not load teacher usage',
@@ -438,7 +437,6 @@ export default {
         course: 'Course',
         stage: 'Stage',
         model: 'Model',
-        keySource: 'Key',
         status: 'Status',
         cost: 'Cost',
         latency: 'Latency',
@@ -458,10 +456,6 @@ export default {
         pending: 'In progress',
         success: 'Succeeded',
         failed: 'Failed',
-      },
-      keySource: {
-        server: 'System',
-        teacher: 'Own',
       },
       reasons: {
         http: 'HTTP {code}',

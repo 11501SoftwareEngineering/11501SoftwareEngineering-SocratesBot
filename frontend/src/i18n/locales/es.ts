@@ -423,7 +423,6 @@ export default {
       dateTo: 'Fecha final',
       clearDates: 'Borrar fechas',
       noApiKey: 'Sin API configurada',
-      ownKeyCostHidden: 'El gasto de la clave propia solo lo ve el propio docente',
       viewTeacherEvents: 'Ver eventos de IA de {account}',
       noTeachers: 'Todavía no hay docentes',
       teachersError: 'No se pudo cargar el uso por docente',
@@ -442,7 +441,6 @@ export default {
         course: 'Curso',
         stage: 'Etapa',
         model: 'Modelo',
-        keySource: 'Clave',
         status: 'Estado',
         cost: 'Costo',
         latency: 'Duración',
@@ -462,10 +460,6 @@ export default {
         pending: 'En curso',
         success: 'Correcto',
         failed: 'Fallido',
-      },
-      keySource: {
-        server: 'Sistema',
-        teacher: 'Propia',
       },
       reasons: {
         http: 'HTTP {code}',

@@ -5,6 +5,7 @@
  *   篩選列：日期範圍、老師、課程、狀態（成功／失敗）、階段；全部放在網址，換條件時回第 1 頁
  *   課程要先選老師才能選（選項是這位老師開的課），換老師時課程清回「全部」
  *   統計：符合篩選條件的全部事件（不只這一頁）；狀態篩選不是「全部」時，失敗率沒有意義，顯示「—」
+ *   不顯示用的是哪一種 key；老師自有 key 的成本格留白（花費只有老師本人看得到）
  * API：GET /admin/ai/events、GET /admin/ai/teachers（老師選單）、GET /admin/users/{id}（課程選單）
  */
 import { computed } from 'vue'
@@ -223,9 +224,6 @@ const statusClass = (value: AdminAiStatus) =>
                 {{ t('adminConsole.ai.columns.model') }}
               </th>
               <th scope="col" :class="tableClass.th">
-                {{ t('adminConsole.ai.columns.keySource') }}
-              </th>
-              <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.status') }}
               </th>
               <th scope="col" :class="tableClass.th">
@@ -258,9 +256,6 @@ const statusClass = (value: AdminAiStatus) =>
                 {{ event.model_id }}
               </td>
               <td :class="tableClass.td">
-                {{ t(`adminConsole.ai.keySource.${event.credential_source}`) }}
-              </td>
-              <td :class="tableClass.td">
                 <span :class="statusClass(event.status)">
                   {{ t(`adminConsole.ai.status.${event.status}`) }}
                 </span>
@@ -273,17 +268,12 @@ const statusClass = (value: AdminAiStatus) =>
                 </span>
               </td>
               <td :class="tableClass.td">{{ formatCount(event.total_tokens) }}</td>
-              <!-- 老師自有 key 的花費只有老師本人看得到 -->
-              <td
-                v-if="event.credential_source === 'teacher'"
-                :class="[tableClass.td, 'text-muted-foreground']"
-                :title="t('adminConsole.ai.ownKeyCostHidden')"
-                :data-testid="`hidden-cost-${event.id}`"
-              >
-                <span aria-hidden="true">—</span>
-                <span class="sr-only">{{ t('adminConsole.ai.ownKeyCostHidden') }}</span>
+              <!-- 老師自有 key 的花費只有老師本人看得到：留白 -->
+              <td :class="tableClass.td" :data-testid="`cost-${event.id}`">
+                <template v-if="event.credential_source !== 'teacher'">
+                  {{ formatUsd(event.cost_usd, 4) }}
+                </template>
               </td>
-              <td v-else :class="tableClass.td">{{ formatUsd(event.cost_usd, 4) }}</td>
               <td :class="tableClass.td">{{ formatLatency(event.latency_ms) }}</td>
             </tr>
           </tbody>

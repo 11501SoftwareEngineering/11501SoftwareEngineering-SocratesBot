@@ -422,7 +422,6 @@ export default {
       dateTo: 'Date de fin',
       clearDates: 'Effacer les dates',
       noApiKey: 'Aucune clé API',
-      ownKeyCostHidden: "Les dépenses d'une clé personnelle ne sont visibles que par l'enseignant",
       viewTeacherEvents: 'Voir les événements IA de {account}',
       noTeachers: 'Aucun compte enseignant pour l’instant',
       teachersError: 'Impossible de charger l’usage des enseignants',
@@ -441,7 +440,6 @@ export default {
         course: 'Cours',
         stage: 'Étape',
         model: 'Modèle',
-        keySource: 'Clé',
         status: 'Statut',
         cost: 'Coût',
         latency: 'Durée',
@@ -461,10 +459,6 @@ export default {
         pending: 'En cours',
         success: 'Réussi',
         failed: 'Échoué',
-      },
-      keySource: {
-        server: 'Système',
-        teacher: 'Personnelle',
       },
       reasons: {
         http: 'HTTP {code}',

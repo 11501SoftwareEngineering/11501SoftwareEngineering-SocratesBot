@@ -415,7 +415,6 @@ export default {
       dateTo: '結束日期',
       clearDates: '清除日期',
       noApiKey: '尚未設定 API',
-      ownKeyCostHidden: '老師自有 key 的花費只有老師本人看得到',
       viewTeacherEvents: '查看 {account} 的 AI 事件',
       noTeachers: '還沒有老師帳號',
       teachersError: '無法取得老師使用狀況',
@@ -434,7 +433,6 @@ export default {
         course: '課程',
         stage: '階段',
         model: '模型',
-        keySource: 'Key',
         status: '狀態',
         cost: '成本',
         latency: '耗時',
@@ -454,10 +452,6 @@ export default {
         pending: '進行中',
         success: '成功',
         failed: '失敗',
-      },
-      keySource: {
-        server: '系統',
-        teacher: '自有',
       },
       reasons: {
         http: 'HTTP {code}',
