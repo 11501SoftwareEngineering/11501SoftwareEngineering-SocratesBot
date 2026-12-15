@@ -85,7 +85,7 @@ def elevated_client(
                 name="Teacher A",
                 api_key_configured=True,
                 request_count=5,
-                server_tokens=400,
+                total_tokens=400,
                 server_cost_usd=Decimal("0.50"),
                 failed_count=1,
                 completed_count=4,
@@ -97,7 +97,7 @@ def elevated_client(
                 name="Teacher B",
                 api_key_configured=False,
                 request_count=0,
-                server_tokens=0,
+                total_tokens=0,
                 server_cost_usd=Decimal(0),
                 failed_count=0,
                 completed_count=0,
@@ -141,7 +141,7 @@ def elevated_client(
         )
         stats = admin_crud.AiEventStats(
             request_count=3,
-            server_tokens=None,
+            total_tokens=None,
             server_cost_usd=Decimal("0.2"),
             failed_count=1,
             completed_count=2,
@@ -443,9 +443,9 @@ def test_ai_teachers_lists_system_key_cost_and_failure_rate(
     assert response.status_code == 200
     first, second = response.json()
     assert first["teacher"]["account_id"] == "ta"
-    assert (first["server_tokens"], first["server_cost_usd"]) == (400, 0.5)
+    assert (first["total_tokens"], first["server_cost_usd"]) == (400, 0.5)
     # What a teacher spends on their own key stays private to the teacher.
-    assert "teacher_cost_usd" not in first and "total_tokens" not in first
+    assert "teacher_cost_usd" not in first
     assert first["failure_rate"] == 0.25
     assert first["last_used_at"].startswith("2026-12-03")
     # A teacher without an API key and without calls is still listed.
@@ -499,7 +499,7 @@ def test_ai_events_filters_page_and_stats(
     assert body["total"] == 3 and body["page"] == 2
     assert body["stats"] == {
         "request_count": 3,
-        "server_tokens": None,
+        "total_tokens": None,
         "server_cost_usd": 0.2,
         "failed_count": 1,
         "failure_rate": 0.5,
@@ -510,7 +510,7 @@ def test_ai_events_filters_page_and_stats(
     assert (item["status"], item["error_reason"]) == ("failed", "http_429")
     assert item["credential_source"] == "server"
     own_key, system_key = body["items"][1:]
-    assert (own_key["total_tokens"], own_key["cost_usd"]) == (None, None)
+    assert (own_key["total_tokens"], own_key["cost_usd"]) == (900, None)
     assert (system_key["total_tokens"], system_key["cost_usd"]) == (900, 0.3)
 
 

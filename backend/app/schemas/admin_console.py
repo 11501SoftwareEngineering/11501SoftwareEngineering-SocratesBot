@@ -166,10 +166,11 @@ class AdminAiTeacherRow(BaseModel):
     # Whether the teacher has saved their own API key.
     api_key_configured: bool
     request_count: int
-    # System-key calls only: what a teacher spends on their own key is not
-    # shown to admins. Null when a successful call's value is unknown (never a
-    # false zero); failed calls without usage count as 0.
-    server_tokens: int | None
+    # Tokens cover every key; cost covers system-key calls only (what a teacher
+    # spends on their own key is not shown to admins). Null when a successful
+    # call's value is unknown (never a false zero); failed calls without usage
+    # count as 0.
+    total_tokens: int | None
     server_cost_usd: float | None
     failed_count: int
     # failed / (success + failed); null when nothing has finished.
@@ -191,8 +192,8 @@ class AdminAiEvent(BaseModel):
     error_reason: str | None
     http_status: int | None
     latency_ms: int | None
-    # Null for calls on the teacher's own key (private to the teacher).
     total_tokens: int | None
+    # Null for calls on the teacher's own key (private to the teacher).
     cost_usd: float | None
 
 
@@ -200,8 +201,8 @@ class AdminAiEventStats(BaseModel):
     """Totals over every event matching the filters (not just this page)."""
 
     request_count: int
+    total_tokens: int | None
     # System-key calls only.
-    server_tokens: int | None
     server_cost_usd: float | None
     failed_count: int
     failure_rate: float | None

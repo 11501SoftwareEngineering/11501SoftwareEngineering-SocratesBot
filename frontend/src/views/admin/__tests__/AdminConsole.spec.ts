@@ -481,7 +481,7 @@ describe('管理員主控台', () => {
     teacher: { id: 't1', account_id: 'lin', name: '林老師' },
     api_key_configured: true,
     request_count: 1000,
-    server_tokens: 50000,
+    total_tokens: 50000,
     server_cost_usd: 1.2,
     failed_count: 100,
     failure_rate: 0.1,
@@ -491,7 +491,7 @@ describe('管理員主控台', () => {
     teacher: { id: 't2', account_id: 'wang', name: '王老師' },
     api_key_configured: true,
     request_count: 3000,
-    server_tokens: null,
+    total_tokens: null,
     server_cost_usd: 0.5,
     failed_count: 0,
     failure_rate: 0,
@@ -501,7 +501,7 @@ describe('管理員主控台', () => {
     teacher: { id: 't3', account_id: 'chen', name: '陳老師' },
     api_key_configured: false,
     request_count: 0,
-    server_tokens: 0,
+    total_tokens: 0,
     server_cost_usd: 0,
     failed_count: 0,
     failure_rate: null,
@@ -538,7 +538,7 @@ describe('管理員主控台', () => {
         error_reason: null,
         http_status: 200,
         latency_ms: 900,
-        total_tokens: null,
+        total_tokens: 777,
         cost_usd: null,
       },
       {
@@ -563,7 +563,7 @@ describe('管理員主控台', () => {
     page_size: 20,
     stats: {
       request_count: 41,
-      server_tokens: 12000,
+      total_tokens: 12000,
       server_cost_usd: 0.25,
       failed_count: 20,
       failure_rate: 0.5,
@@ -571,7 +571,7 @@ describe('管理員主控台', () => {
   }
   const names = (w: VueWrapper) => w.findAll('tbody tr').map((r) => r.find('th').text())
 
-  it('AI 頁分頁一：每位老師一列，只顯示系統 key 的用量，沒設定 API 的有提示，預設依系統 key 成本排序', async () => {
+  it('AI 頁分頁一：每位老師一列，成本只算系統 key，沒設定 API 的有提示，預設依系統 key 成本排序', async () => {
     vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([chen, wang, lin])
     const w = await mountAt('/admin/ai', AiUsageView)
     expect(adminConsoleApi.getAiTeachers).toHaveBeenCalledWith({})
@@ -610,11 +610,11 @@ describe('管理員主控台', () => {
     await flushPromises()
     expect(router.currentRoute.value.query).toMatchObject({ sort: 'request_count', dir: 'asc' })
     expect(names(w)).toEqual(['chen', 'lin', 'wang'])
-    // wang 的系統 key tokens 不明：升冪、降冪都排最後
-    await w.find('[data-testid="sort-server_tokens"]').trigger('click')
+    // wang 的 tokens 不明：升冪、降冪都排最後
+    await w.find('[data-testid="sort-total_tokens"]').trigger('click')
     await flushPromises()
     expect(names(w).slice(-1)[0]).toBe('wang')
-    await w.find('[data-testid="sort-server_tokens"]').trigger('click')
+    await w.find('[data-testid="sort-total_tokens"]').trigger('click')
     await flushPromises()
     expect(names(w).slice(-1)[0]).toBe('wang')
     // 依有沒有設定自己的 API key 排序：沒設定的在最後
@@ -669,14 +669,14 @@ describe('管理員主控台', () => {
     const w = await mountAt('/admin/ai?tab=events', AiUsageView)
     expect(adminConsoleApi.getAiEvents).toHaveBeenCalledWith({ page: 1, page_size: 20 })
     expect(w.find('[data-testid="stat-requests"]').text()).toBe('41')
-    expect(w.find('[data-testid="stat-serverTokens"]').text()).toBe('12,000')
+    expect(w.find('[data-testid="stat-tokens"]').text()).toBe('12,000')
     expect(w.find('[data-testid="stat-serverCost"]').text()).toBe('US$0.25')
     expect(w.find('[data-testid="stat-teacherCost"]').exists()).toBe(false)
-    // 老師自有 key 的呼叫：tokens 和成本顯示「—」並說明原因；系統 key 照常顯示
+    // 老師自有 key 的呼叫：tokens 照常顯示，成本顯示「—」並說明原因
     const hidden = w.find('[data-testid="hidden-cost-e2"]')
     expect(hidden.text()).toContain('—')
-    expect(hidden.attributes('title')).toBe('老師自有 key 的用量只有老師本人看得到')
-    expect(w.find('[data-testid="hidden-tokens-e2"]').exists()).toBe(true)
+    expect(hidden.attributes('title')).toBe('老師自有 key 的花費只有老師本人看得到')
+    expect(w.findAll('tbody tr')[1]!.text()).toContain('777')
     expect(w.findAll('tbody tr')[2]!.text()).toContain('1,234')
     expect(w.find('[data-testid="stat-failureRate"]').text()).toBe('50%')
     expect(w.find('[data-testid="reason-e1"]').text()).toBe('HTTP 429')
