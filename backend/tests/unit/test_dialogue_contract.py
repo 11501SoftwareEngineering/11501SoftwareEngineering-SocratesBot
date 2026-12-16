@@ -81,6 +81,12 @@ def test_openapi_matches_sse_transport_and_terminal_payload():
             {400, 401, 403, 404, 409, 413, 422, 502, 503},
         ),
         ("/sessions/{sessionId}/end", "post", {400, 401, 403, 404, 409, 422}),
+        ("/sessions/{sessionId}/lookups", "get", {401, 403, 404, 422}),
+        (
+            "/sessions/{sessionId}/lookups",
+            "post",
+            {400, 401, 403, 404, 409, 422, 502, 503},
+        ),
         ("/sessions/{sessionId}/report", "post", {401, 403, 404, 409, 422}),
         ("/sessions/{sessionId}/report", "get", {401, 403, 404, 409, 422}),
         ("/topics/{topicId}/reports", "get", {401, 403, 404, 422}),

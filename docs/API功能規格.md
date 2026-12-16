@@ -308,13 +308,20 @@ version: 0.2
 - 功能說明: 「新增活動」頁送出後，後端以選定模型將課程描述交由 AI 產生八欄設定並建立題目，將 `topic_status` 設為 `setup`
 - 呼叫方式: POST /courses/{courseId}/topics
 - 授權: 老師、助教需 `edit_topics`
-- 輸入資料: `age_band`, `max_turns`, `course_description`（不可空白，最多 6000 字元）
+- 輸入資料: `age_band`, `max_turns`, `course_description`（去除前後空白後 20 至 6000 字元，品質規則見下方）, `model_id`（選填；省略時使用課程老師的預設模型，指定時須在模型目錄內）, `content_language`（選填；省略時使用預設語言）
 - 成功回應: 同「取得題目設定」
 - 錯誤:
     - 欄位未填寫或不符規則、模型代號無效 (422)
+    - 課程描述未通過品質檢查 (422)，見下方
     - 無權限 (403)
     - 查無此課程 (404)
     - AI 服務失敗 (502／503)
+- 課程描述品質檢查：於呼叫模型之前執行。任一條件成立即回 422，且不呼叫模型；`detail` 會說明原因。下列第 2 至 5 項的判定，先將文字轉為小寫、全形轉半形，並去除空白、標點與符號。
+    - 去除前後空白後少於 20 字元，字元數含中間的空白（超過 6000 字元另回 422）
+    - 沒有任何字母，例如只有數字
+    - 整段文字由 1 至 10 個字元的同一片段連續重複 4 次以上，例如 `aaaa`、`abcabcabcabc`
+    - 整段文字完全由鍵盤相鄰字串組成，例如 `qwerty`、`asdf`、`zxcv`、`qazwsx`、`wasd`
+    - 字母至少 12 個，只使用 3 種以內的字母，且其中一種佔全部字母的 70% 以上
 
 ### 刪除題目
 - 功能說明: 老師刪除題目，連帶刪除對話、報告與摘要，沒有封存
@@ -335,7 +342,7 @@ version: 0.2
 ### 取得題目設定
 - 功能說明: 開啟題目設定頁（`setup` 階段可編輯，之後唯讀），null 值的欄位會省略（包含 setup 內的欄位），前端須接受缺少可選 key
 - 呼叫方式: GET /topics/{topicId}/setup
-- 授權: 設定權限（目前程式仍要求全域老師及課程老師；助教支援待 BE-01 修正）
+- 授權: 設定權限（老師，或具 `edit_topics` 的助教）
 - 輸入資料: 無
 - 成功回應: `topic_id`, `course_id`, `topic_status`, `model_id`, `content_language`, `setup`{八欄設定物件，欄位見上表}
 - 錯誤:
@@ -344,7 +351,7 @@ version: 0.2
 
 ### AI 產生題目設定建議
 - 呼叫方式: POST /topics/{topicId}/setup/generate
-- 授權: 目前仍限老師及課程老師檢查；助教設定權限缺口另追蹤
+- 授權: 設定權限（老師，或具 `edit_topics` 的助教）
 - 輸入資料: `age_band`, `max_turns`, `content_language`, `course_description`, `model_id`
 - 成功回應: `topic_id`, `course_id`, `topic_status`, `model_id`, `content_language`, `setup`，以及 `assessments`, `clarification_questions`, `suggestions`, `warnings`
 - 僅回傳建議，不儲存設定、語言或模型；採用建議時，PUT setup 或 POST publish 須明確傳入 model_id／content_language；省略時保留原值
@@ -354,7 +361,7 @@ version: 0.2
 ### AI 依回饋修訂題目設定
 - 功能說明: 「確認活動設定」頁的「重新產生」按鈕按下後呼叫，依老師回饋重新產生八欄設定及回饋；只回傳建議，不自動儲存
 - 呼叫方式: POST /topics/{topicId}/setup/refine
-- 授權: 設定權限（目前程式仍要求全域老師及課程老師；助教支援待 BE-01 修正）
+- 授權: 設定權限（老師，或具 `edit_topics` 的助教）
 - 輸入資料: `setup`, `feedback`
 - 成功回應: 同「取得題目設定」
 - 錯誤:
@@ -368,7 +375,7 @@ version: 0.2
 ### AI 重新產生開場訊息
 - 功能說明: 「確認活動設定」頁開場訊息欄的「重新產生」按鈕按下後呼叫，依目前設定（含手動修改）重新產生並儲存 `opening_message` 與 revision；不一併儲存其他畫面欄位
 - 呼叫方式: POST /topics/{topicId}/setup/opening-message
-- 授權: 設定權限（目前程式仍要求全域老師及課程老師；助教支援待 BE-01 修正）
+- 授權: 設定權限（老師，或具 `edit_topics` 的助教）
 - 輸入資料: `setup`
 - 成功回應: `opening_message`
 - 錯誤:
@@ -383,7 +390,7 @@ version: 0.2
 ### 儲存題目設定
 - 功能說明: 「確認活動設定」頁的「儲存草稿」按鈕按下後呼叫，儲存 `setup` 階段的八欄設定
 - 呼叫方式: PUT /topics/{topicId}/setup
-- 授權: 設定權限（目前程式仍要求全域老師及課程老師；助教支援待 BE-01 修正）
+- 授權: 設定權限（老師，或具 `edit_topics` 的助教）
 - 輸入資料: `setup`
 - 成功回應:「取得題目設定」的回應, `message`
 - 錯誤:
@@ -420,11 +427,11 @@ version: 0.2
 ### 建立對話 Session
 - 功能說明: 首次進入時建立本人 Session；已有 Session 時回傳同一筆及其目前 outcome，不會重開已結束的對話。發布後鎖定題目設定，不代表此 API 另存完整設定快照
 - 呼叫方式: POST /topics/{topicId}/sessions
-- 授權: 已登入且為課程成員（目前並未限定課程學生身分）
+- 授權: 學生
 - 輸入資料: 無
 - 成功回應: `session_id`, `topic_id`, `session_status`（`open` / `completed` / `ended` / `abandoned` / `closed_by_summary`）
 - 錯誤:
-    - 非課程成員 (403)
+    - 非課程學生，包含老師與助教 (403)；曾以學生身分有過對話的助教也不可進入
     - 查無此題目，或題目仍在 `setup` (404)
     - 題目已進入 `summary`，且本人還沒有 Session (400)
     - 摘要工作仍有有效 pending/processing lease，暫停建立新 Session (409)
@@ -469,6 +476,30 @@ version: 0.2
     - 尚未達成探究目標就要求 `complete`，或其他回覆仍在進行中 (409)
 
 `continue` 清除 consent 但保留已達成的 goal，不增加回合上限。`complete` 與 `finish` 結束交易時自動建立 pending 報告。`finish` 至少三次學生回答，否則409；不要求 goal_reached。最後允許的回合由後端自動設 outcome=ended、ending_reason=turn_limit，並排程報告，不需前端再呼叫 end。finish 的 reason=student_requested_stop。goal 保留原值；證據不足不阻擋報告。此為 Chunk06 分支契約，需審核、migration、部署後採用。
+
+### 取得查詢紀錄（#309）
+前端串接細節（範例 JSON、錯誤處理、重送規則、型別）見 [查詢小幫手API.md](./查詢小幫手API.md)。
+
+- 功能說明: 學生聊天頁旁邊「查詢」視窗的紀錄。查詢和正式對話分開存放（`lookup_messages`），不算回合、不影響進度判斷，也不進入個人報告與班級摘要
+- 呼叫方式: GET /sessions/{sessionId}/lookups
+- 授權: 本人
+- 輸入資料: 無
+- 成功回應: `messages`[`message_id`, `sender`（`ai` / `student`）, `content`, `quote`（學生選取的對話文字，只有學生的問題會有）, `created_at`], `remaining`（還能問幾次）, `can_ask`（對話已結束或次數用完為 `false`）
+- 錯誤:
+    - 查無此對話或非本人 (404)
+
+### 查詢對話中的名詞或內容（#309）
+- 功能說明: 學生對對話內容不理解時，詢問名詞、概念、背景或導師的問題在問什麼。AI 只負責解釋、幫助學生看懂，不替學生回答探究問題、不提供可照抄的理由，也不評論學生的回答。送給模型的是題目背景、最近的對話（太長時只保留後段）與這次的問題；之前的查詢紀錄不會送給模型，不包含探究焦點（`inquiry_focus`）。使用課程擁有者的 key，計入 dialogue 用量。同一筆重試沿用相同 `request_id`，已存的回答會直接回傳、不再呼叫模型
+- 呼叫方式: POST /sessions/{sessionId}/lookups
+- 授權: 本人；對話 outcome 為 `open` 且題目在 `conversation` 階段
+- 輸入資料: `content`（最多 1000 字元，不可空白）, `quote`（選填，最多 500 字元：學生在對話中選取的文字）, `request_id`
+- 成功回應: `question`、`answer`（欄位同查詢紀錄的 `messages` 元素）, `remaining`
+- 錯誤:
+    - 內容為空或超過上限 (422)
+    - 查無此對話或非本人 (404)
+    - 對話已結束、題目不在 `conversation` 階段，或本次對話已達查詢上限 30 次 (400)
+    - 同一 Session 有其他查詢進行中 (409)
+    - AI 服務失敗 (502／503)
 
 ### 啟動本人個人報告
 - 呼叫方式: POST /sessions/{sessionId}/report
@@ -527,6 +558,7 @@ version: 0.2
     - `summary_id`, `version`, `summary_status`（`draft` / `reviewed` / `published` / `withdrawn`）, `overview`, `viewpoint_summary`, `denominator`
     - `groups`[`group_id`, `name`, `conditions`, `count`, `percentage`, `report_ids`]
     - `ungrouped_report_ids`
+    - `teacher_guidance`：這一版依照老師的哪段分類意見產生（見下方「與 AI 討論摘要分組」）；一般產生的版本為 null
 - 錯誤:
     - 版本無效 (422)
     - 無權限 (403)
@@ -537,7 +569,7 @@ version: 0.2
 - 功能說明: 以 `ready` 報告動態分群產生新摘要草稿，成功時存成新的一版，不自動發布，不影響學生已看到的版本。必須所有現有對話已結束，且每個可產生報告的對話最新報告均為 ready；成功儲存摘要後才把 topic_status 轉為 summary，不再關閉未結束的學生對話
 - 呼叫方式: POST /topics/{topicId}/summary
 - 授權: 全域 teacher 且具課程 instructor 身分；目前未開放一般 TA
-- 輸入資料: 無
+- 輸入資料: body 可省略。可帶 `guidance`（老師的分類意見，1–2000 字，不可空白）：模型會收到這段意見和最新一版的分組（以暫時代號表示），用同一批報告重新分組。老師的意見優先：與報告內容有落差時仍照做，並在 limitations 註明分組依老師要求；這段規則（`class_summary_guidance` prompt）只在帶 `guidance` 時附加，不帶時使用原本的 `class_summary` prompt，行為與先前相同。產生的新版本帶 `teacher_guidance`
 - 成功回應: HTTP 200，`topic_status` 保留目前階段、`published_version`、`summary=null`、`preparation_status=pending`。背景生成；以 GET 同一路徑輪詢 pending/processing/ready/failed。ready 才存入 draft 並切換 summary 階段；失敗不撤回既有發布版本
 - 錯誤:
     - 無權限 (403)
@@ -547,6 +579,21 @@ version: 0.2
     - 超過50份報告、payload 或模型 token 預算 (413)
     - 模型 tokenizer 不支援 (503)
     - 排程後的模型／驗證失敗以 preparation_status=failed 表示，不會回溯改變已回傳的 HTTP 200
+
+### 與 AI 討論摘要分組
+- 功能說明: 老師對最新一版的分組不滿意時，跟模型討論（#307）。模型讀取同一批 ready 報告與目前的分組（皆以暫時代號表示，不含學生身分與內部 ID）回覆老師；老師提出任何修改要求（合併、拆分、改名、改寫描述、換分組依據等），或接受模型先前的建議時，回傳 `regroup_instruction`（模型有疑慮時寫在 `reply`，由老師決定）；只是提問時為 null。老師確認後把它當作「產生摘要草稿」的 `guidance` 送出。**不存檔**，不產生新版本，也不排程背景工作
+- 呼叫方式: POST /topics/{topicId}/summary/discuss
+- 授權: 全域 teacher 且具課程 instructor 身分；目前未開放一般 TA
+- 輸入資料: `messages`[`role`（`teacher` / `assistant`）, `content`（1–2000 字，不可空白）]，1–20 則，最後一則必須是 `teacher`。每次送出整段對話；太長時後端從最舊的開始捨棄
+- 成功回應: `version`（討論的摘要版本）, `reply`, `regroup_instruction`（還沒有具體分類方式時為 null）
+- 錯誤:
+    - 欄位不符規則、最後一則不是老師 (422)
+    - 題目不在 `summary` 階段 (400)
+    - 無權限 (403)
+    - 查無此題目或摘要 (404)
+    - 報告與摘要輸入不相容 (409)
+    - 單則訊息超過模型 token 預算 (413)
+    - 模型輸出無效 (502)、忙碌或無法使用 (503)、逾時 (504)
 
 ### 修訂摘要草稿
 - 功能說明: 以畫面上的文字修訂最新一版。文字有變才存成下一版；文字沒變則版本號不變。狀態回到 `draft`，已發布給學生的快照不變

@@ -188,13 +188,20 @@ class TaskLimits:
 DESIGN_LIMITS = TaskLimits(timeout_s=90.0, max_tokens=9600, low_reasoning=True)
 DEFAULT_LIMITS = TaskLimits(timeout_s=60.0, max_tokens=6750, low_reasoning=False)
 DESIGN_SCHEMA_NAME = "inquiry_setup"
+# The "dialogue_" prefix meters lookups as dialogue usage (ai_usage.task_stage).
+LOOKUP_TASK_NAME = "dialogue_lookup"
 
 
 def limits_for(name: str) -> TaskLimits:
+    if name == "personal_report_translation":
+        return TaskLimits(timeout_s=45.0, max_tokens=6400, low_reasoning=True)
     if name == "dialogue_opening_translation":
         return TaskLimits(timeout_s=45.0, max_tokens=3600, low_reasoning=True)
     if name == "inquiry_opening":
         return TaskLimits(timeout_s=45.0, max_tokens=1800, low_reasoning=True)
+    if name == LOOKUP_TASK_NAME:
+        # A side question should answer quickly; it never blocks the dialogue.
+        return TaskLimits(timeout_s=45.0, max_tokens=2400, low_reasoning=True)
     return DESIGN_LIMITS if name == DESIGN_SCHEMA_NAME else DEFAULT_LIMITS
 
 
@@ -398,27 +405,27 @@ class OpenAIChatClient:
         }
         if limits.low_reasoning and model_id in REASONING_MODELS:
             payload["reasoning"] = {"effort": "low"}
-        ai_diagnostics.call_started(name, model_id, payload, instructions)
         headers = {"Authorization": f"Bearer {key}"}
-        try:
-            async with asyncio.timeout(limits.timeout_s):
-                response = await self._send(
-                    payload,
-                    headers,
-                    limits.timeout_s,
-                    usage_key=api_key,
-                    usage_task=name,
-                )
-        except TimeoutError:
-            logger.info("model provider timed out")
-            await ai_usage.fail_last("timeout")
-            raise ModelTimeoutError() from None
-        if response.status_code >= 400:
-            logger.info("model provider status %s", response.status_code)
-            raise ModelCallError(response.status_code) from None
-        parsed = _parse_completion(response)
-        ai_diagnostics.emit("json_parsed")
-        return parsed
+        with ai_diagnostics.model_call(name, model_id, payload, instructions):
+            try:
+                async with asyncio.timeout(limits.timeout_s):
+                    response = await self._send(
+                        payload,
+                        headers,
+                        limits.timeout_s,
+                        usage_key=api_key,
+                        usage_task=name,
+                    )
+            except TimeoutError:
+                logger.info("model provider timed out")
+                await ai_usage.fail_last("timeout")
+                raise ModelTimeoutError() from None
+            if response.status_code >= 400:
+                logger.info("model provider status %s", response.status_code)
+                raise ModelCallError(response.status_code) from None
+            parsed = _parse_completion(response)
+            ai_diagnostics.emit("json_parsed")
+            return parsed
 
     async def _send(
         self,

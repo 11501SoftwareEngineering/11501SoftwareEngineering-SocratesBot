@@ -3,7 +3,7 @@ import type { Messages } from '..'
 /** Deutsch */
 export default {
   common: {
-    appName: 'SocratesBot',
+    appName: 'Squicrates',
     pageTitle: '{page} – {app}',
     cancel: 'Abbrechen',
     confirm: 'Bestätigen',
@@ -40,7 +40,7 @@ export default {
     turnsLabel: 'Runden',
     ageBand: 'Altersgruppe',
     student: 'Schüler/in',
-    ai: 'SocratesBot',
+    ai: 'Squicrates',
   },
   roles: {
     STUDENT: 'Schüler/in',
@@ -78,6 +78,7 @@ export default {
     adminCourses: 'Kurse',
     adminCourse: 'Kurs',
     adminAi: 'KI-Nutzung & Ereignisse',
+    adminIncidents: 'KI-Fehleranalyse',
     adminGrafana: 'Monitoring',
     teacherCourses: 'Meine Kurse',
     aiSettings: 'KI-Nutzung und Schlüssel',
@@ -181,7 +182,16 @@ export default {
       dialogueEnded: 'Dieser Dialog ist bereits beendet',
       finishTooEarly: 'Vor dem vorzeitigen Beenden mindestens 3-mal antworten',
       dialogueChanged: 'Der Dialog hat sich gerade geändert. Bitte neu laden.',
+      lookupClosed: 'Der Dialog ist beendet, Nachschlagen ist nicht mehr möglich',
+      lookupLimit: 'Alle Nachschlage-Anfragen für diesen Dialog sind aufgebraucht',
+      lookupInProgress: 'Die vorherige Anfrage läuft noch. Bitte kurz warten.',
       server: 'Serverfehler. Bitte später erneut versuchen.',
+      discussionFailed: 'Die KI kann gerade nicht antworten. Bitte später erneut versuchen.',
+      discussionTimeout:
+        'Die KI hat zu lange gebraucht. Bitte erneut versuchen oder die Nachricht kürzen.',
+      discussionTooLong: 'Die Nachricht ist zu lang. Bitte kürzen und erneut senden.',
+      discussionNotReady:
+        'Die Gruppierung kann besprochen werden, sobald die Klassenzusammenfassung fertig ist.',
       generationTimeout: 'Zeitüberschreitung bei der KI-Generierung. Bitte erneut versuchen.',
     },
   },
@@ -199,12 +209,12 @@ export default {
     goToCourses: 'Zu meinen Kursen',
     goToAccounts: 'Zu den Konten',
     welcome: {
-      title: 'Willkommen bei SocratesBot',
+      title: 'Willkommen bei Squicrates',
       content:
-        'SocratesBot denkt mit Ihnen durch Fragen nach. Es gibt nicht die eine richtige Antwort – wichtig ist, die eigenen Gründe auszudrücken.\nSchüler/innen treten zuerst mit dem Kurscode ihrer Lehrkraft dem Kurs bei.',
+        'Squicrates denkt mit Ihnen durch Fragen nach. Es gibt nicht die eine richtige Antwort – wichtig ist, die eigenen Gründe auszudrücken.\nSchüler/innen treten zuerst mit dem Kurscode ihrer Lehrkraft dem Kurs bei.',
     },
     v02: {
-      title: 'Dialoge mit SocratesBot sind freigeschaltet',
+      title: 'Dialoge mit Squicrates sind freigeschaltet',
       content:
         'Schüler/innen starten im Kurs eine Forschungsaktivität, antworten schriftlich oder per Sprache und erhalten am Ende einen persönlichen Bericht. Lehrkräfte können die Sichtweisen der Klasse zusammenfassen.',
     },
@@ -366,6 +376,42 @@ export default {
         '„{name}“ wird aus diesem Kurs entfernt. Bisherige Gespräche bleiben erhalten; ein erneuter Beitritt per Einladungscode ist nicht möglich.',
       removeTaDescription:
         '„{name}“ verliert die Tutor-Rechte und die Gespräche in diesem Kurs; ein erneuter Beitritt per Einladungscode ist nicht möglich.',
+    },
+    incidents: {
+      title: 'KI-Fehleranalyse',
+      intro:
+        'Erstellt einen KI-Bericht zu einer fehlgeschlagenen Anfrage: Fehlerkategorie, Ursache, zu ändernde Stelle, Korrekturvorschlag und ein Skript, das den Fehler reproduziert. Nutzen Sie den KI-Analyse-Link an einem Trace oder einer Logzeile in Grafana oder fügen Sie den Wert des Antwort-Headers X-Request-ID ein.',
+      traceId: 'Trace-ID',
+      traceIdHint: 'Wert des Antwort-Headers X-Request-ID',
+      traceIdInvalid: 'Eine Trace-ID besteht aus 32 Hexadezimalzeichen',
+      start: 'Analysieren',
+      startFailed: 'Die Analyse konnte nicht gestartet werden',
+      loadFailed: 'Die Analyse konnte nicht geladen werden',
+      expired:
+        'Diese Analyse ist nicht mehr vorhanden: Das Backend behält sie eine Stunde nach dem Ende, oder es wurde neu gestartet. Bitte erneut analysieren.',
+      category: 'Fehlerkategorie',
+      rootCause: 'Ursache',
+      location: 'Zu ändernde Stelle',
+      fix: 'Korrekturvorschlag',
+      download: 'Vorfall-JSON herunterladen',
+      openReport: 'Vollständiger Bericht in Grafana',
+      repro: 'Lokal reproduzieren',
+      reproHint:
+        'Laden Sie das Vorfall-JSON herunter und führen Sie diesen Befehl im Stammverzeichnis des Repositorys aus. Das Skript ruft Ihr lokales Backend auf; schlägt es fehl, korrigiert oder überarbeitet das Modell es, höchstens dreimal.',
+      copyCommand: 'Befehl kopieren',
+      commandCopied: 'Befehl kopiert',
+      status: {
+        queued: 'In der Warteschlange',
+        collecting: 'Belege werden gesammelt',
+        analyzing: 'Wird analysiert',
+        done: 'Fertig',
+        failed: 'Fehlgeschlagen',
+      },
+      modes: {
+        MODE_CLIENT_CONFIG: 'Aufrufer oder Konfiguration',
+        MODE_DATABASE_LOGIC: 'Programmlogik oder Daten',
+        MODE_PERFORMANCE_CONCURRENCY: 'Leistung oder Nebenläufigkeit',
+      },
     },
     ai: {
       title: 'KI-Nutzung & Ereignisse',
@@ -598,7 +644,7 @@ export default {
     finishEarlyConfirm: 'Vorzeitig beenden',
     finishEarlyFailed: 'Beenden fehlgeschlagen. Bitte später erneut versuchen.',
     title: 'Forschung - {title}',
-    noReply: 'SocratesBot hat nicht geantwortet. Bitte erneut senden.',
+    noReply: 'Squicrates hat nicht geantwortet. Bitte erneut senden.',
     loadError: 'Dialog konnte nicht geöffnet werden',
     translationFailed:
       'Die Eröffnungsnachricht konnte gerade nicht übersetzt werden. Bitte erneut versuchen oder den Originaltext der Lehrkraft anzeigen.',
@@ -617,7 +663,7 @@ export default {
     continueFailed: 'Fortsetzen fehlgeschlagen. Bitte später erneut versuchen.',
     closed: 'Die Lehrkraft hat die Antworten für diese Aktivität geschlossen',
     abandoned: 'Sie haben diese Untersuchung abgebrochen und können nicht mehr antworten',
-    thinking: 'SocratesBot denkt nach',
+    thinking: 'Squicrates denkt nach',
     placeholder: 'Antwort eingeben...',
     inputLabel: 'Ihre Antwort',
     send: 'Senden',
@@ -628,6 +674,31 @@ export default {
     remaining: 'Verbleibende Runden: ',
     speak: 'Diese Nachricht vorlesen',
     stopSpeak: 'Vorlesen beenden',
+    lookup: {
+      open: 'Nachschlagen',
+      openLabel: 'Nachschlage-Bereich öffnen',
+      closeLabel: 'Nachschlage-Bereich schließen',
+      title: 'Nachschlage-Hilfe',
+      intro:
+        'Etwas im Dialog ist unklar? Fragen Sie hier oder markieren Sie Text im Dialog und tippen Sie auf „Nachschlagen“.',
+      placeholder: 'Was ist unklar?',
+      inputLabel: 'Frage zum Nachschlagen',
+      send: 'Senden',
+      selection: 'Nachschlagen',
+      selectionLabel: 'Markierten Text nachschlagen',
+      termQuestion: 'Was bedeutet „{label}“ in diesem Dialog?',
+      passageQuestion: 'Was bedeutet diese Stelle?',
+      remaining: 'Verbleibend: {n}',
+      thinking: 'Die Hilfe schlägt nach',
+      thinkingSeconds: '{n} s',
+      failed: 'Nachschlagen fehlgeschlagen. Bitte erneut versuchen.',
+      loadError: 'Verlauf konnte nicht geladen werden',
+      retry: 'Neu laden',
+      closed: 'Der Dialog ist beendet, Nachschlagen ist nicht mehr möglich',
+      limitReached: 'Alle Nachschlage-Anfragen für diesen Dialog sind aufgebraucht',
+      you: 'Ich',
+      assistant: 'Hilfe',
+    },
   },
   speech: {
     generic: 'Spracherkennung fehlgeschlagen. Erneut versuchen oder Antwort eintippen.',
@@ -652,6 +723,10 @@ export default {
     summary: 'Klassenzusammenfassung',
     chatError: 'Dialogverlauf konnte nicht geladen werden',
     personalError: 'Persönlicher Bericht konnte nicht geladen werden',
+    translationFailed:
+      'Der Bericht oder die Eröffnungsnachricht konnte nicht übersetzt werden. Versuche es erneut oder lies das Original.',
+    showingOriginal:
+      'Bericht und Eröffnungsnachricht werden im Original angezeigt. Du kannst die Übersetzung erneut versuchen.',
     summaryError: 'Klassenzusammenfassung konnte nicht geladen werden',
     me: 'Ich',
     failedTitle: 'Bericht konnte nicht erstellt werden',
@@ -660,7 +735,7 @@ export default {
     retry: 'Bericht neu erstellen',
     retryFailed: 'Der Bericht konnte nicht neu gestartet werden. Bitte später erneut versuchen.',
     backToCourse: 'Zurück zum Kurs',
-    preparingTitle: 'SocratesBot erstellt den Bericht…',
+    preparingTitle: 'Squicrates erstellt den Bericht…',
     preparingDescription:
       'Das dauert meist weniger als eine Minute. Die Seite aktualisiert sich automatisch.',
     noSummaryTitle: 'Die Klassenzusammenfassung ist noch nicht veröffentlicht',
@@ -796,6 +871,29 @@ export default {
     publishFailed:
       'Veröffentlichen fehlgeschlagen. Bitte Prüfbestätigung anhaken und sicherstellen, dass es die neueste Version ist.',
     withdrawFailed: 'Zurückziehen fehlgeschlagen. Bitte später erneut versuchen.',
+    discussion: {
+      title: 'Gruppierung mit der KI besprechen',
+      intro:
+        'Sie sind mit den aktuellen Gruppen nicht zufrieden? Erklären Sie der KI Ihre Sicht. Sobald eine neue Einteilung feststeht, klicken Sie auf „So neu gruppieren“, um eine neue Version zu erstellen.',
+      placeholder:
+        'z. B. Gruppe 2 und 3 scheinen dieselbe Position zu vertreten. Warum sind sie getrennt?',
+      you: 'Ich',
+      proposalTitle: 'Vorgeschlagene Einteilung',
+      regroup: 'So neu gruppieren',
+      regroupHint:
+        'Dieselben Schülerberichte werden in einer neuen Version neu gruppiert. Von Hand bearbeiteter Text dieser Version wird nicht übernommen; ältere Versionen bleiben erhalten.',
+      regrouping:
+        'Die KI gruppiert gemäß Ihrer Besprechung neu. Die neue Version erscheint, sobald sie fertig ist.',
+      regrouped: 'Ver. {v} wurde gemäß Ihrer Besprechung erstellt.',
+      regroupFailed:
+        'Neu gruppieren ist fehlgeschlagen. Klicken Sie erneut auf „So neu gruppieren“.',
+      applied: 'Neu gruppieren angefordert',
+      superseded: 'Es gibt einen neueren Vorschlag',
+      failed: 'Die KI kann gerade nicht antworten. Bitte später erneut versuchen.',
+      tooLong: 'Die Nachricht ist zu lang. Bitte höchstens {max} Zeichen.',
+      busyPlaceholder: 'Die KI gruppiert neu, bitte warten…',
+      madeFrom: 'Nach Vorgabe der Lehrkraft neu gruppiert: ',
+    },
   },
   ai: {
     panelTitle: 'KI-Modelle und Nutzung',

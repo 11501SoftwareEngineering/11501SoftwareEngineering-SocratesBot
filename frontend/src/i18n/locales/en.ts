@@ -3,7 +3,7 @@ import type { Messages } from '..'
 /** English */
 export default {
   common: {
-    appName: 'SocratesBot',
+    appName: 'Squicrates',
     pageTitle: '{page} – {app}',
     cancel: 'Cancel',
     confirm: 'OK',
@@ -39,7 +39,7 @@ export default {
     turnsLabel: 'Turns',
     ageBand: 'Age group',
     student: 'Student',
-    ai: 'SocratesBot',
+    ai: 'Squicrates',
   },
   roles: {
     STUDENT: 'Student',
@@ -77,6 +77,7 @@ export default {
     adminCourses: 'Courses',
     adminCourse: 'Course',
     adminAi: 'AI usage & events',
+    adminIncidents: 'AI incident analysis',
     adminGrafana: 'Monitoring',
     teacherCourses: 'My courses',
     aiSettings: 'AI usage & keys',
@@ -175,7 +176,14 @@ export default {
       dialogueEnded: 'This dialogue has already ended',
       finishTooEarly: 'Answer at least 3 times before finishing early',
       dialogueChanged: 'The dialogue just changed. Please reload.',
+      lookupClosed: 'The dialogue has ended, so lookups are closed',
+      lookupLimit: "You've used all lookups for this dialogue",
+      lookupInProgress: 'The previous lookup is still running. Please wait.',
       server: 'Server error. Please try again later.',
+      discussionFailed: 'The AI could not reply right now. Please try again later.',
+      discussionTimeout: 'The AI took too long to reply. Try again or shorten your message.',
+      discussionTooLong: 'Your message is too long. Please shorten it and try again.',
+      discussionNotReady: 'You can discuss the grouping once the class summary is ready.',
       generationTimeout: 'AI generation timed out. Please try again.',
     },
   },
@@ -193,14 +201,14 @@ export default {
     goToCourses: 'Go to my courses',
     goToAccounts: 'Go to accounts',
     welcome: {
-      title: 'Welcome to SocratesBot',
+      title: 'Welcome to Squicrates',
       content:
-        'SocratesBot helps you think through questions by asking you questions. There is no single right answer — what matters is explaining your reasons.\nStudents: join a course with the code from your teacher first.',
+        'Squicrates helps you think through questions by asking you questions. There is no single right answer — what matters is explaining your reasons.\nStudents: join a course with the code from your teacher first.',
     },
     v02: {
-      title: 'Conversations with SocratesBot are open',
+      title: 'Conversations with Squicrates are open',
       content:
-        'Students can start inquiry activities in their courses, answer SocratesBot by typing or speaking, and get a personal report at the end. Teachers can review the whole class’s perspectives.',
+        'Students can start inquiry activities in their courses, answer Squicrates by typing or speaking, and get a personal report at the end. Teachers can review the whole class’s perspectives.',
     },
   },
   auth: {
@@ -360,6 +368,42 @@ export default {
         '“{name}” will be removed from this course. Their past conversations are kept, and they can’t rejoin with the invite code.',
       removeTaDescription:
         '“{name}” will lose their TA permissions and their conversations in this course, and they can’t rejoin with the invite code.',
+    },
+    incidents: {
+      title: 'AI incident analysis',
+      intro:
+        'Generate an AI report for a failed request: the error category, the root cause, where to fix it, a suggested fix, and a script that reproduces the error. Use the AI analysis link on a trace or log line in Grafana, or paste the value of the X-Request-ID response header.',
+      traceId: 'Trace ID',
+      traceIdHint: 'The X-Request-ID response header',
+      traceIdInvalid: 'A trace ID is 32 hexadecimal characters',
+      start: 'Analyze',
+      startFailed: 'Could not start the analysis',
+      loadFailed: 'Could not load the analysis',
+      expired:
+        'This analysis is gone: the backend keeps it for an hour after it ends, or it restarted. Analyze again.',
+      category: 'Error category',
+      rootCause: 'Root cause',
+      location: 'Where to fix',
+      fix: 'Suggested fix',
+      download: 'Download incident JSON',
+      openReport: 'Full report in Grafana',
+      repro: 'Reproduce locally',
+      reproHint:
+        'After downloading the incident JSON, run this command from the repository root. The script calls your local backend; when it fails, the model fixes or redesigns it, up to 3 times.',
+      copyCommand: 'Copy command',
+      commandCopied: 'Command copied',
+      status: {
+        queued: 'Queued',
+        collecting: 'Collecting evidence',
+        analyzing: 'Analyzing',
+        done: 'Done',
+        failed: 'Failed',
+      },
+      modes: {
+        MODE_CLIENT_CONFIG: 'Client or configuration',
+        MODE_DATABASE_LOGIC: 'Code logic or data',
+        MODE_PERFORMANCE_CONCURRENCY: 'Performance or concurrency',
+      },
     },
     ai: {
       title: 'AI usage & events',
@@ -591,7 +635,7 @@ export default {
     finishEarlyConfirm: 'Finish early',
     finishEarlyFailed: "Couldn't finish. Please try again later.",
     title: 'Inquiry - {title}',
-    noReply: 'SocratesBot did not reply. Please send again.',
+    noReply: 'Squicrates did not reply. Please send again.',
     loadError: 'Could not open the conversation',
     translationFailed:
       'The opening message could not be translated right now. Try again, or read the teacher’s original text.',
@@ -610,7 +654,7 @@ export default {
     continueFailed: "Couldn't continue. Please try again later.",
     closed: 'The teacher has closed this activity',
     abandoned: "You abandoned this inquiry, so you can't answer anymore",
-    thinking: 'SocratesBot is thinking',
+    thinking: 'Squicrates is thinking',
     placeholder: 'Type your answer...',
     inputLabel: 'Your answer',
     send: 'Send',
@@ -621,6 +665,31 @@ export default {
     remaining: 'Turns left: ',
     speak: 'Read this message aloud',
     stopSpeak: 'Stop reading',
+    lookup: {
+      open: 'Look up',
+      openLabel: 'Open the lookup panel',
+      closeLabel: 'Close the lookup panel',
+      title: 'Lookup helper',
+      intro:
+        "Anything in the dialogue you don't understand? Ask here, or select text in the dialogue and press “Look up”.",
+      placeholder: "What don't you understand?",
+      inputLabel: 'Lookup question',
+      send: 'Send lookup',
+      selection: 'Look up',
+      selectionLabel: 'Look up the selected text',
+      termQuestion: 'What does “{label}” mean in this dialogue?',
+      passageQuestion: 'What does this passage mean?',
+      remaining: 'Lookups left: {n}',
+      thinking: 'The helper is looking it up',
+      thinkingSeconds: '{n}s',
+      failed: 'Lookup failed. Please try again.',
+      loadError: "Couldn't load your lookups",
+      retry: 'Reload',
+      closed: 'The dialogue has ended, so lookups are closed',
+      limitReached: "You've used all lookups for this dialogue",
+      you: 'Me',
+      assistant: 'Helper',
+    },
   },
   speech: {
     generic: 'Speech recognition failed. Please try again or type instead.',
@@ -644,6 +713,10 @@ export default {
     summary: 'Class summary',
     chatError: 'Could not load the conversation',
     personalError: 'Could not load your report',
+    translationFailed:
+      'The report or opening could not be translated right now. Try again, or read the original.',
+    showingOriginal:
+      'You are viewing the original report and opening. You can try translating again.',
     summaryError: 'Could not load the class summary',
     me: 'Me',
     failedTitle: 'Report generation failed',
@@ -651,7 +724,7 @@ export default {
     retry: 'Generate report again',
     retryFailed: "Couldn't restart the report. Please try again later.",
     backToCourse: 'Back to course',
-    preparingTitle: 'SocratesBot is preparing your report…',
+    preparingTitle: 'Squicrates is preparing your report…',
     preparingDescription: 'This usually takes less than a minute. The page updates automatically.',
     noSummaryTitle: 'The class summary is not published yet',
     noSummaryDescription:
@@ -783,6 +856,27 @@ export default {
     publishFailed:
       'Could not publish. Tick the confirmation first and make sure this is the latest version.',
     withdrawFailed: 'Could not withdraw. Please try again later.',
+    discussion: {
+      title: 'Discuss grouping with AI',
+      intro:
+        'Not happy with the current groups? Tell the AI what you think. Once you agree on a new way to group, press “Regroup this way” to create a new version.',
+      placeholder: 'e.g. Groups 2 and 3 seem to hold the same position. Why are they separate?',
+      you: 'Me',
+      proposalTitle: 'Suggested grouping',
+      regroup: 'Regroup this way',
+      regroupHint:
+        'The same student reports are regrouped into a new version. Text you edited by hand in this version is not carried over; older versions are kept.',
+      regrouping:
+        'The AI is regrouping based on your discussion. The new version will appear when it is ready.',
+      regrouped: 'Created Ver. {v} from your discussion.',
+      regroupFailed: 'Regrouping failed. Press “Regroup this way” again to retry.',
+      applied: 'Regrouping requested',
+      superseded: 'A newer suggestion is available',
+      failed: 'The AI could not reply right now. Please try again later.',
+      tooLong: 'Your message is too long. Please keep it under {max} characters.',
+      busyPlaceholder: 'The AI is regrouping, please wait…',
+      madeFrom: 'Regrouped following the teacher’s request: ',
+    },
   },
   ai: {
     panelTitle: 'AI models & usage',

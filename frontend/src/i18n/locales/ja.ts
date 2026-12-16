@@ -3,7 +3,7 @@ import type { Messages } from '..'
 /** 日本語 */
 export default {
   common: {
-    appName: 'SocratesBot',
+    appName: 'Squicrates',
     pageTitle: '{page}｜{app}',
     cancel: 'キャンセル',
     confirm: 'OK',
@@ -39,7 +39,7 @@ export default {
     turnsLabel: 'ターン数',
     ageBand: '対象年齢',
     student: '生徒',
-    ai: 'SocratesBot',
+    ai: 'Squicrates',
   },
   roles: {
     STUDENT: '生徒',
@@ -77,6 +77,7 @@ export default {
     adminCourses: 'コース管理',
     adminCourse: 'コース詳細',
     adminAi: 'AI 使用量とイベント',
+    adminIncidents: 'AI インシデント分析',
     adminGrafana: 'モニタリング',
     teacherCourses: 'マイコース',
     aiSettings: 'AI 利用状況とキー',
@@ -173,7 +174,15 @@ export default {
       dialogueEnded: 'この対話はすでに終わっています',
       finishTooEarly: '早めに終えるには3回以上回答してください',
       dialogueChanged: '対話が変更されました。再読み込みしてください',
+      lookupClosed: '対話が終了したため、調べることはできません',
+      lookupLimit: 'この対話で調べられる回数を使い切りました',
+      lookupInProgress: '前の質問を処理中です。少しお待ちください',
       server: 'サーバーでエラーが発生しました。しばらくしてからお試しください。',
+      discussionFailed: 'AIが今は応答できません。しばらくしてからお試しください。',
+      discussionTimeout:
+        'AIの応答に時間がかかりすぎたため中止しました。もう一度試すか、短くしてください。',
+      discussionTooLong: 'メッセージが長すぎます。短くしてから送信してください。',
+      discussionNotReady: 'クラスのまとめができてから、グループ分けを相談できます。',
       generationTimeout: 'AIの生成がタイムアウトしました。もう一度お試しください。',
     },
   },
@@ -191,12 +200,12 @@ export default {
     goToCourses: 'マイコースへ移動',
     goToAccounts: 'アカウント管理へ移動',
     welcome: {
-      title: 'SocratesBot へようこそ',
+      title: 'Squicrates へようこそ',
       content:
-        'SocratesBot は問いかけを通して一緒に考えます。正解は一つではなく、自分の理由を言葉にすることが大切です。\n生徒の方は、まず先生から受け取ったコースコードでコースに参加してください。',
+        'Squicrates は問いかけを通して一緒に考えます。正解は一つではなく、自分の理由を言葉にすることが大切です。\n生徒の方は、まず先生から受け取ったコースコードでコースに参加してください。',
     },
     v02: {
-      title: 'SocratesBot との対話が始まりました',
+      title: 'Squicrates との対話が始まりました',
       content:
         '生徒はコースで探究アクティビティを始め、入力または音声で答えると、最後に個人レポートが作られます。教師はクラス全体の考えをまとめられます。',
     },
@@ -358,6 +367,42 @@ export default {
         '「{name}」をこのコースから退出させます。これまでの対話は残り、招待コードで再参加はできません。',
       removeTaDescription:
         '「{name}」のTA権限とこのコースでの対話が削除され、招待コードで再参加はできません。',
+    },
+    incidents: {
+      title: 'AI インシデント分析',
+      intro:
+        '失敗したリクエストの AI レポートを作成します：エラーの分類、根本原因、修正箇所、修正案、エラーを再現するスクリプト。Grafana のトレースやログ行の AI 分析リンクから開くか、レスポンスヘッダー X-Request-ID の値を貼り付けてください。',
+      traceId: 'トレース ID',
+      traceIdHint: 'レスポンスヘッダー X-Request-ID の値',
+      traceIdInvalid: 'トレース ID は 16 進数 32 文字です',
+      start: '分析する',
+      startFailed: '分析を開始できませんでした',
+      loadFailed: '分析を読み込めませんでした',
+      expired:
+        'この分析は見つかりません：バックエンドは終了後 1 時間だけ保持するか、再起動されました。もう一度分析してください。',
+      category: 'エラーの分類',
+      rootCause: '根本原因',
+      location: '修正箇所',
+      fix: '修正案',
+      download: 'インシデント JSON をダウンロード',
+      openReport: 'Grafana で完全なレポートを見る',
+      repro: 'ローカルで再現',
+      reproHint:
+        'インシデント JSON をダウンロードしたら、リポジトリのルートでこのコマンドを実行します。スクリプトはローカルのバックエンドを呼び出し、失敗するとモデルが修正または再設計します（最大 3 回）。',
+      copyCommand: 'コマンドをコピー',
+      commandCopied: 'コマンドをコピーしました',
+      status: {
+        queued: '待機中',
+        collecting: '証拠を収集中',
+        analyzing: '分析中',
+        done: '完了',
+        failed: '失敗',
+      },
+      modes: {
+        MODE_CLIENT_CONFIG: '呼び出し側または設定',
+        MODE_DATABASE_LOGIC: 'プログラムのロジックまたはデータ',
+        MODE_PERFORMANCE_CONCURRENCY: 'パフォーマンスまたは並行処理',
+      },
     },
     ai: {
       title: 'AI 使用量とイベント',
@@ -590,7 +635,7 @@ export default {
     finishEarlyConfirm: '早めに終える',
     finishEarlyFailed: '終了できませんでした。しばらくしてからお試しください',
     title: '探究 - {title}',
-    noReply: 'SocratesBot から返信がありません。もう一度送信してください。',
+    noReply: 'Squicrates から返信がありません。もう一度送信してください。',
     loadError: '対話を開けませんでした',
     translationFailed:
       '最初のメッセージを今は翻訳できませんでした。もう一度試すか、先生の原文を表示してください。',
@@ -608,7 +653,7 @@ export default {
     continueFailed: '続けられませんでした。しばらくしてからお試しください',
     closed: '先生がこのアクティビティの回答を締め切りました',
     abandoned: 'この探究は放棄したため、もう回答できません',
-    thinking: 'SocratesBot が考えています',
+    thinking: 'Squicrates が考えています',
     placeholder: '回答を入力...',
     inputLabel: '回答',
     send: '送信',
@@ -619,6 +664,31 @@ export default {
     remaining: '残りターン：',
     speak: 'このメッセージを読み上げる',
     stopSpeak: '読み上げを止める',
+    lookup: {
+      open: '調べる',
+      openLabel: '調べるパネルを開く',
+      closeLabel: '調べるパネルを閉じる',
+      title: '調べるヘルパー',
+      intro:
+        '対話の中でわからないことがあれば、ここで質問するか、対話の文字を選択して「調べる」を押してください。',
+      placeholder: 'わからないところを入力…',
+      inputLabel: '調べたいこと',
+      send: '送信',
+      selection: '調べる',
+      selectionLabel: '選択した文字を調べる',
+      termQuestion: '「{label}」はこの対話でどういう意味ですか？',
+      passageQuestion: 'この部分はどういう意味ですか？',
+      remaining: '残り：{n} 回',
+      thinking: 'ヘルパーが調べています',
+      thinkingSeconds: '{n} 秒',
+      failed: '調べられませんでした。もう一度お試しください',
+      loadError: '履歴を読み込めませんでした',
+      retry: '再読み込み',
+      closed: '対話が終了したため、調べることはできません',
+      limitReached: 'この対話で調べられる回数を使い切りました',
+      you: '自分',
+      assistant: 'ヘルパー',
+    },
   },
   speech: {
     generic: '音声認識に失敗しました。もう一度試すか、文字で入力してください。',
@@ -642,6 +712,9 @@ export default {
     summary: 'クラスのまとめ',
     chatError: '対話の記録を取得できませんでした',
     personalError: '個人レポートを取得できませんでした',
+    translationFailed:
+      'レポートまたは最初のメッセージを翻訳できませんでした。再試行するか、原文を表示してください。',
+    showingOriginal: 'レポートと最初のメッセージの原文を表示しています。翻訳を再試行できます。',
     summaryError: 'クラスのまとめを取得できませんでした',
     me: '自分',
     failedTitle: 'レポートを作成できませんでした',
@@ -649,7 +722,7 @@ export default {
     retry: 'レポートを再作成',
     retryFailed: 'レポートを再作成できませんでした。しばらくしてからお試しください',
     backToCourse: '授業に戻る',
-    preparingTitle: 'SocratesBot がレポートを作っています…',
+    preparingTitle: 'Squicrates がレポートを作っています…',
     preparingDescription: '通常 1 分以内に終わります。ページは自動で更新されます。',
     noSummaryTitle: 'クラスのまとめはまだ公開されていません',
     noSummaryDescription:
@@ -776,6 +849,27 @@ export default {
     reviewFailed: '確認できませんでした。しばらくしてからお試しください。',
     publishFailed: '公開できませんでした。確認にチェックを入れ、最新バージョンか確かめてください。',
     withdrawFailed: '取り下げられませんでした。しばらくしてからお試しください。',
+    discussion: {
+      title: 'AIとグループ分けを相談',
+      intro:
+        '今のグループ分けに納得できませんか？考えをAIに伝えてください。新しい分け方がまとまったら「この方針で再分類」を押すと、新しいバージョンが作られます。',
+      placeholder: '例：グループ2と3は同じ立場に見えます。なぜ分かれているのですか？',
+      you: '自分',
+      proposalTitle: 'AIが提案する分け方',
+      regroup: 'この方針で再分類',
+      regroupHint:
+        '同じ生徒レポートを使って再分類し、新しいバージョンを作ります。このバージョンで手動編集した文章は引き継がれません。以前のバージョンは残ります。',
+      regrouping:
+        'AIが相談内容に沿って再分類しています。完了すると新しいバージョンが表示されます。',
+      regrouped: '相談内容に沿って Ver. {v} を作成しました。',
+      regroupFailed: '再分類に失敗しました。もう一度「この方針で再分類」を押してください。',
+      applied: '再分類を依頼しました',
+      superseded: '新しい提案があります',
+      failed: 'AIが今は応答できません。しばらくしてからお試しください。',
+      tooLong: 'メッセージが長すぎます。{max} 文字以内にしてください。',
+      busyPlaceholder: 'AIが再分類しています。お待ちください…',
+      madeFrom: '教師の意見に沿って再分類した版：',
+    },
   },
   ai: {
     panelTitle: 'AI モデルと利用状況',

@@ -22,8 +22,20 @@ class PromptStage(StrEnum):
     ASK_FOR_REASON = "ask_for_reason"
     STATUS = "status"
     PERSONAL_REPORT = "personal_report"
+    REPORT_TRANSLATION = "report_translation"
     CLASS_SUMMARY = "class_summary"
+    # Appended to CLASS_SUMMARY only when the teacher regroups with guidance.
+    CLASS_SUMMARY_GUIDANCE = "class_summary_guidance"
+    SUMMARY_DISCUSSION = "summary_discussion"
     DIALOGUE_CONTEXT_SUMMARY = "dialogue_context_summary"
+    DIALOGUE_LOOKUP = "dialogue_lookup"
+    INCIDENT_TRIAGE = "incident_triage"
+    INCIDENT_EXPERT_CLIENT_CONFIG = "incident_expert_client_config"
+    INCIDENT_EXPERT_DATABASE_LOGIC = "incident_expert_database_logic"
+    INCIDENT_EXPERT_PERFORMANCE_CONCURRENCY = "incident_expert_performance_concurrency"
+    INCIDENT_SCRIPT = "incident_script"
+    INCIDENT_SCRIPT_FIX = "incident_script_fix"
+    INCIDENT_SCRIPT_RETHINK = "incident_script_rethink"
 
 
 @dataclass(frozen=True)

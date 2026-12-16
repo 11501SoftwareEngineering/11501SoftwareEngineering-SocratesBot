@@ -3,7 +3,7 @@ import type { Messages } from '..'
 /** Español */
 export default {
   common: {
-    appName: 'SocratesBot',
+    appName: 'Squicrates',
     pageTitle: '{page} – {app}',
     cancel: 'Cancelar',
     confirm: 'Aceptar',
@@ -40,7 +40,7 @@ export default {
     turnsLabel: 'Turnos',
     ageBand: 'Edad',
     student: 'Estudiante',
-    ai: 'SocratesBot',
+    ai: 'Squicrates',
   },
   roles: {
     STUDENT: 'Estudiante',
@@ -78,6 +78,7 @@ export default {
     adminCourses: 'Cursos',
     adminCourse: 'Curso',
     adminAi: 'Uso y eventos de IA',
+    adminIncidents: 'Análisis de incidentes con IA',
     adminGrafana: 'Monitorización',
     teacherCourses: 'Mis cursos',
     aiSettings: 'Uso de IA y claves',
@@ -178,7 +179,15 @@ export default {
       dialogueEnded: 'Este diálogo ya terminó',
       finishTooEarly: 'Responde al menos 3 veces antes de terminar antes de tiempo',
       dialogueChanged: 'El diálogo acaba de cambiar. Recarga la página.',
+      lookupClosed: 'El diálogo terminó; ya no puedes hacer consultas',
+      lookupLimit: 'Ya usaste todas las consultas de este diálogo',
+      lookupInProgress: 'La consulta anterior sigue en proceso. Espera un momento.',
       server: 'Error del servidor. Inténtalo más tarde.',
+      discussionFailed: 'La IA no pudo responder ahora. Inténtalo más tarde.',
+      discussionTimeout:
+        'La IA tardó demasiado en responder. Inténtalo de nuevo o acorta el mensaje.',
+      discussionTooLong: 'El mensaje es demasiado largo. Acórtalo e inténtalo de nuevo.',
+      discussionNotReady: 'Podrás comentar los grupos cuando el resumen de la clase esté listo.',
       generationTimeout: 'La generación de la IA agotó el tiempo de espera. Inténtalo de nuevo.',
     },
   },
@@ -196,12 +205,12 @@ export default {
     goToCourses: 'Ir a mis cursos',
     goToAccounts: 'Ir a cuentas',
     welcome: {
-      title: 'Te damos la bienvenida a SocratesBot',
+      title: 'Te damos la bienvenida a Squicrates',
       content:
-        'SocratesBot te ayuda a pensar haciéndote preguntas. No hay una única respuesta correcta: lo importante es explicar tus razones.\nEstudiantes: primero únanse a un curso con el código de su docente.',
+        'Squicrates te ayuda a pensar haciéndote preguntas. No hay una única respuesta correcta: lo importante es explicar tus razones.\nEstudiantes: primero únanse a un curso con el código de su docente.',
     },
     v02: {
-      title: 'Ya puedes conversar con SocratesBot',
+      title: 'Ya puedes conversar con Squicrates',
       content:
         'Los estudiantes pueden empezar actividades de indagación, responder escribiendo o hablando y recibir un informe personal al terminar. Los docentes pueden revisar las perspectivas de toda la clase.',
     },
@@ -363,6 +372,42 @@ export default {
         '“{name}” saldrá de este curso. Sus conversaciones se conservan y no podrá volver a unirse con el código de invitación.',
       removeTaDescription:
         '“{name}” perderá sus permisos de asistente y sus conversaciones en este curso, y no podrá volver a unirse con el código de invitación.',
+    },
+    incidents: {
+      title: 'Análisis de incidentes con IA',
+      intro:
+        'Genera un informe con IA de una solicitud fallida: la categoría del error, la causa raíz, dónde corregirlo, una corrección sugerida y un script que reproduce el error. Usa el enlace de análisis con IA en un trace o una línea de log en Grafana, o pega el valor del encabezado de respuesta X-Request-ID.',
+      traceId: 'ID de trace',
+      traceIdHint: 'Valor del encabezado de respuesta X-Request-ID',
+      traceIdInvalid: 'Un ID de trace tiene 32 caracteres hexadecimales',
+      start: 'Analizar',
+      startFailed: 'No se pudo iniciar el análisis',
+      loadFailed: 'No se pudo cargar el análisis',
+      expired:
+        'Este análisis ya no existe: el backend lo conserva una hora después de terminar, o se reinició. Vuelve a analizar.',
+      category: 'Categoría del error',
+      rootCause: 'Causa raíz',
+      location: 'Dónde corregir',
+      fix: 'Corrección sugerida',
+      download: 'Descargar JSON del incidente',
+      openReport: 'Informe completo en Grafana',
+      repro: 'Reproducir en local',
+      reproHint:
+        'Tras descargar el JSON del incidente, ejecuta este comando en la raíz del repositorio. El script llama a tu backend local; si falla, el modelo lo corrige o lo rediseña, hasta 3 veces.',
+      copyCommand: 'Copiar comando',
+      commandCopied: 'Comando copiado',
+      status: {
+        queued: 'En cola',
+        collecting: 'Recopilando evidencia',
+        analyzing: 'Analizando',
+        done: 'Listo',
+        failed: 'Falló',
+      },
+      modes: {
+        MODE_CLIENT_CONFIG: 'Cliente o configuración',
+        MODE_DATABASE_LOGIC: 'Lógica del código o datos',
+        MODE_PERFORMANCE_CONCURRENCY: 'Rendimiento o concurrencia',
+      },
     },
     ai: {
       title: 'Uso de IA y eventos',
@@ -594,7 +639,7 @@ export default {
     finishEarlyConfirm: 'Terminar antes',
     finishEarlyFailed: 'No se pudo terminar. Inténtalo más tarde.',
     title: 'Indagación - {title}',
-    noReply: 'SocratesBot no respondió. Vuelve a enviarlo.',
+    noReply: 'Squicrates no respondió. Vuelve a enviarlo.',
     loadError: 'No se pudo abrir la conversación',
     translationFailed:
       'No se pudo traducir el mensaje inicial en este momento. Inténtalo de nuevo o lee el texto original del docente.',
@@ -613,7 +658,7 @@ export default {
     continueFailed: 'No se pudo continuar. Inténtalo más tarde.',
     closed: 'El docente cerró esta actividad',
     abandoned: 'Abandonaste esta indagación, así que ya no puedes responder',
-    thinking: 'SocratesBot está pensando',
+    thinking: 'Squicrates está pensando',
     placeholder: 'Escribe tu respuesta...',
     inputLabel: 'Tu respuesta',
     send: 'Enviar',
@@ -624,6 +669,31 @@ export default {
     remaining: 'Turnos restantes: ',
     speak: 'Leer este mensaje en voz alta',
     stopSpeak: 'Dejar de leer',
+    lookup: {
+      open: 'Consultar',
+      openLabel: 'Abrir el panel de consultas',
+      closeLabel: 'Cerrar el panel de consultas',
+      title: 'Asistente de consultas',
+      intro:
+        '¿Hay algo del diálogo que no entiendas? Pregunta aquí o selecciona texto del diálogo y pulsa «Consultar».',
+      placeholder: '¿Qué no entiendes?',
+      inputLabel: 'Pregunta de consulta',
+      send: 'Enviar consulta',
+      selection: 'Consultar',
+      selectionLabel: 'Consultar el texto seleccionado',
+      termQuestion: '¿Qué significa «{label}» en este diálogo?',
+      passageQuestion: '¿Qué significa este fragmento?',
+      remaining: 'Consultas restantes: {n}',
+      thinking: 'El asistente está consultando',
+      thinkingSeconds: '{n} s',
+      failed: 'La consulta falló. Inténtalo de nuevo.',
+      loadError: 'No se pudieron cargar tus consultas',
+      retry: 'Recargar',
+      closed: 'El diálogo terminó; ya no puedes hacer consultas',
+      limitReached: 'Ya usaste todas las consultas de este diálogo',
+      you: 'Yo',
+      assistant: 'Asistente',
+    },
   },
   speech: {
     generic: 'Falló el reconocimiento de voz. Inténtalo de nuevo o escribe.',
@@ -648,6 +718,10 @@ export default {
     summary: 'Resumen de la clase',
     chatError: 'No se pudo cargar la conversación',
     personalError: 'No se pudo cargar tu informe',
+    translationFailed:
+      'No se pudo traducir el informe o el mensaje inicial. Inténtalo de nuevo o lee el original.',
+    showingOriginal:
+      'Estás viendo el informe y el mensaje inicial originales. Puedes volver a intentar la traducción.',
     summaryError: 'No se pudo cargar el resumen de la clase',
     me: 'Yo',
     failedTitle: 'No se pudo generar el informe',
@@ -655,7 +729,7 @@ export default {
     retry: 'Volver a generar el informe',
     retryFailed: 'No se pudo volver a generar el informe. Inténtalo más tarde.',
     backToCourse: 'Volver al curso',
-    preparingTitle: 'SocratesBot está preparando tu informe…',
+    preparingTitle: 'Squicrates está preparando tu informe…',
     preparingDescription: 'Suele tardar menos de un minuto. La página se actualiza sola.',
     noSummaryTitle: 'El docente aún no ha publicado el resumen de la clase',
     noSummaryDescription:
@@ -788,6 +862,28 @@ export default {
     publishFailed:
       'No se pudo publicar. Marca la confirmación y asegúrate de que sea la última versión.',
     withdrawFailed: 'No se pudo retirar. Inténtalo más tarde.',
+    discussion: {
+      title: 'Comentar los grupos con la IA',
+      intro:
+        '¿No te convencen los grupos actuales? Cuéntale a la IA lo que piensas. Cuando acuerden una nueva forma de agrupar, pulsa “Reagrupar así” para crear una nueva versión.',
+      placeholder:
+        'Ej.: Los grupos 2 y 3 parecen tener la misma postura. ¿Por qué están separados?',
+      you: 'Yo',
+      proposalTitle: 'Agrupación sugerida',
+      regroup: 'Reagrupar así',
+      regroupHint:
+        'Los mismos informes de los estudiantes se reagrupan en una nueva versión. El texto que editaste a mano en esta versión no se conserva; las versiones anteriores se mantienen.',
+      regrouping:
+        'La IA está reagrupando según lo conversado. La nueva versión aparecerá cuando esté lista.',
+      regrouped: 'Se creó la Ver. {v} según lo conversado.',
+      regroupFailed: 'No se pudo reagrupar. Pulsa “Reagrupar así” otra vez para reintentar.',
+      applied: 'Reagrupación solicitada',
+      superseded: 'Hay una sugerencia más reciente',
+      failed: 'La IA no pudo responder ahora. Inténtalo más tarde.',
+      tooLong: 'El mensaje es demasiado largo. Escribe menos de {max} caracteres.',
+      busyPlaceholder: 'La IA está reagrupando, espera un momento…',
+      madeFrom: 'Reagrupada según la indicación del docente: ',
+    },
   },
   ai: {
     panelTitle: 'Modelos y uso de IA',

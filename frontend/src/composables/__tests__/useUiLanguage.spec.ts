@@ -32,6 +32,14 @@ describe('useUiLanguage', () => {
     expect(patch).toHaveBeenCalledWith('en')
     expect(language.value).toBe('en')
     expect(invalidate).toHaveBeenCalledOnce()
+    const filters = invalidate.mock.calls[0]![0]!
+    if (typeof filters === 'function') throw new Error('Expected query filters')
+    const predicate = filters.predicate!
+    expect(predicate({ queryKey: ['sessions', 's1', 'report'] } as never)).toBe(true)
+    expect(predicate({ queryKey: ['sessions', 's1', 'messages'] } as never)).toBe(true)
+    expect(predicate({ queryKey: ['topics', 't1', 'summary'] } as never)).toBe(false)
+    expect(predicate({ queryKey: ['topics', 't1', 'reports'] } as never)).toBe(true)
+    expect(predicate({ queryKey: ['topics', 't1', 'reports', 's1'] } as never)).toBe(true)
 
     patch.mockClear()
     await setLanguage('ja')

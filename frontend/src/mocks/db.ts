@@ -63,7 +63,13 @@ export interface DbTopic {
    * 老師結束對話或重新整理摘要後，背景整理全班摘要（後端 #272 的 preparation_status）。
    * ready_at 之前是 processing；之後第一次讀取時產生摘要草稿，done 變成 true（ready）
    */
-  preparation?: { ready_at: number; failed: boolean; done: boolean } | null
+  preparation?: {
+    ready_at: number
+    failed: boolean
+    done: boolean
+    /** 依照老師跟 AI 討論的結果重新分類（#307） */
+    guidance?: string
+  } | null
 }
 
 export interface DbMessage {
@@ -116,6 +122,8 @@ export interface DbSummary {
     report_ids: string[]
   }[]
   ungrouped_report_ids: string[]
+  /** 這一版依照老師的哪段意見重新分類（#307） */
+  teacher_guidance?: string | null
   created_at: string
   updated_at: string
 }

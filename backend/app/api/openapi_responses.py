@@ -791,6 +791,22 @@ DIALOGUE_STREAM_RESPONSES = {
         },
     ),
 }
+LOOKUP_ASK_RESPONSES = {
+    **DIALOGUE_READ_RESPONSES,
+    400: json_detail_examples(
+        "Lookups are closed for this dialogue",
+        {
+            "closed": "Dialogue is not accepting lookups",
+            "limit": "Lookup limit reached",
+        },
+    ),
+    409: json_detail_example(
+        "Another lookup for this dialogue is in progress",
+        "Another lookup is in progress",
+    ),
+    502: json_detail_example("Model call failed", "Model call failed"),
+    503: json_detail_example("Model temporarily unavailable", "Model call failed"),
+}
 DIALOGUE_END_RESPONSES = {
     **DIALOGUE_READ_RESPONSES,
     400: json_detail_example("Dialogue already ended", "Dialogue has already ended"),

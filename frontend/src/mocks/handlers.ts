@@ -10,6 +10,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import type { CourseRole, TaPermission } from '@/api/courses'
 import type { EndAction, GenerationStatus, PersonalReport } from '@/api/sessions'
+import type { LookupMessage } from '@/api/lookups'
 import type { TopicSetup } from '@/api/topics'
 import { USAGE_STAGES, type UsageStage } from '@/api/ai'
 import { mockOpening, mockRefine, mockReply, mockReport, mockSetup } from './ai'
@@ -450,6 +451,7 @@ function summaryJson(s: DbSummary) {
     // 跟後端一樣不回傳群組 id（前端用順序當代號）
     groups: s.groups.map(({ group_id: _id, ...group }) => group),
     ungrouped_report_ids: s.ungrouped_report_ids,
+    teacher_guidance: s.teacher_guidance ?? null,
     created_at: s.created_at,
     updated_at: s.updated_at,
   }
@@ -485,9 +487,25 @@ function preparationStatus(topic: DbTopic): GenerationStatus | null {
   return 'ready'
 }
 
-/** 開始在背景整理全班摘要 */
-function startPreparation(topic: DbTopic) {
-  topic.preparation = { ready_at: Date.now() + 3000, failed: false, done: false }
+/** 開始在背景整理全班摘要；guidance 是老師跟 AI 討論後的分類意見（#307） */
+function startPreparation(topic: DbTopic, guidance?: string) {
+  topic.preparation = { ready_at: Date.now() + 3000, failed: false, done: false, guidance }
+}
+
+/**
+ * 假的「跟 AI 討論分類」（#307）：照目前的群組回一段說明；
+ * 老師的話裡有「合併、拆、分成、改成…」這類要調整的字，才給出可以直接送去重新分類的意見
+ */
+function discussionReply(summary: DbSummary, teacherText: string) {
+  const groups = summary.groups.map((g) => `「${g.name}」（${g.count} 人）`).join('、')
+  const wantsChange = /合併|拆|分成|改成|重新分|merge|split|regroup/i.test(teacherText)
+  return {
+    version: summary.version,
+    reply: wantsChange
+      ? `可以。目前分成 ${summary.groups.length} 組：${groups}。我會依照你的意見重新整理，確認沒問題就按「依此重新分類」。`
+      : `目前分成 ${summary.groups.length} 組：${groups}。分組是依照每位同學最後的立場和理由。你覺得哪裡不合適？例如想合併或拆開哪幾組？`,
+    regroup_instruction: wantsChange ? `依照老師的意見調整分組：${teacherText}` : null,
+  }
 }
 
 /** 依報告的最終觀點分群，產生新的摘要草稿 */
@@ -525,6 +543,7 @@ function draftSummary(topic: DbTopic, previous: DbSummary | undefined): DbSummar
     denominator: total,
     groups,
     ungrouped_report_ids: [],
+    teacher_guidance: topic.preparation?.guidance ?? null,
     created_at: at,
     updated_at: at,
   }
@@ -534,6 +553,34 @@ function draftSummary(topic: DbTopic, previous: DbSummary | undefined): DbSummar
 
 /** 學生回答幾次後可以提早結束（後端 MIN_FINISH_TURNS） */
 const MIN_FINISH_TURNS = 3
+
+// ---------- 查詢小幫手（#309） ----------
+// 跟真後端一樣：查詢跟正式對話分開存，不算回合；每段對話最多 30 次，對話結束後不能再問
+const MAX_LOOKUPS = 30
+const lookupsBySession = new Map<string, LookupMessage[]>()
+
+function lookupsOf(sessionId: string) {
+  let list = lookupsBySession.get(sessionId)
+  if (!list) {
+    list = []
+    lookupsBySession.set(sessionId, list)
+  }
+  return list
+}
+
+function lookupAsked(list: LookupMessage[]) {
+  return list.filter((m) => m.sender === 'student').length
+}
+
+function lookupOpen(session: DbSession) {
+  const topic = db.topics.find((t) => t.id === session.topic_id)
+  return session.status !== 'COMPLETED' && topic?.status !== 'summary'
+}
+
+function mockLookupAnswer(quote: string | null) {
+  const subject = quote ? `「${quote.length > 30 ? `${quote.slice(0, 30)}…` : quote}」` : '這個問題'
+  return `（假資料）${subject}在這段對話裡的意思，真的後端會由 AI 用白話解釋，並舉一個生活中的例子。\n查詢小幫手只幫你看懂對話，不會告訴你該怎麼回答導魷。`
+}
 
 /**
  * 結束對話，並跟真後端（#267）一樣立刻開始產生個人報告。
@@ -1631,6 +1678,71 @@ export const handlers = [
     })
   }),
 
+  route('chat', 'get', '/sessions/:sessionId/lookups', ({ request, params }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const session = db.sessions.find((s) => s.id === params.sessionId)
+    if (!session || session.student_id !== user.id) return fail(404, 'Session not found')
+    const list = lookupsOf(session.id)
+    const remaining = Math.max(0, MAX_LOOKUPS - lookupAsked(list))
+    return HttpResponse.json({
+      messages: list,
+      remaining,
+      can_ask: lookupOpen(session) && remaining > 0,
+    })
+  }),
+
+  route('chat', 'post', '/sessions/:sessionId/lookups', async ({ request, params }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const session = db.sessions.find((s) => s.id === params.sessionId)
+    if (!session || session.student_id !== user.id) return fail(404, 'Session not found')
+    const data = await body<{ content: string; quote: string | null; request_id: string }>(request)
+    const content = (data.content ?? '').trim()
+    if (!content) return validationError('content', 'Field required')
+    if (content.length > 1000) return validationError('content', 'Too long')
+    const quote = (data.quote ?? '').replace(/\s+/g, ' ').trim() || null
+    if (quote && quote.length > 500) return validationError('quote', 'Too long')
+    const list = lookupsOf(session.id)
+    // 同一個 request_id 重送：直接回傳已經存好的回答
+    const index = list.findIndex((m) => m.message_id === `q-${data.request_id}`)
+    const saved = index >= 0 ? list[index + 1] : undefined
+    if (index >= 0 && saved) {
+      return HttpResponse.json({
+        question: list[index],
+        answer: saved,
+        remaining: Math.max(0, MAX_LOOKUPS - lookupAsked(list)),
+      })
+    }
+    if (!lookupOpen(session)) return fail(400, 'Dialogue is not accepting lookups')
+    if (lookupAsked(list) >= MAX_LOOKUPS) return fail(400, 'Lookup limit reached')
+    // 真的模型通常要幾秒：等久一點，才看得到「小幫手正在查詢 · N 秒」的秒數在跑
+    await sleep(scenarios.typingSpeed * 100)
+    const question: LookupMessage = {
+      message_id: `q-${data.request_id}`,
+      sender: 'student',
+      content,
+      quote,
+      created_at: now(),
+    }
+    const answer: LookupMessage = {
+      message_id: newId('l'),
+      sender: 'ai',
+      content: mockLookupAnswer(quote),
+      quote: null,
+      created_at: now(),
+    }
+    list.push(question, answer)
+    const topic = db.topics.find((t) => t.id === session.topic_id)
+    const teacher = userById(db.courses.find((c) => c.id === topic?.course_id)?.teacher_id ?? '')
+    if (teacher) useAi(teacher, 'dialogue', 300, 100)
+    return HttpResponse.json({
+      question,
+      answer,
+      remaining: Math.max(0, MAX_LOOKUPS - lookupAsked(list)),
+    })
+  }),
+
   // ===== 個人報告 =====
   // 錯誤碼照真後端：查無對話或不是本人 404、對話未完成 409、還沒開始產生報告 404
   route('reports', 'get', '/sessions/:sessionId/report', ({ request, params }) => {
@@ -1722,7 +1834,7 @@ export const handlers = [
     return HttpResponse.json(teacherSummaryJson(topic, summary))
   }),
 
-  route('summary', 'post', '/topics/:topicId/summary', ({ request, params }) => {
+  route('summary', 'post', '/topics/:topicId/summary', async ({ request, params }) => {
     const user = authorize(request)
     if (user instanceof Response) return user
     const found = topicFor(user, params.topicId)
@@ -1732,9 +1844,35 @@ export const handlers = [
     if (topic.status === 'conversation')
       return fail(409, 'End the conversation before generating a summary')
     if (!canDo(access, 'edit_summary')) return fail(403, 'Not allowed')
+    // body 可以不帶；帶 guidance 是依照 AI 討論的結果重新分類（#307）
+    const { guidance } = await body<{ guidance: string }>(request)
+    if (guidance != null && (typeof guidance !== 'string' || !guidance.trim()))
+      return validationError('guidance', 'text is blank')
     // 跟後端 #272 一樣改成背景整理：先回 pending，前端再輪詢 GET /summary
-    startPreparation(topic)
+    startPreparation(topic, guidance?.trim() || undefined)
     return HttpResponse.json({ ...teacherSummaryJson(topic, latestSummary(topic.id)) })
+  }),
+
+  route('summary', 'post', '/topics/:topicId/summary/discuss', async ({ request, params }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const found = topicFor(user, params.topicId)
+    if (found instanceof Response) return found
+    const [topic, , access] = found
+    const { messages } = await body<{ messages: { role: string; content: string }[] }>(request)
+    const last = Array.isArray(messages) ? messages[messages.length - 1] : undefined
+    if (!last || last.role !== 'teacher' || !String(last.content ?? '').trim())
+      return validationError('messages', 'the last message must come from the teacher')
+    if (topic.status !== 'summary') return fail(400, 'Class summary is not ready for discussion')
+    if (!canDo(access, 'edit_summary')) return fail(403, 'Not allowed')
+    const latest = latestSummary(topic.id)
+    if (!latest) return fail(404, 'Summary not found')
+    const course = db.courses.find((c) => c.id === topic.course_id)
+    const teacher = course && userById(course.teacher_id)
+    if (teacher) useAi(teacher, 'summary', 1800, 300)
+    // 模擬 AI 思考的時間（測試把 latency 設成 0 就不等）
+    if (scenarios.latency) await delay(800)
+    return HttpResponse.json(discussionReply(latest, String(last.content).trim()))
   }),
 
   // ===== 結束對話（老師，後端 #272）=====

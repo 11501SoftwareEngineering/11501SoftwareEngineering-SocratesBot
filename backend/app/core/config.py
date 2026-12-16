@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Self
 
-from pydantic import Field, SecretStr, computed_field, model_validator
+from pydantic import BeforeValidator, Field, SecretStr, computed_field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     # Debug output is explicit and development-only.
     SQL_ECHO: bool = False
     AI_TRACE_ENABLED: bool = False
+
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = ""
 
     # Database (PostgreSQL)
     POSTGRES_USER: Annotated[SecretStr, Field(min_length=1)]
@@ -74,13 +76,20 @@ class Settings(BaseSettings):
     COOKIE_SAMESITE: NonEmptyStr = "none"
 
     # LLM API via OpenRouter. The model id stays in server config; clients never send or read it.
-    OPENAI_API_KEY: SecretStr
+    # Stripped: whitespace in a header value fails the request and puts the key in its span.
+    OPENAI_API_KEY: Annotated[SecretStr, BeforeValidator(str.strip)]
     OPENAI_API_KEYS: SecretStr = SecretStr("")
     ANTHROPIC_API_KEY: SecretStr
     OPENAI_MODEL: NonEmptyStr = "openai/gpt-6-luna"
     # Legacy configuration compatibility; course validity uses the activity model.
     OPENAI_VALIDITY_MODEL: NonEmptyStr = "openai/gpt-6-luna"
     OPENAI_BASE_URL: NonEmptyStr = "https://openrouter.ai/api/v1"
+    # AI incident analysis (admin console): where the backend reads its own traces and logs.
+    INCIDENT_ANALYSIS_TEMPO_URL: NonEmptyStr = "http://localhost:3200"
+    INCIDENT_ANALYSIS_LOKI_URL: NonEmptyStr = "http://localhost:3100"
+    # Empty: the bot's OPENAI_MODEL.
+    INCIDENT_ANALYSIS_MODEL: str = ""
+    INCIDENT_ANALYSIS_MAX_CONCURRENT: int = Field(default=2, ge=1)
     DIALOGUE_CONTEXT_TOKEN_BUDGET: int = Field(default=12_000, ge=1_024)
     REPORT_CONTEXT_TOKEN_BUDGET: int = Field(default=32_000, ge=1_024)
 

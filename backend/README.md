@@ -1,5 +1,19 @@
 # Squicrates 後端
 
+## 學生個人報告顯示語言
+
+學生的 `GET`／`POST /sessions/{sessionId}/report` 依帳號已儲存的語言偏好（zh-TW／en／es）提供報告說明文字的譯文。切換語言後，前端沿用既有選單重新讀取報告；不重新評估或產生報告，不更動報告狀態、原始 `result_json`、native evidence、統計及版本。全班摘要流程保持原有行為。
+
+老師端沿用 `GET /topics/{topicId}/reports`：不帶 query 時列出原始報告，不觸發全班逐份翻譯。按「檢視」時帶 `?session_id={sessionId}`，先驗證授課權限與 Session 所屬題目，再只回該份報告並依「查看者（老師）」的語言翻譯說明文字與 Q1 開場；統計仍為全題目的統計，跨題目 Session 回 404。學生端與老師端共用同一份報告、相同目標語言的譯文快取；開場沿用既有 `translated_opening` 快取，不放寬學生對話紀錄 API 的本人限制。老師端切換語言會刷新已開啟報告視窗；每份報告的說明與開場可能依序各等待最多 50 秒，因此單份查詢前端等待上限為 120 秒，整班列表維持 15 秒。列表的原始觀點文字和全班分類名稱不在本次翻譯範圍。
+
+翻譯限於觀點總結、立場、理由、挑戰、修訂、探究連結、未解問題、限制及時間軸觀點描述。學生原話、引用 ID、回合和 evidence／attribution 等 enum 保留原值，引用區域可能仍是原對話語言。報告畫面的 Q1 問題沿用既有訊息 API 回傳的開場譯文，與對話頁一致，不另做一次報告開場翻譯；原始報告的問題文字與後續問題保留。對話紀錄尚未取得時先用已保存的問題文字；開場翻譯失敗時依下述備援流程處理，不自動把原文當作譯文。
+
+翻譯失敗沿用 PR #341 的互動：學生報告與老師的單份報告視窗在 502／503／504、逾時（報告另含翻譯文字超額 413）時提供「再試一次翻譯」與「載入原文」。學生讀取 `GET /sessions/{sessionId}/report?original=true`，同時以 `GET /sessions/{sessionId}/messages?original=true` 讀取原始開場；老師讀取 `GET /topics/{topicId}/reports?session_id={sessionId}&original=true`。這些 GET 不呼叫翻譯模型、不重新產生報告，仍驗證原有權限。原文與譯文使用不同前端快取鍵；原文畫面持續顯示提示，重試翻譯成功後恢復譯文。更換 Session 或帳號語言時重設原文模式，不會為了看原文改動帳號語言。403／404 等權限／不存在錯誤維持原有處理。已在背景執行的報告生成不會因讀原文而取消。
+
+來源語言優先採產生報告時保存的 `report_source.material.interfaceLanguage`；舊報告無此資訊時沿用題目語言。譯文以報告內容、來源／目標語言、模型及提示版本為鍵，存入該 ReportAttempt 原有 `generation_meta`；透過 JSONB 合併保留來源快照與其他欄位，不新增資料表或 migration。不同個人報告不共用譯文。
+
+同語言或已有有效快取時不呼叫模型。首次讀取另一語言會使用課程擁有者金鑰，計入 report 用量。Redis 分散式鎖協調同一份報告譯文的並行請求，工作上限 50 秒、鎖租期 90 秒；其他請求只等待及讀取結果。失敗回 502／503，頁面沿用既有重新載入操作；不儲存不完整或多餘欄位。文字輸入合計超過 20,000 字元時回 413，不呼叫模型。服務商已處理但後端在保存前中斷時，日後重試仍可能再次計費。
+
 ## 學生開場訊息翻譯
 
 既有 `GET /sessions/{sessionId}/messages` 會依學生已儲存的語言偏好（繁中、英文、西文）翻譯開場的顯示文字。老師的設定及資料庫原始訊息保留原文，後續學生／AI 歷史訊息不翻譯。同語言直接使用原文；譯文以來源、來源／目標語言、提示版本及模型為鍵，存於產生譯文的 Session 既有 `generation_meta`，不新增資料表。
@@ -254,7 +268,7 @@ Usage follow-up requires Alembic revision `b8e39a1547c2`. GET `/api/v1/users/me/
 
 ### AI diagnostics and response traces
 
-AI calls emit structured `ai_event` logs on `app.ai`. Browser responses include `X-Request-ID` (also exposed through CORS); use it to find the HTTP request and its validity/status/planning call IDs. Background events include report/summary job IDs. Logs include requested/actual model when available, task, prompt version/hash, schema hash, output cap, response status, finish reason, token/reasoning counts, latency, provider generation ID and usage-record ID. Normal events exclude messages, responses and credentials.
+AI calls emit `ai_event <event>` logs on `app.ai`; the event's fields are structured attributes, and failure events (`call_failed`, `validation_failed`, `job_failed` and similar) log at WARNING. Each model call is also a `chat <model>` span. Browser responses include `X-Request-ID` (also exposed through CORS): it is the request's OpenTelemetry trace id. Open it in Grafana Tempo, or filter Loki by `trace_id`, to find the request and its validity/status/planning call IDs; local console lines end with `trace_id=<id>`. Set `OTEL_EXPORTER_OTLP_ENDPOINT` (see `.env.example`) to send traces and logs to the monitoring stack. Background events include report/summary job IDs. Logs include requested/actual model when available, task, prompt version/hash, schema hash, output cap, response status, finish reason, token/reasoning counts, latency, provider generation ID and usage-record ID. Normal events exclude messages, responses and credentials. Exported spans and logs keep an exception's type and frames but not its message, which can hold user data; the console prints the whole traceback.
 
 SQL query echo is now disabled by default. Set `SQL_ECHO=true` explicitly in development only if SQL debugging is needed. To inspect a model's returned output, set `AI_TRACE_ENABLED=true` with `APP_ENV=development` and restart the backend. Redacted response JSON is written to `backend/.local/ai-traces/ai-responses-<pid>.jsonl`, rotating at1MB with3 backups per worker; directory is Git-ignored. This records responses, not prompts/headers; credentials and reasoning text are removed. It is disabled by default and never enabled in production by this flag. Responses may contain student text: use only authorized development data, restrict access and delete the files after debugging.
 
@@ -269,3 +283,36 @@ Stage2 truncation follow-up: status prompt `stage2_status-1.0.1` provides3000 ou
 Stage2 relevance follow-up: validity prompt `stage2_validity-1.0.2` accepts relevant answers without reasons, including uncertainty and premise challenges. Status still evaluates evidence and goal readiness. See [gate correction and verification limits](../docs/AI_BACKEND_CONTRACT.md#stage2-relevance-gate-correction-pr275). Restart to load the new prompt.
 
 Server key rotation: set optional OPENAI_API_KEYS to a comma-separated server pool and restart. Teacher keys keep priority;429/402 cool the failed server key and try another, at most3 distinct keys per model call. Without a pool, OPENAI_API_KEY behavior is preserved. See [configuration, sequence and operational limits](../docs/AI_BACKEND_CONTRACT.md#server-key-rotation). State is per worker; additional keys do not guarantee extra OpenRouter capacity.
+
+## AI 事件分析
+
+管理員後台的「AI 事件分析」對一個失敗請求的 trace 產生報告：錯誤類別、根因、要修改的檔案與函式、修正建議，以及重現錯誤的 Python 腳本。完整報告在 Grafana 的「AI 事件分析」儀表板看，見 `devops/prod/README.md` 的「監控（Grafana）」。
+
+- **流程**：`POST /api/v1/admin/incident-analyses` 收到 trace id 後，從 Tempo 與 Loki 收集證據：觸發的請求、時間軸、span 樹、前一分鐘的其他請求、錯誤日誌，以及 traceback 中屬於 `app/` 的程式碼片段（`app/services/incident_evidence.py`）。Span 與日誌各最多 100 筆：先留出錯的 span 與它的上層、錯誤與警告日誌，其餘依時間取最早的，時間軸最後一行寫出省略的數量。接著依序呼叫模型三次：分流（三種模式選一）、該模式的專家分析、產生重現腳本（`app/services/incident_runner.py`）。狀態依序是 `queued`、`collecting`、`analyzing`、`done`，任何一步出錯就變成 `failed` 並附上原因
+- **模型**：用 AI 機器人的 `OPENAI_BASE_URL`、server key 與 `OPENAI_MODEL`；`INCIDENT_ANALYSIS_MODEL` 可另外指定。Prompt 是 `app/core/prompts/incident_*.toml`，用繁體中文並寫明 JSON 格式；模型回覆不符合格式時，分析直接失敗，不會留下結果
+- **權限**：跟其他管理員 API 一樣，只有 `SUPER_ADMIN_ACCOUNTS` 裡的帳號能用
+- **儲存**：不寫資料庫。進行中的分析只在這個 process 的記憶體，最多同時 2 個（`INCIDENT_ANALYSIS_MAX_CONCURRENT`），結束後保留 1 小時讓頁面讀回；同一個 trace 進行中時，再次開始會回傳同一個分析。每個結束的分析記一筆 `incident_report` 日誌（含完整報告與腳本），由 Loki 保存
+
+### 在本機重現報告裡的錯誤
+
+正式環境只產生腳本，不會執行。要在自己的電腦上執行：
+
+1. 在管理員後台「AI 事件分析」的結果按「下載事件 JSON」（分析結束後 1 小時內）。
+2. 啟動本機後端（`make -C backend dev`），並確認 `dev-teacher` 能登入（`make -C backend seed`）。
+3. 在 repo 根目錄執行：
+
+   ```bash
+   make -C backend repro INCIDENT="$HOME/Downloads/incident-<id>.json" BASE_URL=http://localhost:8000
+   ```
+
+`INCIDENT` 請給絕對路徑，因為 `make -C` 會先切換到 `backend/`。
+
+腳本是模型根據正式環境的證據寫的，證據可能夾帶使用者輸入，所以每一版腳本（包括 Fix 與 Rethink 改寫的）執行前都會印出來，輸入 `y` 才會執行；其他輸入就停止，腳本留在目錄裡。`BASE_URL` 只接受 `localhost`、`127.0.0.1` 或 `::1`。
+
+腳本以子行程執行，只拿到 `BASE_URL`、`REPRO_ACCOUNT_ID`、`REPRO_PASSWORD`（預設 `dev-teacher`、`password1`），你環境裡的 key 不會傳給它，但它仍有你帳號的檔案與網路權限。每次執行的結果分三種：
+
+- 輸出中出現報告的預期訊號（例如 `HTTP 500 Internal Server Error`）：重現成功，結束。
+- 腳本崩潰（exit code 非 0）：把腳本與錯誤輸出交給模型修正（Fix），再跑一次。
+- 跑完卻沒有預期訊號，或超過 `--timeout` 秒：交給模型重新設計（Rethink），再跑一次。
+
+最多 3 次。每次的 `repro.py` 與 `output.txt` 存在指令印出的目錄 `backend/.local/incident-repro/<時間>-<id>/attempt-<n>/`。Fix 與 Rethink 用的是你本機 `backend/.env` 的模型設定，會產生用量。

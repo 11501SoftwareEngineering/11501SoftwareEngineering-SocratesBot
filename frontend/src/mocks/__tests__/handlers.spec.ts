@@ -301,6 +301,55 @@ describe('假後端（v0.2）', () => {
     expect(pub.summary.overview).toBe('新的總覽')
   })
 
+  it('摘要：跟 AI 討論分類不存檔；帶討論結果重新整理會產生新版本（#307）', async () => {
+    const { token } = await login('wang')
+    const { data: before } = await call('/topics/t-lie/summary', { token })
+    const version = before.summary.version
+    const question = { role: 'teacher', content: '為什麼這樣分？' }
+    const asked = await call('/topics/t-lie/summary/discuss', {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ messages: [question] }),
+    })
+    expect(asked.res.status).toBe(200)
+    expect(asked.data).toMatchObject({ version, regroup_instruction: null })
+
+    const agreed = await call('/topics/t-lie/summary/discuss', {
+      method: 'POST',
+      token,
+      body: JSON.stringify({
+        messages: [
+          question,
+          { role: 'assistant', content: asked.data.reply },
+          { role: 'teacher', content: '請把前兩組合併' },
+        ],
+      }),
+    })
+    expect(agreed.data.regroup_instruction).toContain('請把前兩組合併')
+    // 討論不會存成新版本
+    expect((await call('/topics/t-lie/summary', { token })).data.summary.version).toBe(version)
+
+    const wrongTurn = await call('/topics/t-lie/summary/discuss', {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ messages: [{ role: 'assistant', content: '你好' }] }),
+    })
+    expect(wrongTurn.res.status).toBe(422)
+
+    const started = await call('/topics/t-lie/summary', {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ guidance: agreed.data.regroup_instruction }),
+    })
+    expect(started.data.preparation_status).toBe('processing')
+    db.topics.find((t) => t.id === 't-lie')!.preparation!.ready_at = 0
+    const { data: after } = await call('/topics/t-lie/summary', { token })
+    expect(after.summary).toMatchObject({
+      version: version + 1,
+      teacher_guidance: agreed.data.regroup_instruction,
+    })
+  })
+
   it('對話 API 回小寫狀態（open／completed）；再進入同一題沿用同一段對話', async () => {
     const { token } = await login('s004')
     const { data: created } = await call('/topics/t-ai/sessions', { method: 'POST', token })

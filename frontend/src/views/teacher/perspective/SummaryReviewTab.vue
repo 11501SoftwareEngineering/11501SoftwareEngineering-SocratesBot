@@ -135,6 +135,10 @@ const date = computed(() =>
         {{ t('perspective.studentsSee', { v: String(data.published_version).padStart(2, '0') }) }}
       </span>
     </div>
+    <!-- 這一版是跟 AI 討論後重新分類的（#307） -->
+    <p v-if="summary.teacher_guidance" class="text-body text-muted-foreground">
+      {{ t('perspective.discussion.madeFrom') }}{{ summary.teacher_guidance }}
+    </p>
 
     <SummaryOverview
       :counts="summary.groups.map((g) => g.count)"
