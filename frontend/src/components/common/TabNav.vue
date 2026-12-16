@@ -86,32 +86,15 @@ watch(
 </script>
 
 <template>
-
-  <nav :aria-label="label" class="relative">
-    <ul ref="listEl" class="flex border-b-2 border-foreground">
-      <li v-for="item in items" :key="item.key" :class="['flex', size === 'lg' && 'flex-1']">
-        <component
-          :is="item.to ? 'RouterLink' : 'button'"
-          v-bind="
-            item.to ? { to: item.to } : { type: 'button', 'aria-pressed': item.key === current }
-          "
-          v-press
-          :data-tab-key="item.key"
-          class="relative flex h-full w-full items-center gap-2 rounded-t px-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          :class="[
-            size === 'lg'
-              ? 'justify-center px-0.5 pb-4 text-body-lg whitespace-nowrap sm:px-2 sm:text-header'
-              : 'pb-4 text-header whitespace-nowrap',
-            item.key === current
-              ? 'text-foreground'
-              : 'text-muted-foreground hover:text-foreground',
-            item.key === current &&
-              !indicator &&
-              'after:absolute after:inset-x-0 after:-bottom-1 after:h-1.5 after:bg-foreground',
-            size === 'lg' && (item.key === current ? 'font-bold' : 'font-normal'),
-          ]"
-          :aria-current="item.to && item.key === current ? 'page' : undefined"
-          @click="item.to ? undefined : (current = item.key)"
+  <nav :aria-label="label">
+    <!-- 手機上放不下：分頁文字先折成兩行；還是放不下（例如德文的長單字）這一層才左右滑，捲軸藏起來。
+         粗線放在這一層裡面，捲動時跟著分頁走；上下各留 4px，鍵盤焦點外框和粗線才不會被捲動框切掉 -->
+    <div ref="scrollEl" class="scrollbar-none relative -my-1 overflow-x-auto py-1">
+      <ul ref="listEl" class="flex w-fit min-w-full border-b-2 border-foreground">
+        <li
+          v-for="item in items"
+          :key="item.key"
+          :class="['flex flex-1', size === 'md' && 'sm:flex-none']"
         >
           <component
             :is="item.to ? 'RouterLink' : 'button'"
