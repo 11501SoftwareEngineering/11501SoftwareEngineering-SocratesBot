@@ -8,7 +8,9 @@
  *     :show-mic="speech.supported" :recording="speech.isListening.value"
  *     @send="handleSend" @mic="speech.toggle()" />
  *
- * - 像 Discord／Claude 一樣的多行輸入：Enter 送出、Shift+Enter 換行，輸入框隨內容長高（最多約 8 行，再多就捲動）
+ * - 像 Discord／Claude 一樣的多行輸入：Enter 送出、Shift+Enter 換行，輸入框隨內容長高（最多約 8 行，手機約 5 行，再多就捲動）
+ *   - 手機上輸入框比較窄：間距、回合數徽章都縮小一點，讓輸入框寬一點
+ *   - 點白色框的空白處（不是按鈕）也會把焦點移到輸入框：輸入框本身只有一行高，手機上不好點
  *   - 中文、日文輸入法選字時按的 Enter 只是確定選字，不會送出
  *   - 手機（觸控螢幕）上 Enter 是換行，用右邊的送出按鈕送出（跟 Discord、Claude 的手機版一樣）
  * - 內容是空白、送出中、或沒有剩餘回合時不能送出
@@ -103,10 +105,11 @@ onMounted(resize)
 
 <template>
   <div class="flex w-full justify-center border-t border-secondary bg-background px-4 py-3">
-    <div class="flex w-full max-w-[870px] items-end gap-4">
+    <div class="flex w-full max-w-[870px] items-end gap-2 sm:gap-4">
       <form
         class="flex min-w-0 flex-1 items-end gap-2 rounded-2xl border border-secondary bg-card px-3 py-2 transition-[transform,box-shadow] duration-200 focus-within:-translate-y-0.5 focus-within:shadow-lift focus-within:ring-[3px] focus-within:ring-ring/50 motion-reduce:transition-none"
         @submit.prevent="handleSend"
+        @click.self="textarea?.focus()"
       >
         <button
           v-if="showMic"
@@ -137,7 +140,7 @@ onMounted(resize)
           :disabled="disabled || outOfRounds"
           :readonly="recording"
           enterkeyhint="send"
-          class="max-h-52 min-w-0 flex-1 resize-none self-center bg-transparent py-1 text-body-lg text-foreground outline-none placeholder:text-foreground/50 disabled:cursor-not-allowed"
+          class="max-h-32 min-w-0 flex-1 resize-none self-center bg-transparent py-1 text-body-lg text-foreground outline-none placeholder:text-foreground/50 disabled:cursor-not-allowed sm:max-h-52"
           @keydown="onKeydown"
         />
         <button
@@ -154,7 +157,7 @@ onMounted(resize)
 
       <div
         v-if="remaining !== undefined && total !== undefined"
-        class="mb-2 shrink-0 rounded-2xl border border-secondary bg-secondary px-3 py-2 text-h2-title text-foreground"
+        class="mb-2 shrink-0 rounded-2xl border border-secondary bg-secondary px-2.5 py-2 text-header text-foreground sm:px-3 sm:text-h2-title"
         aria-live="polite"
       >
         <span class="sr-only sm:not-sr-only">{{ t('chat.remaining') }}</span

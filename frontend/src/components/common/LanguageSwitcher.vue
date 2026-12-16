@@ -27,7 +27,7 @@ const { language, label, options, setLanguage } = useUiLanguage()
   <DropdownMenu>
     <DropdownMenuTrigger
       v-press
-      class="flex items-center gap-1.5 rounded-2xl bg-primary-light py-1.5 pr-2.5 pl-3 text-body-lg whitespace-nowrap text-foreground outline-none hover:brightness-95 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      class="touch-target flex items-center gap-1.5 rounded-2xl bg-primary-light py-1.5 pr-2.5 pl-3 text-body-lg whitespace-nowrap text-foreground outline-none hover:brightness-95 focus-visible:ring-[3px] focus-visible:ring-ring/50"
       :aria-label="t('language.switcher', { label })"
     >
       <GlobeIcon />

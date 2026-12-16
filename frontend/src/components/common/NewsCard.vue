@@ -43,7 +43,10 @@ const displayDate = computed(() => {
       )
     "
   >
-    <div class="flex items-start justify-between gap-4 p-[5px] pb-2">
+    <!-- 手機：日期放到標題下面，標題才不會被日期擠到只剩一兩個字換行 -->
+    <div
+      class="flex flex-col gap-1 p-[5px] pb-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+    >
       <h3 class="min-w-0">
         <button
           type="button"
@@ -59,7 +62,7 @@ const displayDate = computed(() => {
       <time
         v-if="displayDate"
         :datetime="date"
-        class="shrink-0 pt-0.5 text-caption text-muted-foreground"
+        class="shrink-0 text-caption text-muted-foreground sm:pt-0.5"
       >
         {{ displayDate }}
       </time>

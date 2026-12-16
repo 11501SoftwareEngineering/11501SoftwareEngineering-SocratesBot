@@ -8,7 +8,8 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <footer class="shrink-0 bg-secondary px-4 py-2">
+  <!-- 只有品牌名稱：手機上不顯示，把高度留給內容（對話頁的輸入框下面也不會多一條） -->
+  <footer class="shrink-0 bg-secondary px-4 py-2 max-sm:hidden">
     <p class="py-1 text-center font-heading text-footer text-muted-foreground">
       {{ t('common.appName') }}
     </p>

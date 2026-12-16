@@ -89,26 +89,33 @@
   body {
     @apply bg-background font-sans text-foreground;
     font-synthesis: none;
+    /* 手機點按鈕、連結時不要出現瀏覽器的灰色方塊：按下的回饋交給 v-press（縮放回彈） */
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
 /*
- * 觸控裝置（手機、平板）：只有圖示的小按鈕（朗讀、麥克風、送出、清除搜尋、對話框的關閉…）可點範圍至少 44×44。
- * 「只有圖示」＝子元素只有 svg／img，加上給螢幕報讀器的隱藏文字（.sr-only）。
- * 外觀不變：用透明的 ::after 往外擴大可點的範圍；按鈕本身已經夠大時 ::after 跟按鈕一樣大，沒有影響。
- * - 整個選擇器都包在 :where() 裡、權重是 0：按鈕自己有 absolute 之類的定位 class 時以按鈕的為準
+ * 觸控裝置（手機、平板）：小按鈕、小連結的可點範圍至少 44×44。
+ * Apple HIG 的 44pt、Material 的 48dp 指的都是「可點範圍」，畫面上的按鈕可以比較小，所以外觀不變：
+ * 用透明的 ::after 往外擴大可點的範圍；元素本身已經夠大時 ::after 跟元素一樣大，沒有影響。
+ * 套用的對象：
+ * - 只有圖示的按鈕（朗讀、麥克風、送出、清除搜尋、對話框的關閉…）：子元素只有 svg／img，加上給螢幕報讀器的隱藏文字（.sr-only）
+ * - 加了 .touch-target 的元素：一般按鈕（Button 元件）、麵包屑等文字連結、卡片上的「檢視報告↗」、語言選單、報告的「學生回覆」
+ * - 整個選擇器都包在 :where() 裡、權重是 0：元素自己有 absolute 之類的定位 class 時以元素的為準
  * - 已經用 after: class 畫東西的元素（例如整張卡片可點的連結）不套用
  */
 @layer base {
   @media (pointer: coarse) {
     :where(button, a, [role='button']):where(:has(> :is(svg, img))):where(
         :not(:has(> :not(svg, img, .sr-only)))
-      ):where(:not([class*='after:'])) {
+      ):where(:not([class*='after:'])),
+    :where(.touch-target):where(:not([class*='after:'])) {
       position: relative;
     }
     :where(button, a, [role='button']):where(:has(> :is(svg, img))):where(
         :not(:has(> :not(svg, img, .sr-only)))
-      ):where(:not([class*='after:']))::after {
+      ):where(:not([class*='after:']))::after,
+    :where(.touch-target):where(:not([class*='after:']))::after {
       content: '';
       position: absolute;
       left: 50%;
@@ -117,5 +124,15 @@
       height: max(100%, 44px);
       transform: translate(-50%, -50%);
     }
+  }
+}
+
+/* 手機上的分頁列放不下時可以左右滑，但不顯示捲軸（Material「scrollable tabs」的做法） */
+@layer utilities {
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
   }
 }

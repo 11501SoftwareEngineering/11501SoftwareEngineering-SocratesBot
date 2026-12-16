@@ -2,6 +2,8 @@
 // Typography values follow the Figma inspector screenshots.
 export default {
   darkMode: ['class'],
+  // hover: 只在有滑鼠的裝置生效。手機點一下會留下「滑過」的樣子（卡片浮起、按鈕變暗）一直不消失
+  future: { hoverOnlyWhenSupported: true },
   content: ['./index.html', './src/**/*.{vue,js,ts,jsx,tsx}'],
   theme: {
     extend: {
