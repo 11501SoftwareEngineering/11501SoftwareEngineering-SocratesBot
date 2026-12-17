@@ -450,10 +450,11 @@ class AiTeacherUsageRow:
     name: str
     api_key_configured: bool
     request_count: int
+    # Tokens cover every key; cost covers system-key calls only (what a teacher
+    # spends on their own key is not shown to admins).
     # ``None`` when a successful call in range lacks the value (never a false zero).
     total_tokens: int | None
     server_cost_usd: Decimal | None
-    teacher_cost_usd: Decimal | None
     failed_count: int
     completed_count: int
     last_used_at: datetime | None
@@ -483,9 +484,10 @@ class AiEventRow:
 @dataclass(frozen=True)
 class AiEventStats:
     request_count: int
-    total_tokens: int | None
+    # Tokens by key source; cost for system-key calls only.
+    teacher_tokens: int | None
+    server_tokens: int | None
     server_cost_usd: Decimal | None
-    teacher_cost_usd: Decimal | None
     failed_count: int
     completed_count: int
 
@@ -505,16 +507,16 @@ def _known_sum(column, *, where=None):
 
 
 def _usage_columns():
+    """Calls and tokens for every key; cost for system-key calls only."""
     event = AiUsageEvent
+    server = event.credential_source == "server"
+    teacher = event.credential_source == "teacher"
     return (
         func.count().label("request_count"),
         _known_sum(event.total_tokens).label("total_tokens"),
-        _known_sum(event.cost_usd, where=event.credential_source == "server").label(
-            "server_cost_usd"
-        ),
-        _known_sum(event.cost_usd, where=event.credential_source == "teacher").label(
-            "teacher_cost_usd"
-        ),
+        _known_sum(event.total_tokens, where=teacher).label("teacher_tokens"),
+        _known_sum(event.total_tokens, where=server).label("server_tokens"),
+        _known_sum(event.cost_usd, where=server).label("server_cost_usd"),
         func.count().filter(event.status == "failed").label("failed_count"),
         func.count()
         .filter(event.status.in_(("success", "failed")))
@@ -567,9 +569,6 @@ async def list_ai_teacher_usage(
                 case(
                     (usage.c.teacher_id.is_(None), 0), else_=usage.c.server_cost_usd
                 ).label("server_cost_usd"),
-                case(
-                    (usage.c.teacher_id.is_(None), 0), else_=usage.c.teacher_cost_usd
-                ).label("teacher_cost_usd"),
                 func.coalesce(usage.c.failed_count, 0).label("failed_count"),
                 func.coalesce(usage.c.completed_count, 0).label("completed_count"),
                 usage.c.last_used_at,
@@ -589,7 +588,6 @@ async def list_ai_teacher_usage(
             request_count=int(row.request_count),
             total_tokens=row.total_tokens,
             server_cost_usd=row.server_cost_usd,
-            teacher_cost_usd=row.teacher_cost_usd,
             failed_count=int(row.failed_count),
             completed_count=int(row.completed_count),
             last_used_at=row.last_used_at,
@@ -624,9 +622,9 @@ async def list_ai_events(
     totals = (await db.execute(select(*_usage_columns()).where(*where))).one()
     stats = AiEventStats(
         request_count=int(totals.request_count),
-        total_tokens=totals.total_tokens,
+        teacher_tokens=totals.teacher_tokens,
+        server_tokens=totals.server_tokens,
         server_cost_usd=totals.server_cost_usd,
-        teacher_cost_usd=totals.teacher_cost_usd,
         failed_count=int(totals.failed_count),
         completed_count=int(totals.completed_count),
     )

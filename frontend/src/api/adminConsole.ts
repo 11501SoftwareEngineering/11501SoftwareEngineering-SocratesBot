@@ -80,6 +80,7 @@ export type AdminAiKeySource = 'server' | 'teacher'
 
 /**
  * 老師使用狀況的一列。每次呼叫都計入課程建立老師。
+ * tokens 算所有 key；成本只算系統 key（老師自有 key 的花費不給管理員看）。
  * 用量不明時是 null（不是 0）；失敗率是 失敗 ÷ 已結束的呼叫，沒有已結束的呼叫時是 null。
  */
 export interface AdminAiTeacherRow {
@@ -88,7 +89,6 @@ export interface AdminAiTeacherRow {
   request_count: number
   total_tokens: number | null
   server_cost_usd: number | null
-  teacher_cost_usd: number | null
   failed_count: number
   failure_rate: number | null
   last_used_at: string | null
@@ -110,15 +110,18 @@ export interface AdminAiEvent {
   http_status: number | null
   latency_ms: number | null
   total_tokens: number | null
+  /** 老師自有 key 的呼叫一律是 null（花費只有老師本人看得到） */
   cost_usd: number | null
 }
 
 /** 符合篩選條件的所有事件的統計（不只目前這一頁） */
 export interface AdminAiEventStats {
   request_count: number
-  total_tokens: number | null
+  /** 老師自有 key 和系統 key 各自的 tokens */
+  teacher_tokens: number | null
+  server_tokens: number | null
+  /** 只算系統 key */
   server_cost_usd: number | null
-  teacher_cost_usd: number | null
   failed_count: number
   failure_rate: number | null
 }

@@ -69,8 +69,9 @@ function aiEventsInRange(url: URL) {
 }
 
 /**
- * AI 事件的統計，規則同後端：成功的呼叫缺少 token 或成本時那一項是 null；
- * 失敗但沒有用量、還在進行中的呼叫不影響總和。失敗率 = 失敗 ÷ 已結束的呼叫。
+ * AI 事件的統計，規則同後端：tokens 算所有 key，成本只算系統 key（老師自有 key 的花費不給管理員看）；
+ * 成功的呼叫缺少 token 或成本時那一項是 null；失敗但沒有用量、還在進行中的呼叫不影響總和。
+ * 失敗率 = 失敗 ÷ 已結束的呼叫。
  */
 function aiTotals(events: DbAiEvent[]) {
   const known = (pick: (e: DbAiEvent) => number | null, only?: (e: DbAiEvent) => boolean) => {
@@ -78,22 +79,25 @@ function aiTotals(events: DbAiEvent[]) {
     if (rows.some((e) => e.status === 'success' && pick(e) === null)) return null
     return rows.reduce((n, e) => n + (pick(e) ?? 0), 0)
   }
+  const server = (e: DbAiEvent) => e.credential_source === 'server'
+  const teacher = (e: DbAiEvent) => e.credential_source === 'teacher'
   const failed = events.filter((e) => e.status === 'failed').length
   const completed = events.filter((e) => e.status !== 'pending').length
   return {
     request_count: events.length,
     total_tokens: known((e) => e.total_tokens),
-    server_cost_usd: known(
-      (e) => e.cost_usd,
-      (e) => e.credential_source === 'server',
-    ),
-    teacher_cost_usd: known(
-      (e) => e.cost_usd,
-      (e) => e.credential_source === 'teacher',
-    ),
+    teacher_tokens: known((e) => e.total_tokens, teacher),
+    server_tokens: known((e) => e.total_tokens, server),
+    server_cost_usd: known((e) => e.cost_usd, server),
     failed_count: failed,
     failure_rate: completed ? failed / completed : null,
   }
+}
+
+/** 事件列表的統計：tokens 依 key 分開，不給總 tokens（同後端） */
+function eventStats(events: DbAiEvent[]) {
+  const { total_tokens: _totalTokens, ...stats } = aiTotals(events)
+  return stats
 }
 
 /** 帳號管理的分頁：超級管理員只放在「管理員」 */
@@ -783,10 +787,16 @@ export const handlers = [
     const rows = [...ids].map((id) => {
       const mine = events.filter((e) => e.teacher_id === id)
       const settings = db.aiSettings.find((s) => s.user_id === id)
+      // 老師使用狀況只給總 tokens；依 key 分開的 tokens 是事件列表的統計
+      const {
+        teacher_tokens: _teacherTokens,
+        server_tokens: _serverTokens,
+        ...totals
+      } = aiTotals(mine)
       return {
         teacher: adminPerson(id),
         api_key_configured: Boolean(settings?.api_key),
-        ...aiTotals(mine),
+        ...totals,
         last_used_at: mine.reduce<string | null>(
           (latest, e) => (latest === null || e.started_at > latest ? e.started_at : latest),
           null,
@@ -816,13 +826,16 @@ export const handlers = [
       ...page,
       items: page.items.map(({ teacher_id, course_id, ...event }) => {
         const course = db.courses.find((c) => c.id === course_id)
+        const ownKey = event.credential_source === 'teacher'
         return {
           ...event,
+          // 老師自有 key 的花費只有老師本人看得到
+          cost_usd: ownKey ? null : event.cost_usd,
           teacher: adminPerson(teacher_id),
           course: course ? { id: course.id, name: course.name } : null,
         }
       }),
-      stats: aiTotals(matching),
+      stats: eventStats(matching),
     })
   }),
 
