@@ -23,6 +23,7 @@ from app.core.login_rate_limit import (
     begin_login_attempt,
     clear_login_failures,
 )
+from app.core.presence import forget as forget_presence
 from app.core.security import (
     DUMMY_PASSWORD_HASH,
     create_access_token,
@@ -176,6 +177,7 @@ async def logout_user(
         user_id = await auth.get_user_id_for_refresh(db, raw)
         if user_id is not None:
             await auth.revoke_all_for_user(db, user_id)
+            forget_presence(user_id)
     clear_auth_cookies(response)
 
 

@@ -37,6 +37,17 @@ def messages_and_fields(caplog: pytest.LogCaptureFixture) -> str:
     return "\n".join(f"{r.getMessage()} {vars(r)}" for r in caplog.records)
 
 
+@pytest.fixture(autouse=True)
+def no_presence_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep test users out of the real Redis presence sets.
+
+    ``.env`` may point at the dev Redis, where test users would show up as
+    online in Grafana. tests/unit/test_presence.py tests presence directly.
+    """
+    monkeypatch.setattr("app.api.deps.touch_presence", lambda user: None)
+    monkeypatch.setattr("app.services.auth.forget_presence", lambda user_id: None)
+
+
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     from app.core.config import settings
@@ -53,6 +64,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     # This client has no migrated schema. A real start still scans.
     monkeypatch.setattr("app.main.reclaim_open_attempts", skip_reclaim)
     monkeypatch.setattr("app.main.watch_leases", skip_watch)
+    monkeypatch.setattr("app.main.watch_presence", skip_watch)
     previous_overrides = app.dependency_overrides.copy()
 
     try:
