@@ -522,6 +522,8 @@ class OpenAIChatClient:
                     current_response,
                     latency_ms=round((time.perf_counter() - started) * 1000),
                     failure=failure,
+                    request_payload=payload,
+                    secret=headers["Authorization"].removeprefix("Bearer "),
                 )
             )
         assert current_response is not None

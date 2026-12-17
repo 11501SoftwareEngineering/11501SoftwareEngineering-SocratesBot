@@ -6,9 +6,10 @@
  *   課程要先選老師才能選（選項是這位老師開的課），換老師時課程清回「全部」
  *   統計：呼叫次數、自有 key tokens、系統 key tokens、系統 key 成本、失敗率；符合篩選條件的全部事件（不只這一頁）；狀態篩選不是「全部」時，失敗率沒有意義，顯示「—」
  *   不顯示用的是哪一種 key；老師自有 key 的成本格留白（花費只有老師本人看得到）
+ *   不顯示是哪個活動、哪個學生的對話；每列的「詳細」打開 AI 呼叫詳細（活動、送給 AI 的內容和回應）
  * API：GET /admin/ai/events、GET /admin/ai/teachers（老師選單）、GET /admin/users/{id}（課程選單）
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { formatUsd, USAGE_STAGES, type UsageStage } from '@/api/ai'
 import {
@@ -19,9 +20,11 @@ import {
   type AdminAiStatus,
 } from '@/api/adminConsole'
 import AdminPagination from '@/components/admin/AdminPagination.vue'
+import AiEventDetailDialog from '@/components/admin/AiEventDetailDialog.vue'
 import DateRangeFilter from '@/components/admin/DateRangeFilter.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import AppSelect from '@/components/form/AppSelect.vue'
+import { Button } from '@/components/ui/button'
 import { useRouteQuery } from '@/composables/useRouteQuery'
 import { cardClass, tableClass } from '@/lib/ui'
 import { formatDateTime } from '@/lib/utils'
@@ -111,6 +114,8 @@ const events = useQuery({
   placeholderData: keepPreviousData,
 })
 const items = computed(() => events.data.value?.items ?? [])
+
+const detailId = ref<string | null>(null)
 
 const tiles = computed(() => {
   const s = events.data.value?.stats
@@ -240,6 +245,9 @@ const statusClass = (value: AdminAiStatus) =>
               <th scope="col" :class="tableClass.th">
                 {{ t('adminConsole.ai.columns.latency') }}
               </th>
+              <th scope="col" :class="tableClass.th">
+                <span class="sr-only">{{ t('adminConsole.ai.columns.detail') }}</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -280,11 +288,26 @@ const statusClass = (value: AdminAiStatus) =>
                 </template>
               </td>
               <td :class="tableClass.td">{{ formatLatency(event.latency_ms) }}</td>
+              <td :class="tableClass.td">
+                <Button
+                  variant="secondary"
+                  class="px-3 py-1 text-body"
+                  :aria-label="
+                    t('adminConsole.ai.viewDetailFor', { time: formatDateTime(event.started_at) })
+                  "
+                  :data-testid="`detail-${event.id}`"
+                  @click="detailId = event.id"
+                >
+                  {{ t('adminConsole.ai.viewDetail') }}
+                </Button>
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
     </QueryState>
+
+    <AiEventDetailDialog v-model:event-id="detailId" />
 
     <AdminPagination
       v-if="events.data.value"

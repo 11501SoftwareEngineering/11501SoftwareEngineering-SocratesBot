@@ -580,6 +580,33 @@ describe('假後端：管理員主控台', () => {
     expect(future.every((r: { request_count: number }) => r.request_count === 0)).toBe(true)
   })
 
+  it('AI 事件：列表不帶活動和對話，詳細才顯示活動和原始內容', async () => {
+    const { token } = await login('admin')
+    const { data: all } = await call('/admin/ai/events?page_size=100', { token })
+    expect(
+      all.items.every(
+        (e: object) => !('topic' in e) && !('session_id' in e) && !('has_payload' in e),
+      ),
+    ).toBe(true)
+
+    const linked = db.aiEvents.find((e) => e.topic_id && e.has_payload)!
+    const { res, data: detail } = await call(`/admin/ai/events/${linked.id}`, { token })
+    expect(res.status).toBe(200)
+    expect(detail.topic.title).toBeTruthy()
+    expect(detail).not.toHaveProperty('session_id')
+    expect(detail.payload_expired).toBe(false)
+    expect(detail.request_json.messages.length).toBeGreaterThan(0)
+    const expired = db.aiEvents.find((e) => !e.has_payload)!
+    const { data: old } = await call(`/admin/ai/events/${expired.id}`, { token })
+    expect(old).toMatchObject({ payload_expired: true, request_json: null, response_text: null })
+    // 老師自有 key 的原始回應有 tokens，但不含花費
+    const ownKey = db.aiEvents.find((e) => e.credential_source === 'teacher' && e.has_payload)!
+    const { data: own } = await call(`/admin/ai/events/${ownKey.id}`, { token })
+    expect(own.response_text ?? '').toContain('total_tokens')
+    expect(own.response_text ?? '').not.toContain('cost')
+    expect((await call('/admin/ai/events/nope', { token })).res.status).toBe(404)
+  })
+
   it('AI 事件列表：新的在前、可篩選，統計跟著篩選', async () => {
     const { token } = await login('admin')
     const { res, data } = await call('/admin/ai/events?page_size=5', { token })

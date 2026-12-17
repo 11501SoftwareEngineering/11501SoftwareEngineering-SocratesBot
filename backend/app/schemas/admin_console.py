@@ -159,6 +159,11 @@ class AdminCourseRef(BaseModel):
     name: str
 
 
+class AdminTopicRef(BaseModel):
+    id: UUID
+    title: str
+
+
 class AdminAiTeacherRow(BaseModel):
     """One teacher's AI calls in the requested range (course-owner attribution)."""
 
@@ -216,3 +221,21 @@ class AdminAiEventPage(BaseModel):
     page: int
     page_size: int
     stats: AdminAiEventStats
+
+
+class AdminAiEventDetail(AdminAiEvent):
+    """One AI call with what was sent to and returned by the provider.
+
+    Credentials are redacted. The raw payload is deleted after
+    ``AI_PAYLOAD_RETENTION_DAYS``; then ``payload_expired`` is true and the
+    payload fields are null.
+    """
+
+    # The activity the call served; null for calls before the link was recorded
+    # or after the activity was deleted. Only here, not in the list.
+    topic: AdminTopicRef | None
+    request_json: dict | None
+    response_text: str | None
+    response_truncated: bool
+    payload_expired: bool
+    retention_days: int
