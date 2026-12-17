@@ -1,0 +1,57 @@
+name: Build Docker image
+description: Build one image with Buildx and push it to GHCR when push is "true". Caller checks out the repository first.
+
+inputs:
+  image:
+    description: Image name under the repository owner on GHCR, for example socrates-backend.
+    required: true
+  context:
+    description: Build context directory, relative to the repository root.
+    required: true
+  version:
+    description: Version tag for the image, for example 0.3.0. Empty adds no version tag.
+    required: false
+    default: ""
+  build-args:
+    description: Newline-separated KEY=VALUE build arguments.
+    required: false
+    default: ""
+  push:
+    description: Push the image when "true"; otherwise build only.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - name: Log in to GHCR
+      if: inputs.push == 'true'
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+
+    - name: Extract image metadata
+      id: meta
+      uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+      with:
+        images: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}
+        tags: |
+          type=sha,format=short
+          type=raw,value=${{ inputs.version }},enable=${{ inputs.push == 'true' && inputs.version != '' }}
+          type=raw,value=latest,enable=${{ inputs.push == 'true' }}
+
+    - name: Build and push image
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: ${{ inputs.context }}
+        push: ${{ inputs.push }}
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        build-args: ${{ inputs.build-args }}
+        cache-from: type=gha,scope=${{ inputs.image }}
+        cache-to: type=gha,mode=max,scope=${{ inputs.image }}
