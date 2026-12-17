@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   api-docs:
-    uses: dytsou/fastAPI-docs-pages/.github/workflows/publish.yml@2c7e1419a07a36edcfbdc880ac3f69806fc172c5 # v1.4.0
+    uses: dytsou/fastAPI-docs-pages/.github/workflows/publish.yml@7f1bedef2fc140d51253dbd6e65d7fa380981e73 # v1.4.1
     with:
       setup-command: |
         cd backend && uv python install 3.13 && uv sync --locked --no-build
