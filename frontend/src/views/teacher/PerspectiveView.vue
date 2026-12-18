@@ -13,7 +13,8 @@ import AppBanner from '@/components/common/AppBanner.vue'
  * 摘要相關的 API 後端只允許老師，所以整理摘要的按鈕只給老師。
  * 摘要審閱旁邊的「與 AI 討論分類」（#307）也只給老師：討論完按「依此重新分類」＝ 帶 guidance 重新整理摘要。
  */
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { courseKeys } from '@/api/courses'
@@ -61,6 +62,17 @@ const setup = useQuery({
 // 助教沒有 edit_topics 時拿不到 setup，只顯示標題。
 const activityTitle = computed(() => topic.value?.title ?? setup.data.value?.setup.topic ?? '…')
 const coreQuestion = computed(() => setup.data.value?.setup.core_question ?? '')
+
+// 核心問題預設只顯示兩行；真的被截掉時才出現「展開題目」
+const questionEl = ref<HTMLElement | null>(null)
+const questionExpanded = ref(false)
+const questionOverflows = ref(false)
+function measureQuestion() {
+  const el = questionEl.value
+  if (el && !questionExpanded.value) questionOverflows.value = el.scrollHeight > el.clientHeight + 1
+}
+useResizeObserver(questionEl, measureQuestion)
+watch(coreQuestion, () => void nextTick(measureQuestion))
 
 const summary = useQuery({
   queryKey: computed(() => summaryKeys.summary(topicId.value)),
@@ -252,7 +264,26 @@ const closeDescription = computed(() =>
       </Button>
     </div>
     <!-- 核心問題放在標題列外面，填滿整個寬度，不跟按鈕搶位置 -->
-    <p v-if="coreQuestion" class="mt-2 text-body-lg text-foreground">{{ coreQuestion }}</p>
+    <template v-if="coreQuestion">
+      <p
+        id="core-question"
+        ref="questionEl"
+        class="mt-2 text-body-lg text-muted-foreground"
+        :class="!questionExpanded && 'line-clamp-2'"
+      >
+        {{ coreQuestion }}
+      </p>
+      <button
+        v-if="questionOverflows || questionExpanded"
+        type="button"
+        class="mt-1 rounded text-body text-muted-foreground underline outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        aria-controls="core-question"
+        :aria-expanded="questionExpanded"
+        @click="questionExpanded = !questionExpanded"
+      >
+        {{ questionExpanded ? t('perspective.collapseQuestion') : t('perspective.expandQuestion') }}
+      </button>
+    </template>
     <p v-if="preparing" role="status" class="mt-2 text-body text-muted-foreground">
       {{ t('perspective.generatingHint') }}
     </p>
