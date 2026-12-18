@@ -42,11 +42,11 @@ describe('StoryMode', () => {
     vi.restoreAllMocks()
   })
 
-  it('可以掛載：顯示導魷、剩餘回合、回顧紀錄按鈕，立繪是正常表情', () => {
+  it('可以掛載：顯示導魷、剩餘回合、選單裡的紀錄按鈕，立繪是正常表情', () => {
     const wrapper = mount(StoryMode, { props: base })
     expect(wrapper.text()).toContain('導魷')
     expect(wrapper.text()).toContain('剩 4 回合')
-    expect(wrapper.text()).toContain('回顧紀錄')
+    expect(wrapper.text()).toContain('紀錄')
     expect(expressionOf(wrapper)).toBe('normal')
     wrapper.unmount()
   })
@@ -146,6 +146,38 @@ describe('StoryMode', () => {
     await wrapper.setProps({ draft: '我' })
     expect(wrapper.find('.story-now').exists()).toBe(false)
     expect(wrapper.find('.story-browse').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('紀錄：按了在右邊打開，不含字幕正在顯示的那一句，上一句收起；再按一次關掉', async () => {
+    const wrapper = mount(StoryMode, {
+      props: {
+        ...base,
+        messages: [ai('勇敢是什麼？'), student('不怕'), ai('那害怕的人就不勇敢嗎？', 2)],
+      },
+    })
+    const button = wrapper.findAll('.story-menu button').find((b) => b.text() === '紀錄')!
+    expect(wrapper.find('.story-log').exists()).toBe(false)
+    await button.trigger('click')
+    expect(button.attributes('aria-pressed')).toBe('true')
+    const items = wrapper.findAll('.story-log li').map((li) => li.text())
+    expect(items).toHaveLength(2)
+    expect(items[0]).toContain('勇敢是什麼？')
+    expect(items[1]).toContain('不怕')
+    expect(wrapper.find('.story-prev').exists()).toBe(false)
+    // 在紀錄上滾輪是捲紀錄，不會讓字幕往回看
+    await wrapper.get('.story-log').trigger('wheel', { deltaY: -100 })
+    expect(wrapper.find('.story-browse').exists()).toBe(false)
+    await button.trigger('click')
+    expect(wrapper.find('.story-log').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('縮小／全螢幕按鈕', async () => {
+    const wrapper = mount(StoryMode, { props: base })
+    const button = wrapper.findAll('.story-menu button').find((b) => b.text() === '全螢幕')!
+    await button.trigger('click')
+    expect(wrapper.emitted('update:fullscreen')).toEqual([[true]])
     wrapper.unmount()
   })
 

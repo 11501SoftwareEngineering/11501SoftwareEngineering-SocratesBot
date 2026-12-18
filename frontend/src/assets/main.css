@@ -136,3 +136,31 @@
     display: none;
   }
 }
+
+/*
+ * 對話裡會捲動的地方：細圓條，沒有底色也沒有上下箭頭，顏色跟著文字變淡，深色舞台和白色卡片上都能用。
+ * Chrome、Edge、Safari 用 ::-webkit-scrollbar；不支援的（Firefox）用標準寫法。
+ * 兩種不能同時寫：Chrome 看到標準寫法就會忽略 ::-webkit-scrollbar，小箭頭會跑回來。
+ */
+@layer components {
+  .slim-scroll {
+    --slim-thumb: color-mix(in srgb, currentColor 35%, transparent);
+  }
+  .slim-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .slim-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .slim-scroll::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: var(--slim-thumb);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .slim-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: var(--slim-thumb) transparent;
+    }
+  }
+}

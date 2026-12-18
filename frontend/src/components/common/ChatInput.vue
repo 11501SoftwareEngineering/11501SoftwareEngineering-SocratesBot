@@ -6,7 +6,7 @@
  * 用法：
  *   <ChatInput v-model="draft" :remaining="3" :total="5" :sending="isStreaming"
  *     :show-mic="speech.supported" :recording="speech.isListening.value"
- *     @send="handleSend" @mic="speech.toggle()" />
+ *     :voice-on="voice.active.value" @send="handleSend" @mic="voice.toggle" @interrupt="voice.interrupt" />
  *
  * - 像 Discord／Claude 一樣的多行輸入：Enter 送出、Shift+Enter 換行，輸入框隨內容長高（最多約 8 行，手機約 5 行，再多就捲動）
  *   - 手機上輸入框比較窄：間距、回合數徽章都縮小一點，讓輸入框寬一點
@@ -22,8 +22,9 @@
  *   - 剩餘回合數減少時，舊數字往上滑出、新數字從下面滑上來（像里程表）；第一次顯示不動
  *   - 回合數徽章的 aria-live 只會唸新的數字，滑動中的舊數字複本是 aria-hidden
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { MicIcon, SendIcon } from '@/components/icons'
+import { useAutoGrow } from '@/composables/useAutoGrow'
 import { playSendEffect, rollNumber, vPress } from '@/composables/useTactile'
 import { useI18n } from 'vue-i18n'
 
@@ -40,18 +41,29 @@ const props = withDefaults(
     recording?: boolean
     /** 顯示麥克風按鈕（瀏覽器不支援語音辨識時關掉） */
     showMic?: boolean
+    /** 連續對話中（按了麥克風、還沒再按一次）：麥克風按鈕亮著；導魷在回答或在唸時也算 */
+    voiceOn?: boolean
+    /** 連續對話的自動送出倒數：0 表示沒有倒數；換數字就重新開始 */
+    countdown?: number
+    /** 倒數條跑多久（毫秒） */
+    countdownMs?: number
   }>(),
   {
+    countdown: 0,
+    countdownMs: 1200,
     sending: false,
     disabled: false,
     recording: false,
+    voiceOn: false,
     showMic: true,
   },
 )
 
-const emit = defineEmits<{ send: [text: string]; mic: [] }>()
+const emit = defineEmits<{ send: [text: string]; mic: []; interrupt: [] }>()
 const draft = defineModel<string>({ default: '' })
 
+/** 麥克風按鈕亮著 */
+const micOn = computed(() => props.recording || props.voiceOn)
 const outOfRounds = computed(() => props.remaining !== undefined && props.remaining <= 0)
 const canSend = computed(
   () => !!draft.value.trim() && !props.sending && !props.disabled && !outOfRounds.value,
@@ -91,23 +103,15 @@ function onKeydown(event: KeyboardEvent) {
   handleSend()
 }
 
-/** 依內容調整高度：先縮回再量 scrollHeight，最高由 CSS 的 max-h 限制 */
-function resize() {
-  const el = textarea.value
-  if (!el) return
-  el.style.height = 'auto'
-  el.style.height = `${el.scrollHeight}px`
-}
-// 送出後清空、語音輸入填入文字時也要調整
-watch(draft, () => void nextTick(resize))
-onMounted(resize)
+// 依內容調整高度，最高由 CSS 的 max-h 限制，超過才捲動
+useAutoGrow(textarea, draft, () => props.recording)
 </script>
 
 <template>
   <div class="flex w-full justify-center border-t border-secondary bg-background px-4 py-3">
     <div class="flex w-full max-w-[870px] items-end gap-2 sm:gap-4">
       <form
-        class="flex min-w-0 flex-1 items-end gap-2 rounded-2xl border border-secondary bg-card px-3 py-2 transition-[transform,box-shadow] duration-200 focus-within:-translate-y-0.5 focus-within:shadow-lift focus-within:ring-[3px] focus-within:ring-ring/50 motion-reduce:transition-none"
+        class="relative flex min-w-0 flex-1 items-end gap-2 rounded-2xl border border-secondary bg-card px-3 py-2 transition-[transform,box-shadow] duration-200 focus-within:-translate-y-0.5 focus-within:shadow-lift focus-within:ring-[3px] focus-within:ring-ring/50 motion-reduce:transition-none"
         @submit.prevent="handleSend"
         @click.self="textarea?.focus()"
       >
@@ -115,11 +119,12 @@ onMounted(resize)
           v-if="showMic"
           v-press
           type="button"
-          :aria-label="recording ? t('chat.stopVoice') : t('chat.voice')"
-          :aria-pressed="recording"
+          :title="micOn ? t('chat.stopVoice') : t('chat.voiceHint')"
+          :aria-label="micOn ? t('chat.stopVoice') : t('chat.voice')"
+          :aria-pressed="micOn"
           :disabled="disabled || outOfRounds"
           class="flex size-8 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
-          :class="recording && 'animate-pulse bg-destructive hover:bg-destructive'"
+          :class="[micOn && 'bg-destructive hover:bg-destructive', recording && 'animate-pulse']"
           @click="emit('mic')"
         >
           <MicIcon class="size-4" />
@@ -140,8 +145,9 @@ onMounted(resize)
           :disabled="disabled || outOfRounds"
           :readonly="recording"
           enterkeyhint="send"
-          class="max-h-32 min-w-0 flex-1 resize-none self-center bg-transparent py-1 text-body-lg text-foreground outline-none placeholder:text-foreground/50 disabled:cursor-not-allowed sm:max-h-52"
+          class="slim-scroll max-h-32 min-w-0 flex-1 resize-none self-center bg-transparent py-1 text-body-lg text-foreground outline-none placeholder:text-foreground/50 disabled:cursor-not-allowed sm:max-h-52"
           @keydown="onKeydown"
+          @pointerdown="(recording || countdown) && emit('interrupt')"
         />
         <button
           ref="sendButton"
@@ -153,6 +159,15 @@ onMounted(resize)
         >
           <SendIcon class="size-3.5" />
         </button>
+        <span
+          v-if="countdown"
+          :key="countdown"
+          data-auto-send
+          class="auto-send-bar pointer-events-none absolute inset-x-3.5 -bottom-px h-[3px] origin-left rounded-full bg-primary"
+          :style="{ animationDuration: `${countdownMs}ms` }"
+          aria-hidden="true"
+        />
+        <span v-if="countdown" class="sr-only" role="status">{{ t('chat.autoSending') }}</span>
       </form>
 
       <div
@@ -168,3 +183,20 @@ onMounted(resize)
     </div>
   </div>
 </template>
+
+<style scoped>
+/* 連續對話的自動送出倒數：從滿縮到沒有（減少動態效果時維持滿的，一樣會送出） */
+@media (prefers-reduced-motion: no-preference) {
+  .auto-send-bar {
+    animation: auto-send-shrink linear forwards;
+  }
+}
+@keyframes auto-send-shrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+</style>

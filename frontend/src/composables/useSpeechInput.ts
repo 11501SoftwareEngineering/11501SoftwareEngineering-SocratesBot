@@ -64,11 +64,14 @@ export function useSpeechInput(options: { onText: (text: string) => void; lang?:
   const supported = !!Recognition
   const isListening = ref(false)
   const errorMessage = ref('')
+  /** 錯誤代碼（瀏覽器給的，例如 not-allowed、no-speech）；沒有錯誤是空字串 */
+  const errorCode = ref('')
   let recognition: Recognition | null = null
 
   function start() {
     if (!Recognition || recognition) return
     errorMessage.value = ''
+    errorCode.value = ''
     const r = new Recognition()
     // 沒指定就用介面語言（例如介面是日本語就辨識日語）
     r.lang = options.lang ?? localeInfo(i18n.global.locale.value).speech
@@ -81,7 +84,9 @@ export function useSpeechInput(options: { onText: (text: string) => void; lang?:
     }
     r.onerror = (event) => {
       // aborted 是我們自己呼叫 cancel()，不是錯誤
-      if (event.error !== 'aborted') errorMessage.value = errorText(event.error)
+      if (event.error === 'aborted') return
+      errorCode.value = event.error
+      errorMessage.value = errorText(event.error)
     }
     r.onend = () => {
       isListening.value = false
@@ -113,5 +118,5 @@ export function useSpeechInput(options: { onText: (text: string) => void; lang?:
 
   onBeforeUnmount(cancel)
 
-  return { supported, isListening, errorMessage, start, stop, cancel, toggle }
+  return { supported, isListening, errorMessage, errorCode, start, stop, cancel, toggle }
 }

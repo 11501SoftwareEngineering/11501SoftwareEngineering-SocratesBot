@@ -11,12 +11,16 @@
  *   學生剛送出、導魷還沒回時，現在這一句是學生自己的回答，下面顯示「導魷在想…」，表情是思考。
  *
  * 在舞台上用滑鼠滾輪往回看（原地捲動）：往上捲一格，上一句移到現在這句的位置亮起來，原本這句往下變暗，
- * 再上一句補到上面。學生一開始打字、導魷講新的一句、按 Esc 就跳回最新。鍵盤使用者用右上角的「回顧紀錄」。
+ * 再上一句補到上面。學生一開始打字、導魷講新的一句、按 Esc 就跳回最新。
+ *
+ * 右上角 ☰（StoryMenu）收著「紀錄」「縮小／全螢幕」和 #toolbar 的按鈕，滑鼠移上去或點一下展開。
+ * 「紀錄」（v-model:log-open）：右邊打開透明的對話紀錄（StoryLog），導魷、字幕、小魷往左讓出位置，
+ * 字幕上面淡淡的上一句先收起來（紀錄裡就有）。
  *
  * 小魷：選取字幕裡的文字會跳出「問小魷」按鈕；輪到學生回答、輸入框空著 20 秒，小魷會亮一下提醒。
  *
- * fullscreen：舞台搬到 <body> 底下、鋪滿整個視窗，頁面不能捲動，直到離開沉浸模式。
- * 這時頁面的標題列被蓋住，所以左上角顯示題目名稱，右上角放 #toolbar（提早結束、沉浸模式開關）；
+ * v-model:fullscreen：舞台搬到 <body> 底下、鋪滿整個視窗，頁面不能捲動，直到離開沉浸模式。
+ * 這時頁面的標題列被蓋住，所以左上角顯示題目名稱，#toolbar 放提早結束、離開沉浸；
  * 送出失敗等錯誤用 error 顯示在字幕上面。各種確認視窗的層級比舞台高，照常蓋在上面。
  */
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch, watchEffect } from 'vue'
@@ -24,10 +28,12 @@ import { useEventListener, useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { MicIcon, SendIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { useAutoGrow } from '@/composables/useAutoGrow'
 import type { DisplayMessage } from '@/composables/useDialogueSession'
 import SquidHelper from './SquidHelper.vue'
-import StoryBacklog from './StoryBacklog.vue'
 import StoryDialogue from './StoryDialogue.vue'
+import StoryLog from './StoryLog.vue'
+import StoryMenu from './StoryMenu.vue'
 import { pickExpression } from './storyExpression'
 import { completedPrefix } from './storyPaging'
 import StorySprite from './StorySprite.vue'
@@ -52,12 +58,16 @@ const props = withDefaults(
     disabled?: boolean
     showMic?: boolean
     recording?: boolean
-    /** 鋪滿整個視窗 */
-    fullscreen?: boolean
     /** 全螢幕時左上角顯示的題目名稱 */
     title?: string
     /** 錯誤訊息（送出失敗、語音輸入失敗），顯示在字幕上面 */
     error?: string
+    /** 連續對話中（按了麥克風、還沒再按一次）：麥克風按鈕亮著；導魷在回答或在唸時也算 */
+    voiceOn?: boolean
+    /** 連續對話的自動送出倒數：0 表示沒有倒數；換數字就重新開始（輸入框的底線從滿慢慢縮短） */
+    countdown?: number
+    /** 倒數條跑多久（毫秒） */
+    countdownMs?: number
   }>(),
   {
     sessionId: '',
@@ -65,13 +75,19 @@ const props = withDefaults(
     disabled: false,
     showMic: false,
     recording: false,
-    fullscreen: false,
+    voiceOn: false,
     title: '',
     error: '',
+    countdown: 0,
+    countdownMs: 1200,
   },
 )
-const emit = defineEmits<{ send: [text: string]; mic: [] }>()
+const emit = defineEmits<{ send: [text: string]; mic: []; interrupt: [] }>()
 const draft = defineModel<string>('draft', { default: '' })
+/** 鋪滿整個視窗；false＝頁面裡的一塊 */
+const fullscreen = defineModel<boolean>('fullscreen', { default: false })
+/** 右邊的對話紀錄打開了 */
+const logOpen = defineModel<boolean>('logOpen', { default: false })
 
 /** 輸入框空著多久算卡住（小魷亮一下） */
 const STUCK_MS = 20_000
@@ -228,7 +244,7 @@ function toLatest() {
 let wheelAcc = 0
 let lastStep = 0
 function onWheel(event: WheelEvent) {
-  if ((event.target as HTMLElement | null)?.closest('.squid-helper')) return
+  if ((event.target as HTMLElement | null)?.closest('.squid-helper, .story-log')) return
   if (entries.value.length < 2) return
   const liveIndex = entries.value.length - 1
   const from = browsing.value ? browseAt.value : liveIndex
@@ -264,6 +280,8 @@ const asking = computed(
     line.value.speaker === 'ai' &&
     lineDone.value,
 )
+/** 麥克風按鈕亮著 */
+const micOn = computed(() => props.recording || props.voiceOn)
 const outOfRounds = computed(() => props.maxTurns > 0 && props.remaining <= 0)
 const canSend = computed(
   () => !!draft.value.trim() && !props.isStreaming && !props.disabled && !outOfRounds.value,
@@ -282,14 +300,8 @@ function onKeydown(event: KeyboardEvent) {
   event.preventDefault()
   send()
 }
-/** 回答變長時自動長高，最高由 CSS 的 max-height 限制 */
-function resize() {
-  const el = textarea.value
-  if (!el) return
-  el.style.height = 'auto'
-  el.style.height = `${el.scrollHeight}px`
-}
-watch(draft, () => void nextTick(resize))
+// 回答變長時自動長高，超過三行才捲動
+useAutoGrow(textarea, draft, () => props.recording)
 // 輸入框出現時直接可以打字
 watch(asking, (on) => {
   if (on) void nextTick(() => textarea.value?.focus({ preventScroll: true }))
@@ -336,11 +348,25 @@ function askPicked() {
   getSelection()?.removeAllRanges()
 }
 
-const backlogOpen = ref(false)
+const log = useTemplateRef<InstanceType<typeof StoryLog>>('log')
+watch(fullscreen, () => void nextTick(() => log.value?.toEnd()))
+/** 紀錄裡的句子：到字幕那一句之前為止 */
+const logEntries = computed(() =>
+  props.messages
+    .slice(0, current.value.index)
+    .map((m, i) => ({
+      key: `${m.sender}-${i}`,
+      speaker: m.sender,
+      name: nameOf(m.sender),
+      text: m.content,
+      speakId: m.message_id,
+    }))
+    .filter((e) => e.text),
+)
 
 // 全螢幕時後面的頁面不能捲動
 watchEffect((onCleanup) => {
-  if (!props.fullscreen) return
+  if (!fullscreen.value) return
   const root = document.documentElement
   const before = root.style.overflow
   root.style.overflow = 'hidden'
@@ -352,12 +378,12 @@ watchEffect((onCleanup) => {
   <Teleport to="body" :disabled="!fullscreen">
     <div
       ref="stageEl"
-      :class="fullscreen ? 'story-full fixed inset-0 z-40' : 'relative'"
+      :class="[fullscreen ? 'story-full fixed inset-0 z-40' : 'relative', { 'log-open': logOpen }]"
       @wheel="onWheel"
     >
       <StoryStage :asking="asking && !browsing" :full="fullscreen">
         <!-- 立繪：水平置中、比舞台高一點，頭在上方、下半身延伸到字幕後面 -->
-        <div class="pointer-events-none absolute inset-x-0 top-[-14%] h-[128%]">
+        <div class="story-figure pointer-events-none absolute inset-x-0 top-[-14%] h-[128%]">
           <StorySprite :expression="expression" />
         </div>
 
@@ -368,16 +394,21 @@ watchEffect((onCleanup) => {
               t('story.remainingTurns', { n: remaining })
             }}</span>
           </div>
-          <div class="absolute top-3 right-3 z-10 flex items-center gap-2">
-            <slot name="toolbar" />
+          <StoryMenu class="absolute top-0 right-0 z-10">
             <Button
               size="sm"
-              variant="secondary"
-              class="bg-card/80 backdrop-blur-sm"
-              @click="backlogOpen = true"
+              :variant="logOpen ? 'default' : 'secondary'"
+              :aria-pressed="logOpen"
+              @click="logOpen = !logOpen"
               >{{ t('story.backlog') }}</Button
             >
-          </div>
+            <Button size="sm" variant="secondary" @click="fullscreen = !fullscreen">{{
+              fullscreen ? t('story.shrink') : t('story.enlarge')
+            }}</Button>
+            <slot name="toolbar" />
+          </StoryMenu>
+
+          <StoryLog v-if="logOpen" ref="log" :entries="logEntries" @mouseup="onMouseUp" />
 
           <p v-if="error" class="story-error" role="alert">{{ error }}</p>
           <p v-if="browsing" class="story-chip story-browse" role="status">
@@ -413,7 +444,7 @@ watchEffect((onCleanup) => {
 
             <!-- 最新：往回看時只是藏起來，不拆掉，回來時這句話不會重打一次 -->
             <div v-show="!browsing" class="story-live">
-              <p class="story-prev" :class="previousLine?.speaker">
+              <p v-if="!logOpen" class="story-prev" :class="previousLine?.speaker">
                 <template v-if="previousLine">
                   <span class="who">{{ nameOf(previousLine.speaker) }}</span
                   >{{ previousLine.text }}
@@ -438,7 +469,7 @@ watchEffect((onCleanup) => {
             </div>
 
             <form
-              v-if="asking || (browsing && canInput && !waiting)"
+              v-if="asking || micOn || (browsing && canInput && !waiting)"
               class="story-input"
               @submit.prevent="send"
             >
@@ -446,16 +477,18 @@ watchEffect((onCleanup) => {
                 v-if="showMic"
                 type="button"
                 class="story-icon"
-                :aria-label="recording ? t('chat.stopVoice') : t('chat.voice')"
-                :aria-pressed="recording"
+                :title="micOn ? t('chat.stopVoice') : t('chat.voiceHint')"
+                :aria-label="micOn ? t('chat.stopVoice') : t('chat.voice')"
+                :aria-pressed="micOn"
                 :disabled="disabled || outOfRounds"
-                :class="recording && 'recording'"
+                :class="micOn && ['mic-on', recording && 'recording']"
                 @click="emit('mic')"
               >
                 <MicIcon class="size-4" />
               </button>
               <textarea
                 ref="textarea"
+                class="slim-scroll"
                 v-model="draft"
                 rows="1"
                 :maxlength="MAX_LENGTH"
@@ -471,6 +504,7 @@ watchEffect((onCleanup) => {
                 :readonly="recording"
                 enterkeyhint="send"
                 @keydown="onKeydown"
+                @pointerdown="(recording || countdown) && emit('interrupt')"
               />
               <button
                 type="submit"
@@ -480,6 +514,17 @@ watchEffect((onCleanup) => {
               >
                 <SendIcon class="size-4" />
               </button>
+              <span
+                v-if="countdown"
+                :key="countdown"
+                data-auto-send
+                class="story-auto-send"
+                :style="{ animationDuration: `${countdownMs}ms` }"
+                aria-hidden="true"
+              />
+              <span v-if="countdown" class="sr-only" role="status">{{
+                t('chat.autoSending')
+              }}</span>
             </form>
             <p v-if="asking && !browsing" class="story-hint" aria-hidden="true">
               {{ isTouch ? t('story.hintTouch') : t('story.hint') }}
@@ -499,8 +544,6 @@ watchEffect((onCleanup) => {
           <SquidHelper v-if="sessionId" ref="helper" :session-id="sessionId" :stuck="stuck" />
         </template>
       </StoryStage>
-
-      <StoryBacklog v-model:open="backlogOpen" :messages="messages" :student-name="studentName" />
     </div>
   </Teleport>
 </template>
@@ -508,6 +551,22 @@ watchEffect((onCleanup) => {
 <style scoped>
 .story-live {
   display: contents;
+}
+/* 紀錄打開時，其他東西都讓出右邊這麼寬 */
+.log-open {
+  --story-log: max(31cqw, 230px);
+}
+.story-figure,
+.story-box {
+  transition:
+    left 0.35s ease-out,
+    right 0.35s ease-out;
+}
+.log-open .story-figure {
+  right: var(--story-log);
+}
+.log-open .squid-helper {
+  right: var(--story-log);
 }
 .story-full {
   background: #030c12;
@@ -558,6 +617,11 @@ watchEffect((onCleanup) => {
   align-items: center;
   gap: 0.8cqw;
   text-align: center;
+}
+/* 右邊多留小魷的位置 */
+.log-open .story-box {
+  left: 4%;
+  right: calc(var(--story-log) + max(64px, 9cqw));
 }
 /* 上一句（以及往回看時，原本這句往下變暗） */
 .story-prev {
@@ -655,6 +719,7 @@ watchEffect((onCleanup) => {
 }
 /* 輸入框：字幕下面一條線，回答變長時自動長高，最多約三行 */
 .story-input {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 0.6em;
@@ -673,7 +738,8 @@ watchEffect((onCleanup) => {
 .story-input textarea {
   flex: 1;
   min-width: 0;
-  max-height: 5em;
+  /* 三行（行高 1.6）加上下內距 */
+  max-height: 5.4em;
   padding: 0.3em 0;
   border: 0;
   outline: 0;
@@ -713,8 +779,36 @@ watchEffect((onCleanup) => {
   opacity: 0.35;
   cursor: default;
 }
-.story-icon.recording {
-  background: rgb(220 80 70 / 0.8);
+/* 連續對話中：Figma 點綴色（跟一般模式的麥克風一樣） */
+.story-icon.mic-on {
+  background: hsl(var(--destructive));
+  color: #fff;
+}
+/* 連續對話的自動送出倒數：輸入框底線上一條亮線從滿慢慢縮短，縮完就送出 */
+.story-auto-send {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 3px;
+  border-radius: 2px;
+  background: #bfe3dc;
+  box-shadow: 0 0 8px rgb(191 227 220 / 0.9);
+  transform-origin: left;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .story-auto-send {
+    animation: story-auto-send linear forwards;
+  }
+}
+@keyframes story-auto-send {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
 @keyframes story-input-in {
   from {

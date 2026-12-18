@@ -133,6 +133,29 @@ describe('ChatInput', () => {
     expect(wrapper.emitted('send')?.[0]).toEqual(['我覺得是公平'])
   })
 
+  it('連續對話倒數：輸入框底下出現倒數條，點輸入框發出 interrupt；沒在聽時點了不會', async () => {
+    const wrapper = mount(ChatInput, { props: { modelValue: '我覺得' } })
+    expect(wrapper.find('[data-auto-send]').exists()).toBe(false)
+    await wrapper.find('textarea').trigger('pointerdown')
+    expect(wrapper.emitted('interrupt')).toBeUndefined()
+
+    await wrapper.setProps({ recording: true, countdown: 1, countdownMs: 1200 })
+    const bar = wrapper.find('[data-auto-send]')
+    expect(bar.exists()).toBe(true)
+    expect(bar.attributes('style')).toContain('animation-duration: 1200ms')
+    await wrapper.find('textarea').trigger('pointerdown')
+    expect(wrapper.emitted('interrupt')).toHaveLength(1)
+  })
+
+  it('連續對話中導魷在唸（沒收音）：麥克風還是亮著，按了可以停', async () => {
+    const wrapper = mount(ChatInput, { props: { modelValue: '', voiceOn: true } })
+    const mic = wrapper.find('button[aria-pressed]')
+    expect(mic.attributes('aria-pressed')).toBe('true')
+    expect(mic.attributes('aria-label')).toBe('停止語音輸入')
+    await mic.trigger('click')
+    expect(wrapper.emitted('mic')).toHaveLength(1)
+  })
+
   it('空白、回覆中、回合用完時不能送出', async () => {
     const wrapper = mount(ChatInput, { props: { modelValue: '   ' } })
     await wrapper.find('form').trigger('submit')

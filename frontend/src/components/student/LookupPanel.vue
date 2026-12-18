@@ -264,7 +264,7 @@ watch(() => messages.value.length, scrollToBottom)
       </button>
     </header>
 
-    <div ref="list" class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+    <div ref="list" class="slim-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3">
       <div
         v-if="historyQuery.isPending.value"
         class="flex justify-center py-6"

@@ -58,20 +58,29 @@ const BUBBLES = [
 </template>
 
 <style scoped>
-/* 高度：視窗高度扣掉上面的標題，不會太矮也不會太高；手機橫放時幾乎佔滿畫面 */
+/*
+ * 縮小（放在頁面裡）：固定 16:9，跟全螢幕的構圖一樣，不同螢幕看到的畫面也一樣。
+ * 寬度用滿對話欄，但高度不能超過「視窗高度扣掉上面的標題」，太矮的視窗就整個等比例縮小、置中；
+ * 手機橫放時高度幾乎佔滿畫面。
+ */
 .stage {
+  --stage-max-h: calc(100dvh - 220px);
   container-type: inline-size;
-  height: clamp(480px, calc(100dvh - 220px), 760px);
+  width: min(100%, calc(var(--stage-max-h) * 16 / 9));
+  aspect-ratio: 16 / 9;
+  margin-inline: auto;
   background: #0b1a20;
 }
 @media (max-height: 560px) {
   .stage {
-    height: calc(100dvh - 16px);
+    --stage-max-h: calc(100dvh - 16px);
   }
 }
 /* 全螢幕：整個視窗都是舞台 */
 .stage.full {
+  width: 100%;
   height: 100dvh;
+  aspect-ratio: auto;
 }
 .stage-bg {
   inset: -2%;

@@ -613,6 +613,8 @@ export default {
     summary: '全班摘要',
   },
   chat: {
+    voiceHint: '说完停顿 1.5 秒自动发送，导鱿回答后会朗读，读完继续听；再按一次停止',
+    autoSending: '停顿了，即将自动发送；点输入框可以取消',
     endingTurnLimit: '回合结束，正在生成报告',
     endingGoal: '探究完成，正在生成报告',
     endingEarly: '提前结束，正在生成报告',
@@ -680,7 +682,11 @@ export default {
   // 沉浸模式（galgame 風格的對話畫面）
   story: {
     immersive: '沉浸模式',
-    backlog: '回顾记录',
+    exitImmersive: '离开沉浸',
+    menu: '菜单',
+    shrink: '缩小',
+    enlarge: '全屏',
+    backlog: '记录',
     backlogDescription: '到目前为止的完整对话',
     stageLabel: '沉浸模式对话画面',
     dialogueLabel: '对话框',

@@ -627,6 +627,9 @@ export default {
     summary: 'Synthèse de la classe',
   },
   chat: {
+    voiceHint:
+      'Envoi après une pause de 1,5 seconde, lecture de la réponse, puis nouvelle écoute ; appuyez de nouveau pour terminer',
+    autoSending: 'Pause détectée, envoi automatique imminent ; touchez le champ pour annuler',
     endingTurnLimit: 'Tours terminés — préparation du rapport',
     endingGoal: 'Enquête terminée — préparation du rapport',
     endingEarly: 'Terminé plus tôt — préparation du rapport',
@@ -697,7 +700,11 @@ export default {
   // 沉浸模式（galgame 風格的對話畫面）
   story: {
     immersive: 'Mode immersif',
-    backlog: 'Revoir l’historique',
+    exitImmersive: 'Quitter le mode',
+    menu: 'Menu',
+    shrink: 'Réduire',
+    enlarge: 'Plein écran',
+    backlog: 'Historique',
     backlogDescription: 'L’intégralité de la conversation jusqu’ici',
     stageLabel: 'Scène de conversation du mode immersif',
     dialogueLabel: 'Boîte de dialogue',
