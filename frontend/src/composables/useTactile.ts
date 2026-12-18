@@ -217,7 +217,7 @@ export function popIn(el: HTMLElement | null | undefined, bouncy = true) {
 
 /*
  * shake、popIcon 用瀏覽器原生的 Element.animate，動的是 CSS 的 translate／scale／rotate 屬性，不是 transform：
- * - 跟元素自己的 Tailwind transform class（例如輸入框聚焦時的 -translate-y-0.5）疊在一起，不會互相蓋掉
+ * - 跟元素自己的 Tailwind transform class（例如卡片滑過時的 -translate-y-0.5）疊在一起，不會互相蓋掉
  * - 結束後不留下任何行內樣式（motion 的 x／scale 結束後會留下 transform: none，把 class 的位移蓋掉）
  */
 /** 彈一下的緩動曲線：稍微超過終點再回來 */

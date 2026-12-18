@@ -27,11 +27,10 @@ const modelValue = defineModel<string>()
     :disabled="disabled"
     :class="
       cn(
-        'flex w-full resize-y rounded-lg border border-border bg-background px-4 py-3 text-base text-foreground shadow-input',
+        'flex w-full resize-y rounded-lg border border-border bg-background px-4 py-3 text-body text-foreground shadow-input',
         'placeholder:text-muted-foreground/70',
-        'transition-[color,background-color,border-color,box-shadow,transform] duration-200 hover:border-foreground focus-visible:border-foreground focus-visible:outline-none',
-        // 打字中微微浮起並出現陰影（useTactile 手感；減少動態時只有陰影）
-        'focus-visible:shadow-lift motion-safe:focus-visible:-translate-y-0.5',
+        // 跟 Input 一樣：滑過邊框轉文字輔色，聚焦轉文字主色＋3px 主色光環，不浮起來
+        'transition-[color,background-color,border-color,box-shadow] duration-200 hover:border-muted-foreground focus-visible:border-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
         'disabled:cursor-not-allowed disabled:opacity-50',
         props.class,
       )

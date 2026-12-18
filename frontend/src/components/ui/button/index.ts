@@ -62,7 +62,7 @@ export const buttonVariants = cva(
         // Figma Style=icon, Color=Red：只有圖示的刪除／移除按鈕，hover 變點綴色（和 size="icon-sm" 一起用）
         'ghost-danger': 'text-foreground hover:text-destructive',
         // 以下兩種 Figma 沒有，是 shadcn 內建的，盡量不要用
-        outline: 'border-border bg-background hover:bg-muted hover:text-foreground shadow-xs',
+        outline: 'border-border bg-background hover:bg-muted hover:text-foreground shadow-elevated',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
