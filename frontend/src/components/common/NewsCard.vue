@@ -38,7 +38,7 @@ const displayDate = computed(() => {
       cn(
         'relative rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-elevated transition-[color,background-color,border-color,box-shadow,transform] duration-200',
         'hover:border-[1.5px] hover:border-muted-foreground hover:bg-background focus-within:ring-[3px] focus-within:ring-ring/50',
-        'motion-safe:hover:-translate-y-0.5 hover:shadow-lift has-[[data-card-target]:active]:scale-[0.99]',
+        'has-[[data-card-target]:active]:scale-[0.99]',
         props.class,
       )
     "

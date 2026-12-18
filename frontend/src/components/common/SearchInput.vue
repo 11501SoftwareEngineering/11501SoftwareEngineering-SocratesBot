@@ -43,9 +43,8 @@ function handleClear() {
   <div
     :class="
       cn(
-        'flex h-11 w-full items-center sm:h-9 gap-1 rounded-2xl border border-border bg-card p-2 shadow-elevated transition-[color,background-color,border-color,box-shadow,transform] duration-200',
+        'flex h-11 w-full items-center sm:h-9 gap-1 rounded-2xl border border-border bg-card p-2 shadow-elevated transition-[color,background-color,border-color,box-shadow] duration-200',
         'hover:border-muted-foreground focus-within:border-muted-foreground focus-within:ring-[3px] focus-within:ring-ring/50',
-        'focus-within:shadow-lift motion-safe:focus-within:-translate-y-0.5',
         disabled && 'pointer-events-none opacity-50',
         props.class,
       )

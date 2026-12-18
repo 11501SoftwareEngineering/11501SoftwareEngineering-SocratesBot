@@ -282,12 +282,13 @@ describe('FormField', () => {
   })
 })
 
-describe('Input 聚焦手感', () => {
-  it('聚焦時浮起只用 motion-safe，減少動態的使用者只有陰影', () => {
+describe('Input 聚焦樣式', () => {
+  it('聚焦時加主色光環，不浮起來', () => {
     const wrapper = mount(Input)
     const classes = wrapper.find('input').classes()
-    expect(classes).toContain('motion-safe:focus-visible:-translate-y-0.5')
-    expect(classes).toContain('focus-visible:shadow-lift')
+    expect(classes).toContain('focus-visible:ring-[3px]')
+    expect(classes).toContain('focus-visible:ring-ring/50')
+    expect(classes.some((c) => c.includes('translate-y') || c.includes('shadow-lift'))).toBe(false)
   })
 })
 
