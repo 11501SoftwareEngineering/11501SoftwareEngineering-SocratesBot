@@ -177,6 +177,10 @@ export default {
       turnCapReached: 'Vous avez utilisé tous les tours',
       dialogueEnded: 'Ce dialogue est déjà terminé',
       finishTooEarly: 'Répondez au moins 3 fois avant de terminer plus tôt',
+      inquiryMilestonesNotMet:
+        'Les quatre étapes de réflexion doivent être étayées avant de terminer.',
+      inquiryCoreNotReady:
+        'La question centrale ou le défi associé nécessite encore une réponse étayée. Poursuivez le dialogue.',
       dialogueChanged: 'Le dialogue vient de changer. Rechargez la page.',
       lookupClosed: 'Le dialogue est terminé : plus de recherches possibles',
       lookupLimit: 'Vous avez utilisé toutes les recherches de ce dialogue',
@@ -743,6 +747,8 @@ export default {
     exportPdf: 'Exporter en PDF',
     pdfFileName: 'Rapport d’enquête_{name}_{date}',
     pdfHeading: 'Rapport d’enquête de {name} · Exporté le {date}',
+    argumentOrganized: 'Point de vue synthétisé',
+    argumentLimitations: 'Limites précises et questions ouvertes',
     evidenceTagPartial: 'Preuves partielles',
     evidenceTagInsufficient: 'Preuves insuffisantes',
     title: 'Rapport d’enquête',

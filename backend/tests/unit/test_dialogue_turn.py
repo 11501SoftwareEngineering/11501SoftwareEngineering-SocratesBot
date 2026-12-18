@@ -46,6 +46,16 @@ def _ready_progress() -> dict:
     progress["reason"] = {"met": True, "evidenceExchange": 1, "summary": "s"}
     progress["examination"] = {"met": True, "evidenceExchange": 2, "summary": "s"}
     progress["response"] = {"met": True, "evidenceExchange": 3, "summary": "s"}
+    progress["coreAssessment"] = {
+        "addressed": True,
+        "positionExchange": 1,
+        "challengeExchange": 2,
+        "responseExchange": 3,
+        "summary": "The student addressed the core question and its challenge.",
+        "gaps": [],
+        "assessedExchange": 3,
+        "statusReady": True,
+    }
     return progress
 
 
@@ -176,6 +186,7 @@ async def test_status_delta_preserves_old_conditions_and_citations():
             **dict.fromkeys(empty_progress()),
             "position": {"met": True, "evidenceExchange": 9, "summary": "Updated view"},
             "currentPosition": "Try the compromise first.",
+            "coreAssessment": _ready_progress()["coreAssessment"],
             "alternatives": [original, new, new],
         },
         "status": "ready",
@@ -356,7 +367,16 @@ async def test_supplied_reason_resumes_status_with_original_evidence_exchange():
     import json
     from unittest.mock import AsyncMock
 
-    provider = AsyncMock(side_effect=[VALIDITY_YES, _status("continue"), PLANNING])
+    provider = AsyncMock(
+        side_effect=[
+            VALIDITY_YES,
+            _status("continue"),
+            {
+                "method": "address_core_gap",
+                "content": "How does your reason address the original inquiry?",
+            },
+        ]
+    )
     await run_turn(
         SimpleNamespace(complete_object=provider),
         prompts=_prompts(),
@@ -391,7 +411,16 @@ async def test_supplied_reason_resumes_status_with_original_evidence_exchange():
 async def test_goal_needs_both_structure_and_the_model(
     exchange: int, status: str, expected: bool
 ) -> None:
-    client = ScriptedClient(VALIDITY_YES, _status(status), PLANNING)
+    client = ScriptedClient(
+        VALIDITY_YES,
+        _status(status),
+        PLANNING
+        if status == "ready"
+        else {
+            "method": "address_core_gap",
+            "content": "How does this address the core question?",
+        },
+    )
 
     turn = await _run(client, exchange=exchange)
 
@@ -737,8 +766,8 @@ async def test_achieved_goal_survives_off_topic_turn(monkeypatch):
         dialogue, "build_bounded_context", AsyncMock(return_value=bounded)
     )
     monkeypatch.setattr(message_crud, "lock_session", AsyncMock(return_value=session))
-    monkeypatch.setattr(message_crud, "count_messages", AsyncMock(return_value=0))
-    monkeypatch.setattr(message_crud, "count_student_turns", AsyncMock(return_value=0))
+    monkeypatch.setattr(message_crud, "count_messages", AsyncMock(return_value=3))
+    monkeypatch.setattr(message_crud, "count_student_turns", AsyncMock(return_value=3))
     monkeypatch.setattr(message_crud, "merge_session_meta", AsyncMock())
     saved = AsyncMock(return_value=uuid4())
     monkeypatch.setattr(message_crud, "save_exchange", saved)
@@ -747,13 +776,17 @@ async def test_achieved_goal_survives_off_topic_turn(monkeypatch):
         ScriptedClient(VALIDITY_NO),
         session=session,
         topic=topic,
-        messages=[],
+        messages=[
+            DialogueMessage(sender=MessageSender.STUDENT, content="Answer")
+            for _ in range(3)
+        ],
         content="Off topic",
         request_id=uuid4(),
     )
     assert saved.call_args.kwargs["goal_reached"] is True
     assert saved.call_args.kwargs["progress"] == _ready_progress()
-    assert done.awaiting_end_consent is True
+    assert done.awaiting_end_consent is False
+    assert done.can_finish_early is False  # No fresh core check on an off-topic turn.
 
 
 async def test_reason_hint_persists_its_prompt_stage_and_counts_one_turn(monkeypatch):

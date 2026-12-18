@@ -19,9 +19,39 @@ from app.models.topic import Topic
 from app.models.user import User
 from app.services import report_runner
 from app.services.dialogue_lifecycle import REPORT_OUTCOMES
+from app.services.report_adapter import project_summary, source_digest
 from app.services.report_text import report_start, student_report
 
 _NOT_COMPLETED = "Dialogue is not report-eligible"
+
+
+def _report_body(attempt: ReportAttempt) -> dict:
+    """Reproject existing native evidence without rewriting it or calling a model."""
+    body = attempt.result_json
+    meta = getattr(attempt, "generation_meta", None) or {}
+    source = meta.get("report_source")
+    if not source or not meta.get("native_summary"):
+        return body
+    if source_digest(source) != meta.get("source_digest"):
+        return body
+    try:
+        projected, _ = project_summary(meta["native_summary"], source)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        # Legacy or damaged metadata must never promote unverified evidence.
+        return body
+    return {
+        **body,
+        **{
+            key: projected[key]
+            for key in (
+                "viewpoint_summary",
+                "final_viewpoint",
+                "evidence_status",
+                "limitations",
+                "open_questions",
+            )
+        },
+    }
 
 
 async def read_student_report(
@@ -228,7 +258,7 @@ async def _payload(
         for row in attempts
         if row.status == GenerationStatus.READY.value and row.result_json
     ]
-    body = ready[-1].result_json if ready else None
+    body = _report_body(ready[-1]) if ready else None
     report_id = str(ready[-1].id) if ready else None
     turns = await report_crud.student_turn_count(db, session.id)
     if body is not None and language:
@@ -257,6 +287,7 @@ async def _payload(
                             item["question"] = text
                     break
     return student_report(
+        version=len(ready),
         status=attempts[-1].status,
         body=body,
         report_id=report_id,

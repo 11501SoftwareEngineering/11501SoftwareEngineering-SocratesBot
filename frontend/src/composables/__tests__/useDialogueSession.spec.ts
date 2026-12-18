@@ -301,7 +301,12 @@ describe('useDialogueSession', () => {
 
   it('達成目標：跳出視窗；關掉視窗等於繼續，之後不再自動跳出', async () => {
     vi.mocked(sessionsApi.messages).mockResolvedValue(
-      history({ completed_turns: 3, goal_reached: true, awaiting_end_consent: true }),
+      history({
+        completed_turns: 3,
+        goal_reached: true,
+        awaiting_end_consent: true,
+        can_finish_early: true,
+      }),
     )
     vi.mocked(sessionsApi.end).mockResolvedValue({
       session_id: 's1',
@@ -319,7 +324,7 @@ describe('useDialogueSession', () => {
     expect(localStorage.getItem('chat:consent-declined:s1')).toBe('1')
   })
 
-  it('還沒達成目標時提早結束：先確認，送 finish 後開始結束流程', async () => {
+  it('四項已有證據但未確認目標時：先確認，送 finish 後開始結束流程', async () => {
     vi.mocked(sessionsApi.messages).mockResolvedValue(
       history({ completed_turns: 3, can_finish_early: true }),
     )
@@ -340,5 +345,56 @@ describe('useDialogueSession', () => {
     expect(sessionsApi.end).toHaveBeenCalledWith('s1', 'finish')
     expect(dialogue.finishOpen.value).toBe(false)
     expect(dialogue.ending.value).toBe(true)
+  })
+  it.each([false, true])('回答滿三次但四項未齊：歷史 goal=%s 也不顯示或彈出結束', async (goal) => {
+    vi.mocked(sessionsApi.messages).mockResolvedValue(
+      history({
+        completed_turns: 3,
+        goal_reached: goal,
+        awaiting_end_consent: true,
+        can_finish_early: false,
+      }),
+    )
+    await setup()
+    expect(dialogue.showFinishButton.value).toBe(false)
+    expect(dialogue.consentOpen.value).toBe(false)
+    dialogue.onFinishButton()
+    expect(dialogue.finishOpen.value).toBe(false)
+    expect(dialogue.consentOpen.value).toBe(false)
+    expect(sessionsApi.end).not.toHaveBeenCalled()
+  })
+  it('本輪 SSE 判定四項齊全後才開放結束；失去資格時關閉既有視窗', async () => {
+    await setup()
+    expect(dialogue.showFinishButton.value).toBe(false)
+    streamMessage.mockImplementation(async (_s, _c, _r, handlers) => {
+      handlers.onDone?.(
+        done({
+          completed_turns: 3,
+          can_finish_early: true,
+          goal_reached: true,
+          awaiting_end_consent: true,
+        }),
+      )
+    })
+    await dialogue.send('根據剛才的反例，我會限定原本的主張。')
+    await flushPromises()
+    expect(dialogue.showFinishButton.value).toBe(true)
+    expect(dialogue.consentOpen.value).toBe(true)
+    streamMessage.mockImplementation(async (_s, _c, _r, handlers) => {
+      handlers.onDone?.(
+        done({
+          completed_turns: 4,
+          can_finish_early: false,
+          goal_reached: true,
+          awaiting_end_consent: true,
+        }),
+      )
+    })
+    await dialogue.send('再想一想。')
+    await flushPromises()
+    expect(dialogue.showFinishButton.value).toBe(false)
+    expect(dialogue.consentOpen.value).toBe(false)
+    expect(sessionsApi.end).not.toHaveBeenCalled()
+    expect(localStorage.getItem('chat:consent-declined:s1')).toBeNull()
   })
 })

@@ -299,7 +299,11 @@ function lifecycle(session: DbSession) {
   return {
     report_eligible: !open,
     ending_reason: open ? null : (session.ending_reason ?? 'goal_reached'),
-    can_finish_early: open && turnsOf(session) >= MIN_FINISH_TURNS,
+    can_finish_early:
+      open &&
+      turnsOf(session) >= MIN_FINISH_TURNS &&
+      !!session.milestones_ready &&
+      !!session.core_ready,
   }
 }
 const reportOf = (sessionId: string) => db.reports.find((r) => r.session_id === sessionId)
@@ -551,7 +555,7 @@ function draftSummary(topic: DbTopic, previous: DbSummary | undefined): DbSummar
 
 // ---------- 對話 ----------
 
-/** 學生回答幾次後可以提早結束（後端 MIN_FINISH_TURNS） */
+/** 四項有效證據的最低回答數；仍須 milestones_ready 判定 */
 const MIN_FINISH_TURNS = 3
 
 // ---------- 查詢小幫手（#309） ----------
@@ -1588,9 +1592,14 @@ export const handlers = [
     const turns = turnsOf(session)
     const isLast = turns >= max
     // 假的「AI 判斷達成目標」：第 3 次以後、回答有 15 個字以上就算達成（想測沒達成就一直短短回答）
-    if (turns >= MIN_FINISH_TURNS && content.length >= 15) session.goal_reached = true
+    if (turns >= MIN_FINISH_TURNS && content.length >= 15) {
+      session.goal_reached = true
+      session.milestones_ready = true
+      session.core_ready = true
+    }
     // 跟真後端一樣：達成後每一回合都會再問一次；最後一回合直接結束，不問
-    session.awaiting_end_consent = goalOf(session) && !isLast
+    session.awaiting_end_consent =
+      goalOf(session) && !!session.milestones_ready && !!session.core_ready && !isLast
     const reply = mockReply(content, turns, isLast)
     const messageId = newId('m')
     const teacher = userById(db.courses.find((c) => c.id === topic.course_id)?.teacher_id ?? '')
@@ -1646,6 +1655,16 @@ export const handlers = [
         ...lifecycle(session),
       })
     }
+    if (
+      (data.action === 'complete' || data.action === 'finish') &&
+      !lifecycle(session).can_finish_early
+    )
+      return fail(
+        409,
+        session.milestones_ready
+          ? 'Inquiry core question is not resolved'
+          : 'Inquiry milestones are not met',
+      )
     let message = 'Dialogue continues'
     if (data.action === 'complete') {
       if (!session.goal_reached) return fail(409, 'Inquiry goal is not met')
@@ -1654,8 +1673,6 @@ export const handlers = [
     } else if (data.action === 'continue') {
       session.awaiting_end_consent = false
     } else if (data.action === 'finish') {
-      if (turnsOf(session) < MIN_FINISH_TURNS)
-        return fail(409, 'Finish early requires three student answers')
       completeSession(session, 'student_requested_stop')
       message = 'Dialogue ended early'
     } else if (data.action === 'abandon') {

@@ -69,13 +69,13 @@ def student_report(
     ending_reason: str = "completed",
     ended_at: str | None = None,
     goal_reached: bool | None = None,
+    version: int = 1,
 ) -> dict:
     """Shape one report attempt for the student read."""
     report = None
     if body is not None and report_id is not None:
         report = {
             "report_id": report_id,
-            "version": 1,
             "session_id": session_id,
             "topic_id": topic_id,
             "completed_turns": completed_turns,
@@ -84,5 +84,6 @@ def student_report(
             "goal_reached": goal_reached,
             **({"completed_at": completed_at} if completed_at else {}),
             **body,
+            "version": version,
         }
     return {"report_status": status, "report": report}

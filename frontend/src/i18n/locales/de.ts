@@ -181,6 +181,10 @@ export default {
       turnCapReached: 'Sie haben alle Runden verbraucht',
       dialogueEnded: 'Dieser Dialog ist bereits beendet',
       finishTooEarly: 'Vor dem vorzeitigen Beenden mindestens 3-mal antworten',
+      inquiryMilestonesNotMet:
+        'Alle vier Untersuchungsschritte benötigen Belege, bevor du das Gespräch beendest.',
+      inquiryCoreNotReady:
+        'Die Kernfrage oder die zugehörige Herausforderung benötigt noch eine begründete Antwort. Bitte fahre fort.',
       dialogueChanged: 'Der Dialog hat sich gerade geändert. Bitte neu laden.',
       lookupClosed: 'Der Dialog ist beendet, Nachschlagen ist nicht mehr möglich',
       lookupLimit: 'Alle Nachschlage-Anfragen für diesen Dialog sind aufgebraucht',
@@ -750,6 +754,8 @@ export default {
     exportPdf: 'Als PDF exportieren',
     pdfFileName: 'Untersuchungsbericht_{name}_{date}',
     pdfHeading: 'Untersuchungsbericht von {name} · Exportiert am {date}',
+    argumentOrganized: 'Standpunkt zusammengefasst',
+    argumentLimitations: 'Konkrete Grenzen und offene Fragen',
     evidenceTagPartial: 'Teilweise Belege',
     evidenceTagInsufficient: 'Unzureichende Belege',
     title: 'Forschungsbericht',
