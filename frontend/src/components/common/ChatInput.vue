@@ -115,6 +115,7 @@ useAutoGrow(textarea, draft, () => props.recording)
         @submit.prevent="handleSend"
         @click.self="textarea?.focus()"
       >
+        <!-- 一行字的文字框高 36px、按鈕 32px：按鈕貼底再往上 2px（mb-0.5），一行時剛好置中，多行時對齊最後一行 -->
         <button
           v-if="showMic"
           v-press
@@ -123,7 +124,7 @@ useAutoGrow(textarea, draft, () => props.recording)
           :aria-label="micOn ? t('chat.stopVoice') : t('chat.voice')"
           :aria-pressed="micOn"
           :disabled="disabled || outOfRounds"
-          class="flex size-8 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
+          class="mb-0.5 flex size-8 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
           :class="[micOn && 'bg-destructive hover:bg-destructive', recording && 'animate-pulse']"
           @click="emit('mic')"
         >
@@ -155,7 +156,7 @@ useAutoGrow(textarea, draft, () => props.recording)
           type="submit"
           :aria-label="t('chat.send')"
           :disabled="!canSend"
-          class="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary outline-none hover:brightness-[0.8] focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
+          class="relative mb-0.5 flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary outline-none hover:brightness-[0.8] focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
         >
           <SendIcon class="size-3.5" />
         </button>
