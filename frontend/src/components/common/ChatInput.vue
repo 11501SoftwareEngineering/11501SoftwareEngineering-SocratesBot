@@ -107,7 +107,7 @@ onMounted(resize)
   <div class="flex w-full justify-center border-t border-secondary bg-background px-4 py-3">
     <div class="flex w-full max-w-[870px] items-end gap-2 sm:gap-4">
       <form
-        class="flex min-w-0 flex-1 items-end gap-2 rounded-2xl border border-secondary bg-card px-3 py-2 transition-[transform,box-shadow] duration-200 focus-within:-translate-y-0.5 focus-within:shadow-lift focus-within:ring-[3px] focus-within:ring-ring/50 motion-reduce:transition-none"
+        class="flex min-w-0 flex-1 items-end gap-2 rounded-2xl border border-secondary bg-card px-3 py-2 transition-shadow duration-200 focus-within:ring-[3px] focus-within:ring-ring/50 motion-reduce:transition-none"
         @submit.prevent="handleSend"
         @click.self="textarea?.focus()"
       >

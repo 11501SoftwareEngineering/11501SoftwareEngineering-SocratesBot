@@ -20,7 +20,7 @@ withDefaults(defineProps<{ tone?: 'primary' | 'secondary' | 'accent'; size?: 'md
       tone === 'primary' && 'bg-primary-light',
       tone === 'secondary' && 'bg-secondary-light',
       tone === 'accent' && 'bg-destructive',
-      size === 'md' ? 'px-4 py-1 text-body-lg' : 'px-2.5 py-0.5 text-sm',
+      size === 'md' ? 'px-4 py-1 text-body-lg' : 'px-2.5 py-0.5 text-caption',
     ]"
     ><slot
   /></span>
