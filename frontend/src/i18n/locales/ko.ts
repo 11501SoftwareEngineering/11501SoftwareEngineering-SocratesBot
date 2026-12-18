@@ -624,6 +624,9 @@ export default {
     summary: '학급 정리',
   },
   chat: {
+    voiceHint:
+      '1.5초 멈추면 자동으로 보내고, 답변을 읽어 준 뒤 계속 듣습니다. 다시 누르면 끝납니다',
+    autoSending: '말이 멈춰 곧 자동으로 보냅니다. 입력창을 누르면 취소됩니다',
     endingTurnLimit: '답변 횟수 종료 — 보고서를 만드는 중',
     endingGoal: '탐구 완료 — 보고서를 만드는 중',
     endingEarly: '일찍 마침 — 보고서를 만드는 중',
@@ -693,7 +696,11 @@ export default {
   // 沉浸模式（galgame 風格的對話畫面）
   story: {
     immersive: '몰입 모드',
-    backlog: '대화 기록 보기',
+    exitImmersive: '몰입 종료',
+    menu: '메뉴',
+    shrink: '축소',
+    enlarge: '전체 화면',
+    backlog: '기록',
     backlogDescription: '지금까지의 전체 대화',
     stageLabel: '몰입 모드 대화 화면',
     dialogueLabel: '대화 상자',

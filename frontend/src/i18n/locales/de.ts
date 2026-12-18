@@ -633,6 +633,10 @@ export default {
     summary: 'Klassenzusammenfassung',
   },
   chat: {
+    voiceHint:
+      'Nach 1,5 Sekunden Pause wird automatisch gesendet, die Antwort vorgelesen und dann weiter zugehört; zum Beenden erneut tippen',
+    autoSending:
+      'Pause erkannt, wird gleich automatisch gesendet; zum Abbrechen das Eingabefeld antippen',
     endingTurnLimit: 'Runden verbraucht – Bericht wird erstellt',
     endingGoal: 'Untersuchung abgeschlossen – Bericht wird erstellt',
     endingEarly: 'Vorzeitig beendet – Bericht wird erstellt',
@@ -703,7 +707,11 @@ export default {
   // 沉浸模式（galgame 風格的對話畫面）
   story: {
     immersive: 'Immersiver Modus',
-    backlog: 'Verlauf ansehen',
+    exitImmersive: 'Immersiv beenden',
+    menu: 'Menü',
+    shrink: 'Verkleinern',
+    enlarge: 'Vollbild',
+    backlog: 'Verlauf',
     backlogDescription: 'Das gesamte bisherige Gespräch',
     stageLabel: 'Gesprächsansicht im immersiven Modus',
     dialogueLabel: 'Dialogfeld',

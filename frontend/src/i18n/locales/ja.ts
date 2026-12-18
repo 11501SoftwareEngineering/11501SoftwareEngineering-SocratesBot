@@ -624,6 +624,9 @@ export default {
     summary: 'クラスのまとめ',
   },
   chat: {
+    voiceHint:
+      '1.5秒止まると自動で送信し、返事を読み上げて、また聞き取ります。もう一度押すと終了します',
+    autoSending: '一時停止を検出、まもなく自動送信します。入力欄をタップで取り消し',
     endingTurnLimit: '回答回数終了 — レポートを作成中',
     endingGoal: '探究完了 — レポートを作成中',
     endingEarly: '早めに終了 — レポートを作成中',
@@ -693,7 +696,11 @@ export default {
   // 沉浸模式（galgame 風格的對話畫面）
   story: {
     immersive: '没入モード',
-    backlog: '会話の振り返り',
+    exitImmersive: '没入モード終了',
+    menu: 'メニュー',
+    shrink: '縮小',
+    enlarge: '全画面',
+    backlog: '履歴',
     backlogDescription: 'これまでの会話すべて',
     stageLabel: '没入モードの会話画面',
     dialogueLabel: '会話ウィンドウ',

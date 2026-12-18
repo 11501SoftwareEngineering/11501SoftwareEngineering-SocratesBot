@@ -101,7 +101,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   if (event.defaultPrevented || event.repeat || event.isComposing) return
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
   if (ownsKey(event.target) || ownsKey(document.activeElement)) return
-  // 有視窗開著（回顧紀錄、達成目標、提早結束）時，按鍵是給視窗用的
+  // 有視窗開著（達成目標、提早結束）時，按鍵是給視窗用的
   if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
   event.preventDefault()
   advance()
@@ -119,7 +119,7 @@ defineExpose({ advance })
     @click="advance"
   >
     <p class="sr-only" aria-live="polite">{{ announced }}</p>
-    <p class="story-text" aria-hidden="true">
+    <p class="story-text slim-scroll" aria-hidden="true">
       <span class="who">{{ name }}</span
       ><span class="say">{{ visible }}</span
       ><span v-if="showMore" class="story-more" role="img" :aria-label="t('story.nextPage')"
@@ -177,7 +177,9 @@ defineExpose({ advance })
   top: 50%;
   right: -2.6em;
   transform: translateY(-50%);
-  color: #f7f3ea;
+  /* 喇叭圖示是寫死的深色，在舞台上看不清楚：換成白色 */
+  filter: brightness(0) invert(1);
+  opacity: 0.8;
 }
 @media (prefers-reduced-motion: reduce) {
   .story-more {

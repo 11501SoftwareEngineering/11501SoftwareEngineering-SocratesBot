@@ -9,12 +9,14 @@
  *   - 大螢幕在對話右邊（可以邊回答邊查），小螢幕從下方滑出；標題列的「查詢」按鈕打開／收起
  *   - 在對話裡選取文字 → 旁邊跳出「查詢」按鈕 → 打開查詢視窗並自動送出「「…」在這段對話裡是什麼意思？」
  *   - 查詢不算回合、不寫進報告；對話結束後只能看紀錄
- * 標題右邊有「沉浸模式」開關（預設關，螢幕橫放才能開）：打開後訊息列表和輸入列換成 StoryMode
+ * 標題右邊有「沉浸模式」按鈕（預設關，螢幕橫放才能開）：打開後訊息列表和輸入列換成 StoryMode
  * （design-lab 12 號組合版：海底遺跡舞台、導魷 Live2D 立繪、字幕）。沉浸模式裡查詢改由舞台上的
  * 小魷（SquidHelper，用同一組查詢 API）負責，右邊的查詢小幫手和「查詢」按鈕先收起來。
- * 沉浸模式是全螢幕：舞台鋪滿整個視窗，直到學生關掉舞台右上角的沉浸模式開關；
- * 按下開關時順便請瀏覽器進入真正的全螢幕（連網址列都藏起來），學生按 Esc 離開瀏覽器全螢幕時
+ * 沉浸模式預設全螢幕：舞台鋪滿整個視窗；舞台選單的「縮小」改成放在頁面裡（標題列還在），選擇記在瀏覽器。
+ * 進入全螢幕時順便請瀏覽器進入真正的全螢幕（連網址列都藏起來），學生按 Esc 離開瀏覽器全螢幕時
  * 舞台還是鋪滿視窗，不會跳回聊天畫面。
+ * 按麥克風就是連續對話（#304，useContinuousVoice）：講完停頓 1.5 秒自動送出（輸入框底下的線縮完就送），
+ * 導魷回答完自動唸出來，唸完自動再開始聽；再按一次麥克風停止。聽的時候點輸入框＝不送出、改成自己打字。
  */
 import {
   computed,
@@ -37,10 +39,11 @@ import QueryState from '@/components/common/QueryState.vue'
 import SpeakButton from '@/components/common/SpeakButton.vue'
 import SquidMascot from '@/components/common/SquidMascot.vue'
 import { RefreshIcon, SearchIcon, SpinnerIcon } from '@/components/icons'
-import ImmersiveToggle from '@/components/story/ImmersiveToggle.vue'
+import ImmersiveButton from '@/components/story/ImmersiveButton.vue'
 import LookupPanel from '@/components/student/LookupPanel.vue'
 import { Button } from '@/components/ui/button'
 import { useDialogueSession } from '@/composables/useDialogueSession'
+import { useContinuousVoice } from '@/composables/useContinuousVoice'
 import { useImmersiveMode } from '@/composables/useImmersiveMode'
 import { burstParticles } from '@/composables/useParticleBurst'
 import { useSpeechInput } from '@/composables/useSpeechInput'
@@ -103,18 +106,20 @@ const {
   enabled: immersive,
   available: immersiveAvailable,
   active: immersiveActive,
+  fullscreen: immersiveFull,
+  logOpen: immersiveLog,
 } = useImmersiveMode()
 
-// 打開開關（使用者點擊）時請瀏覽器全螢幕；瀏覽器不支援（例如 iPhone）或拒絕就只鋪滿視窗
-watch(immersive, (on) => {
+// 進入沉浸模式、按「全螢幕」（使用者點擊）時請瀏覽器全螢幕；瀏覽器不支援（例如 iPhone）或拒絕就只鋪滿視窗
+watch([immersive, immersiveFull], ([on, full]) => {
   const root = document.documentElement
-  if (on && immersiveAvailable.value && !document.fullscreenElement) {
+  if (on && full && immersiveAvailable.value && !document.fullscreenElement) {
     root.requestFullscreen?.()?.catch(() => {})
   }
 })
-// 離開沉浸模式（關開關、轉成直的）時一起離開瀏覽器全螢幕
-watch(immersiveActive, (on) => {
-  if (!on && document.fullscreenElement) document.exitFullscreen?.()?.catch(() => {})
+// 離開沉浸模式、按「縮小」、轉成直的：一起離開瀏覽器全螢幕
+watch([immersiveActive, immersiveFull], ([on, full]) => {
+  if (!(on && full) && document.fullscreenElement) document.exitFullscreen?.()?.catch(() => {})
 })
 
 // 捲到最下面：多一則訊息、AI 回覆每收到一段、出現結束分隔線（沉浸模式不用捲）
@@ -154,12 +159,43 @@ let draftBeforeSpeech = ''
 const speech = useSpeechInput({
   onText: (text) => {
     draft.value = draftBeforeSpeech ? `${draftBeforeSpeech} ${text}` : text
+    voice.heard(text)
   },
 })
-function handleMic() {
-  if (!speech.isListening.value) draftBeforeSpeech = draft.value.trim()
-  speech.toggle()
-}
+
+// 按麥克風＝連續對話：講完自動送出 → 導魷回答完自動唸 → 唸完自動再聽
+const outOfTurns = computed(() => maxTurns.value > 0 && remaining.value <= 0)
+const voice = useContinuousVoice({
+  speech: {
+    isListening: speech.isListening,
+    errorCode: speech.errorCode,
+    start: () => {
+      draftBeforeSpeech = draft.value.trim()
+      speech.start()
+    },
+    stop: speech.stop,
+    cancel: speech.cancel,
+  },
+  draft,
+  messages,
+  isStreaming,
+  canSend: computed(
+    () => !!draft.value.trim() && !isStreaming.value && !outOfTurns.value && !loading.value,
+  ),
+  canListen: computed(
+    () =>
+      !!sessionId.value &&
+      !loading.value &&
+      !loadError.value &&
+      !finished.value &&
+      !closed.value &&
+      !ending.value &&
+      !consentOpen.value &&
+      !finishOpen.value &&
+      !outOfTurns.value,
+  ),
+  send,
+})
 
 const studentName = computed(() => authStore.user?.name ?? t('common.student'))
 
@@ -259,7 +295,7 @@ function lookupSelection() {
             class="ml-auto flex items-center gap-3"
             :class="(!lookupOpen || immersiveActive) && 'lg:mr-[max(0px,calc((100%-1000px)/2))]'"
           >
-            <ImmersiveToggle
+            <ImmersiveButton
               v-if="!finished && !closed"
               v-model="immersive"
               :unavailable="!immersiveAvailable"
@@ -276,10 +312,11 @@ function lookupSelection() {
               <SearchIcon class="size-5" />
               {{ t('chat.lookup.open') }}
             </Button>
-            <!-- 照 Figma：主色按鈕 -->
+            <!-- Foundations：主色只給主要按鈕。提早結束不是主要動作，跟旁邊一樣用次要按鈕 -->
             <Button
               v-if="showFinishButton"
               size="sm"
+              variant="secondary"
               :disabled="isStreaming || finishEarly.isPending.value || endNow.isPending.value"
               @click="onFinishButton"
               >{{ t('chat.finishEarly') }}</Button
@@ -340,6 +377,8 @@ function lookupSelection() {
             <StoryMode
               v-if="immersiveActive"
               v-model:draft="draft"
+              v-model:fullscreen="immersiveFull"
+              v-model:log-open="immersiveLog"
               :messages="messages"
               :is-streaming="isStreaming"
               :ending="ending"
@@ -353,21 +392,26 @@ function lookupSelection() {
               :disabled="loading || !!loadError"
               :show-mic="speech.supported"
               :recording="speech.isListening.value"
-              fullscreen
+              :voice-on="voice.active.value"
               :title="topic?.title"
-              :error="sendError || speech.errorMessage.value"
+              :error="immersiveFull ? sendError || speech.errorMessage.value : ''"
+              :countdown="voice.countdown.value"
+              :countdown-ms="voice.countdownMs"
               @send="send"
-              @mic="handleMic"
+              @mic="voice.toggle"
+              @interrupt="voice.interrupt"
             >
-              <template #toolbar>
+              <!-- 縮小時標題列看得到，這兩顆按鈕就在那裡 -->
+              <template v-if="immersiveFull" #toolbar>
                 <Button
                   v-if="showFinishButton"
                   size="sm"
+                  variant="secondary"
                   :disabled="isStreaming || finishEarly.isPending.value || endNow.isPending.value"
                   @click="onFinishButton"
                   >{{ t('chat.finishEarly') }}</Button
                 >
-                <ImmersiveToggle v-model="immersive" on-dark />
+                <ImmersiveButton v-model="immersive" />
               </template>
             </StoryMode>
             <TransitionGroup
@@ -503,8 +547,12 @@ function lookupSelection() {
         :disabled="loading || !!loadError"
         :show-mic="speech.supported"
         :recording="speech.isListening.value"
+        :voice-on="voice.active.value"
+        :countdown="voice.countdown.value"
+        :countdown-ms="voice.countdownMs"
         @send="send"
-        @mic="handleMic"
+        @mic="voice.toggle"
+        @interrupt="voice.interrupt"
       />
     </div>
   </div>

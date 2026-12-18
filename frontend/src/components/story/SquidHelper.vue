@@ -170,7 +170,12 @@ defineExpose({ open: openWith })
 <template>
   <div class="squid-helper" :class="{ open, awake }">
     <!-- 回答跳到小魷頭上 -->
-    <div v-if="holoOpen && shown" class="holo" :class="{ error: shown.error }" aria-live="polite">
+    <div
+      v-if="holoOpen && shown"
+      class="holo slim-scroll"
+      :class="{ error: shown.error }"
+      aria-live="polite"
+    >
       <button
         type="button"
         class="holo-x"

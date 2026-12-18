@@ -138,6 +138,34 @@
 }
 
 /*
+ * 對話裡會捲動的地方：細圓條，沒有底色也沒有上下箭頭，顏色跟著文字變淡，深色舞台和白色卡片上都能用。
+ * Chrome、Edge、Safari 用 ::-webkit-scrollbar；不支援的（Firefox）用標準寫法。
+ * 兩種不能同時寫：Chrome 看到標準寫法就會忽略 ::-webkit-scrollbar，小箭頭會跑回來。
+ */
+@layer components {
+  .slim-scroll {
+    --slim-thumb: color-mix(in srgb, currentColor 35%, transparent);
+  }
+  .slim-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .slim-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .slim-scroll::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: var(--slim-thumb);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .slim-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: var(--slim-thumb) transparent;
+    }
+  }
+}
+
+/*
  * 下拉選單（語言、帳號選單）打開時從按鈕往下展開，像拉下一張紙，不縮放、不彈跳。
  * 用 clip-path 從上往下露出；動畫結束就拿掉 clip-path，不會切到陰影。
  * 選單往上開（data-side=top，畫面下方空間不夠時）就反過來從下往上展開。減少動態效果時直接出現。

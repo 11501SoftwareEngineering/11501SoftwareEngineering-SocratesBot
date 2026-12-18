@@ -618,6 +618,8 @@ export default {
     summary: '全班摘要',
   },
   chat: {
+    voiceHint: '講完停頓 1.5 秒自動送出，導魷回答後會唸出來，唸完繼續聽；再按一次停止',
+    autoSending: '停頓了，即將自動送出；點輸入框可以取消',
     endingTurnLimit: '回合結束，正在製作報告',
     endingGoal: '探究完成，正在製作報告',
     endingEarly: '提早結束，正在製作報告',
@@ -685,7 +687,11 @@ export default {
   // 沉浸模式（galgame 風格的對話畫面）
   story: {
     immersive: '沉浸模式',
-    backlog: '回顧紀錄',
+    exitImmersive: '離開沉浸',
+    menu: '選單',
+    shrink: '縮小',
+    enlarge: '全螢幕',
+    backlog: '紀錄',
     backlogDescription: '到目前為止的完整對話',
     stageLabel: '沉浸模式對話畫面',
     dialogueLabel: '對話框',
