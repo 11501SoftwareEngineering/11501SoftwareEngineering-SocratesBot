@@ -26,7 +26,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useAdminMenu } from '@/composables/useAdminMenu'
 import { usePasswordDialog } from '@/composables/usePasswordDialog'
-import { vPress } from '@/composables/useTactile'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
 
@@ -113,9 +112,9 @@ const menuItemClass =
       <div class="flex min-w-0 flex-1 items-center justify-end gap-3">
         <LanguageSwitcher />
 
+        <!-- 選單按鈕不加 v-press：按鈕縮放回彈時，跟著它定位的選單會一起抖 -->
         <DropdownMenu v-if="authStore.user">
           <DropdownMenuTrigger
-            v-press
             class="min-w-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             :aria-label="t('header.openAccountMenu')"
           >
