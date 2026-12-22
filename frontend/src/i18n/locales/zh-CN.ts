@@ -166,6 +166,7 @@ export default {
       staffRequired: '只有老师或助教可以使用这个功能',
       staffCannotLeave: '老师和助教不能用这种方式退出课程',
       tooManyLogins: '登录尝试次数太多，请稍后再试',
+      tooManyAiRequests: '操作太频繁，请稍后再试',
       topicInSummary: '这个活动已经进入整理观点阶段',
       topicNotInSetup: '这个活动已经发布，不能再修改设置',
       topicInSetup: '这个活动还在设置中',

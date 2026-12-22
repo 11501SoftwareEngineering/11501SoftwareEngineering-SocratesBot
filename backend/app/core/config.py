@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     # Login brute-force: max failed attempts per account and per IP in the window.
     LOGIN_RATE_LIMIT_MAX_ATTEMPTS: int = 5
     LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = 900
+    # Teacher-side AI endpoints: calls per user, shared by all four endpoints.
+    TEACHER_AI_RATE_LIMIT_PER_MINUTE: int = Field(default=10, ge=1)
+    TEACHER_AI_RATE_LIMIT_PER_DAY: int = Field(default=200, ge=1)
     DEFAULT_LANGUAGE_CODE: NonEmptyStr = "zh-TW"
     # Cookie flags: SameSite=None for cross-origin SPA; Secure off in development.
     COOKIE_SAMESITE: NonEmptyStr = "none"

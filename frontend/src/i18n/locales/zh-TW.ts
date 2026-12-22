@@ -171,6 +171,7 @@ export default {
       staffRequired: '只有老師或助教可以使用這個功能',
       staffCannotLeave: '老師和助教不能用這個方式退出課程',
       tooManyLogins: '登入嘗試太多次，請稍後再試',
+      tooManyAiRequests: '操作太頻繁，請稍後再試',
       topicInSummary: '這個活動已經進入整理觀點階段',
       topicNotInSetup: '這個活動已經發布，不能再修改設定',
       topicInSetup: '這個活動還在設定中',

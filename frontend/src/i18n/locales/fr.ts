@@ -171,6 +171,7 @@ export default {
       staffRequired: 'Réservé aux enseignants et aux assistants',
       staffCannotLeave: 'Les enseignants et assistants ne peuvent pas quitter un cours ainsi',
       tooManyLogins: 'Trop de tentatives de connexion. Réessayez plus tard.',
+      tooManyAiRequests: 'Trop de requêtes. Réessayez plus tard.',
       topicInSummary: 'Cette activité est déjà à l’étape de synthèse',
       topicNotInSetup: 'Cette activité est publiée : sa configuration ne peut plus être modifiée',
       topicInSetup: 'Cette activité est encore en configuration',

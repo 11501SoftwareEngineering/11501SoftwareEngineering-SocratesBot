@@ -172,6 +172,7 @@ export default {
       staffRequired: 'Solo docentes o asistentes pueden usar esto',
       staffCannotLeave: 'Docentes y asistentes no pueden salir de un curso de esta forma',
       tooManyLogins: 'Demasiados intentos de inicio de sesión. Inténtalo más tarde.',
+      tooManyAiRequests: 'Demasiadas solicitudes. Inténtalo más tarde.',
       topicInSummary: 'Esta actividad ya está en la etapa de resumen',
       topicNotInSetup: 'Esta actividad está publicada; su configuración ya no se puede cambiar',
       topicInSetup: 'Esta actividad aún se está configurando',

@@ -62,6 +62,7 @@ const API_ERROR_KEYS = new Map<string, string>([
   ['Report not found', 'reportNotStarted'],
   ['Not Found', 'notFound'],
   ['Too many login attempts. Try again later.', 'tooManyLogins'],
+  ['Too many AI requests. Try again later.', 'tooManyAiRequests'],
   ['Cannot reset elevated admin account password', 'cannotResetAdmin'],
   ['Teacher or TA privileges required', 'staffRequired'],
   ['Course teacher required', 'teacherOnly'],

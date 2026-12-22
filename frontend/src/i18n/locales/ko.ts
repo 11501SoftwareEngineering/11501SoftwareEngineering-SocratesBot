@@ -167,6 +167,7 @@ export default {
       staffRequired: '교사 또는 조교만 사용할 수 있습니다',
       staffCannotLeave: '교사와 조교는 이 방법으로 수업을 나갈 수 없습니다',
       tooManyLogins: '로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요',
+      tooManyAiRequests: '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요',
       topicInSummary: '이 활동은 이미 관점 정리 단계입니다',
       topicNotInSetup: '이 활동은 이미 공개되어 설정을 바꿀 수 없습니다',
       topicInSetup: '이 활동은 아직 설정 중입니다',
