@@ -45,7 +45,9 @@ _MAX_BIGINT = 2**63 - 1
 # Characters of a provider response kept for the admin console.
 MAX_RESPONSE_CHARS = 1_000_000
 REDACTED = "[REDACTED]"
-_SECRET_LIKE = re.compile(r"sk-[A-Za-z0-9_-]+")
+# A whole word starting with ``sk-`` and long enough to be a key, so ordinary
+# words such as ``risk-free`` stay intact.
+_SECRET_LIKE = re.compile(r"\bsk-[A-Za-z0-9_-]{20,}")
 RETENTION_SWEEP_SECONDS = 3600
 
 

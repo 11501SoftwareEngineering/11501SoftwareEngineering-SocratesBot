@@ -528,7 +528,9 @@ def test_payload_fields_redact_keys_and_truncate(monkeypatch):
     monkeypatch.setattr(ai_usage, "_configured_secrets", lambda: ["server-pool-key"])
     request = {
         "model": "m",
-        "messages": [{"role": "user", "content": "my key is sk-or-v1-abc123 ok"}],
+        "messages": [
+            {"role": "user", "content": "my key is sk-or-v1-abc123def456ghi789 ok"}
+        ],
         "note": "server-pool-key and own-teacher-key",
     }
     response = httpx.Response(200, text="own-teacher-key " + "x" * 100)
@@ -536,12 +538,23 @@ def test_payload_fields_redact_keys_and_truncate(monkeypatch):
     fields = ai_usage.payload_fields(request, response, secret="own-teacher-key")
 
     dumped = str(fields["request_json"])
-    assert "sk-or-v1-abc123" not in dumped and "server-pool-key" not in dumped
+    assert (
+        "sk-or-v1-abc123def456ghi789" not in dumped and "server-pool-key" not in dumped
+    )
     assert "own-teacher-key" not in dumped
     assert fields["request_json"]["messages"][0]["content"].startswith("my key is")
     assert fields["response_text"].startswith(ai_usage.REDACTED)
     assert len(fields["response_text"]) <= 40 and fields["response_truncated"] is True
     assert request["note"] == "server-pool-key and own-teacher-key"  # not mutated
+
+
+def test_redact_leaves_words_that_only_contain_sk(monkeypatch):
+    monkeypatch.setattr(ai_usage, "_configured_secrets", lambda: [])
+    text = "a risk-free plan, task-based work, sk-short"
+    assert ai_usage.redact(text) == text
+    assert ai_usage.redact("use sk-or-v1-0123456789abcdef0123") == (
+        f"use {ai_usage.REDACTED}"
+    )
 
 
 def test_payload_fields_keep_the_structure_with_an_odd_key(monkeypatch):
