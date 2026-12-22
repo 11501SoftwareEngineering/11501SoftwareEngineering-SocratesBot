@@ -16,6 +16,7 @@ from app.api.openapi_responses import (
 from app.core.enums import AiUsageStage
 from app.schemas.admin_console import (
     AdminAccountFilter,
+    AdminAiEventDetail,
     AdminAiEventPage,
     AdminAiTeacherRow,
     AdminCourseDetail,
@@ -85,6 +86,23 @@ async def list_ai_events(
         page=page,
         page_size=page_size,
     )
+
+
+@router.get(
+    "/ai/events/{eventId}", response_model=AdminAiEventDetail, responses=_NOT_FOUND
+)
+async def get_ai_event(
+    eventId: UUID,
+    _admin: SuperAdminUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> AdminAiEventDetail:
+    """One AI call with its activity, the raw request sent and the response received.
+
+    Credentials are redacted. The raw payload is kept for
+    ``retention_days`` days; after that ``payload_expired`` is true. For calls
+    on a teacher's own key, the cost is left out, also from the raw response.
+    """
+    return await admin_console_service.get_ai_event(db, eventId)
 
 
 @router.get("/users", response_model=AdminUserPage)

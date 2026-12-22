@@ -114,6 +114,24 @@ export interface AdminAiEvent {
   cost_usd: number | null
 }
 
+export interface AdminTopicRef {
+  id: string
+  title: string
+}
+
+/** GET /admin/ai/events/{id}：一次 AI 呼叫和送出、收到的原始內容（金鑰已遮蔽） */
+export interface AdminAiEventDetail extends AdminAiEvent {
+  /** 這次呼叫服務的活動（只在詳細裡顯示）；舊資料或活動已刪除時是 null */
+  topic: AdminTopicRef | null
+  /** 送給 AI 的 JSON（model、messages…）；超過保留期限後是 null */
+  request_json: Record<string, unknown> | null
+  /** AI 回傳的原始內容；沒有回應或超過保留期限時是 null */
+  response_text: string | null
+  response_truncated: boolean
+  payload_expired: boolean
+  retention_days: number
+}
+
 /** 符合篩選條件的所有事件的統計（不只目前這一頁） */
 export interface AdminAiEventStats {
   request_count: number
@@ -169,6 +187,7 @@ export const adminConsoleKeys = {
   aiTeachers: (params: AdminAiDateParams) =>
     ['adminConsole', 'aiTeachers', compact(params)] as const,
   aiEvents: (params: AdminAiEventParams) => ['adminConsole', 'aiEvents', compact(params)] as const,
+  aiEvent: (id: string) => ['adminConsole', 'aiEvent', id] as const,
   users: (params: AdminUserListParams) => ['adminConsole', 'users', compact(params)] as const,
   user: (id: string) => ['adminConsole', 'user', id] as const,
   courses: (params: AdminListParams) => ['adminConsole', 'courses', compact(params)] as const,
@@ -265,6 +284,11 @@ export const adminConsoleApi = {
     const res = await apiClient.get<AdminAiEventPage>('/admin/ai/events', {
       params: compact(params),
     })
+    return res.data
+  },
+  /** 一次 AI 呼叫的原始輸入輸出 */
+  async getAiEvent(eventId: string) {
+    const res = await apiClient.get<AdminAiEventDetail>(`/admin/ai/events/${enc(eventId)}`)
     return res.data
   },
   async getUsers(params: AdminUserListParams) {

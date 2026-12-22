@@ -126,6 +126,67 @@ function adminPerson(userId: string) {
   return { id: userId, account_id: u?.account_id ?? '', name: u?.name ?? '' }
 }
 
+/**
+ * 事件列表的一列（規則同後端：老師自有 key 的花費只有老師本人看得到；
+ * 不帶活動，活動只在詳細裡）
+ */
+function adminAiEvent({
+  teacher_id,
+  course_id,
+  topic_id: _topicId,
+  has_payload: _hasPayload,
+  ...event
+}: DbAiEvent) {
+  const course = db.courses.find((c) => c.id === course_id)
+  const ownKey = event.credential_source === 'teacher'
+  return {
+    ...event,
+    cost_usd: ownKey ? null : event.cost_usd,
+    teacher: adminPerson(teacher_id),
+    course: course ? { id: course.id, name: course.name } : null,
+  }
+}
+
+/** 假的原始輸入輸出：照 OpenRouter 的格式產生，內容跟活動、階段對得上 */
+function mockAiPayload(event: DbAiEvent) {
+  const topic = db.topics.find((t) => t.id === event.topic_id)
+  // 不記錄是哪一段對話：假資料拿這個活動的第一段對話當作送出的內容
+  const session = db.sessions.find((s) => s.topic_id === event.topic_id)
+  const lastStudent = session?.messages.filter((m) => m.sender === 'student').slice(-1)[0]
+  const reply =
+    event.stage === 'dialogue'
+      ? JSON.stringify({ reply: '你為什麼這樣認為？可以舉一個例子嗎？' })
+      : JSON.stringify({ summary: `「${topic?.setup.topic ?? ''}」的整理結果` })
+  const response =
+    event.status === 'pending' || event.http_status === null
+      ? null
+      : event.http_status === 429
+        ? JSON.stringify({ error: { code: 429, message: 'Rate limit exceeded' } })
+        : JSON.stringify({
+            id: `gen-mock-${event.id}`,
+            model: event.model_id,
+            provider: 'OpenAI',
+            choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: reply } }],
+            // 老師自有 key 的花費只有老師本人看得到，原始回應也拿掉
+            usage: {
+              total_tokens: event.total_tokens,
+              ...(event.credential_source === 'server' && { cost: event.cost_usd }),
+            },
+          })
+  return {
+    request_json: {
+      model: event.model_id,
+      max_tokens: 1200,
+      response_format: { type: 'json_schema' },
+      messages: [
+        { role: 'system', content: `你是蘇格拉底式的提問者。活動：${topic?.setup.topic ?? ''}` },
+        { role: 'user', content: lastStudent?.content ?? '請依照設定產生內容。' },
+      ],
+    },
+    response_text: response,
+  }
+}
+
 function adminCourseRow(c: DbCourse) {
   return {
     id: c.id,
@@ -824,18 +885,26 @@ export const handlers = [
     const page = paginate(matching, url)
     return HttpResponse.json({
       ...page,
-      items: page.items.map(({ teacher_id, course_id, ...event }) => {
-        const course = db.courses.find((c) => c.id === course_id)
-        const ownKey = event.credential_source === 'teacher'
-        return {
-          ...event,
-          // 老師自有 key 的花費只有老師本人看得到
-          cost_usd: ownKey ? null : event.cost_usd,
-          teacher: adminPerson(teacher_id),
-          course: course ? { id: course.id, name: course.name } : null,
-        }
-      }),
+      items: page.items.map(adminAiEvent),
       stats: eventStats(matching),
+    })
+  }),
+
+  route('adminConsole', 'get', '/admin/ai/events/:eventId', ({ request, params }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const event = db.aiEvents.find((e) => e.id === params.eventId)
+    if (!event) return fail(404, 'AI event not found')
+    const payload = event.has_payload ? mockAiPayload(event) : null
+    const topic = db.topics.find((t) => t.id === event.topic_id)
+    return HttpResponse.json({
+      ...adminAiEvent(event),
+      topic: topic ? { id: topic.id, title: topic.setup.topic } : null,
+      request_json: payload?.request_json ?? null,
+      response_text: payload?.response_text ?? null,
+      response_truncated: false,
+      payload_expired: payload === null,
+      retention_days: 30,
     })
   }),
 

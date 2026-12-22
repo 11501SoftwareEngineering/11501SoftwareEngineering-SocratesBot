@@ -473,3 +473,199 @@ async def test_unattributed_attempt_forgets_the_previous_one():
     ai_usage._last_event.set(uuid4())
     assert await ai_usage.begin("sk-plain", "dialogue_status", "m") is None
     assert ai_usage._last_event.get() is None
+
+
+async def test_begin_records_the_activity_but_no_conversation(monkeypatch):
+    added = []
+    db = AsyncMock()
+    db.__aenter__.return_value = db
+    db.add = lambda row: (setattr(row, "id", uuid4()), added.append(row))
+    monkeypatch.setattr(ai_usage, "AsyncSessionLocal", lambda: db)
+    topic_id = uuid4()
+    key = AttributedKey("sk-private", uuid4(), "server", topic_id=topic_id)
+
+    await ai_usage.begin(key, "dialogue_status", "m")
+
+    assert added[0].topic_id == topic_id
+    assert not hasattr(added[0], "session_id")
+
+
+async def test_attach_topic_links_only_this_contexts_attempts(monkeypatch):
+    db = AsyncMock()
+    db.__aenter__.return_value = db
+    db.add = lambda row: setattr(row, "id", uuid4())
+    monkeypatch.setattr(ai_usage, "AsyncSessionLocal", lambda: db)
+    key = AttributedKey("sk-private", uuid4(), "server")
+
+    async def design_calls():
+        first = await ai_usage.begin(key, "inquiry_setup", "m")
+        second = await ai_usage.begin(key, "inquiry_setup", "m")
+        return first, second
+
+    first, second = await asyncio.create_task(design_calls())
+    # A separate context: nothing of its own to link.
+    await ai_usage.attach_topic(uuid4())
+    db.execute.assert_not_awaited()
+
+    async def create_topic():
+        own = await ai_usage.begin(key, "inquiry_setup", "m")
+        await ai_usage.attach_topic(topic := uuid4())
+        return own, topic
+
+    own, topic = await asyncio.create_task(create_topic())
+    # The attempt and its payload are both linked.
+    events, payloads = (
+        call.args[0].compile().params for call in db.execute.await_args_list
+    )
+    assert events["topic_id"] == payloads["topic_id"] == topic
+    # Only the attempt made in this context, not the other task's two.
+    assert events["id_1"] == payloads["event_id_1"] == [own]
+    assert first != own and second != own
+
+
+def test_payload_fields_redact_keys_and_truncate(monkeypatch):
+    monkeypatch.setattr(ai_usage, "MAX_RESPONSE_CHARS", 40)
+    monkeypatch.setattr(ai_usage, "_configured_secrets", lambda: ["server-pool-key"])
+    request = {
+        "model": "m",
+        "messages": [
+            {"role": "user", "content": "my key is sk-or-v1-abc123def456ghi789 ok"}
+        ],
+        "note": "server-pool-key and own-teacher-key",
+    }
+    response = httpx.Response(200, text="own-teacher-key " + "x" * 100)
+
+    fields = ai_usage.payload_fields(request, response, secret="own-teacher-key")
+
+    dumped = str(fields["request_json"])
+    assert (
+        "sk-or-v1-abc123def456ghi789" not in dumped and "server-pool-key" not in dumped
+    )
+    assert "own-teacher-key" not in dumped
+    assert fields["request_json"]["messages"][0]["content"].startswith("my key is")
+    assert fields["response_text"].startswith(ai_usage.REDACTED)
+    assert len(fields["response_text"]) <= 40 and fields["response_truncated"] is True
+    assert request["note"] == "server-pool-key and own-teacher-key"  # not mutated
+
+
+def test_redact_leaves_words_that_only_contain_sk(monkeypatch):
+    monkeypatch.setattr(ai_usage, "_configured_secrets", lambda: [])
+    text = "a risk-free plan, task-based work, sk-short"
+    assert ai_usage.redact(text) == text
+    assert ai_usage.redact("use sk-or-v1-0123456789abcdef0123") == (
+        f"use {ai_usage.REDACTED}"
+    )
+
+
+def test_payload_fields_keep_the_structure_with_an_odd_key(monkeypatch):
+    # A key with a quote, or one that is short, must not cut the JSON apart.
+    monkeypatch.setattr(ai_usage, "_configured_secrets", lambda: ['"'])
+    request = {"model": "m", "temperature": 0.2, "messages": [{"content": 'say "hi"'}]}
+
+    fields = ai_usage.payload_fields(request, None, secret="m")
+
+    r = ai_usage.REDACTED
+    assert fields["request_json"] == {
+        f"{r}odel": r,
+        f"te{r}perature": 0.2,
+        f"{r}essages": [{"content": f"say {r}hi{r}"}],
+    }
+
+
+def test_payload_fields_without_a_response_keep_the_request():
+    fields = ai_usage.payload_fields({"model": "m"}, None)
+    assert fields == {
+        "request_json": {"model": "m"},
+        "response_text": None,
+        "response_truncated": False,
+    }
+
+
+async def test_finish_stores_the_payload_apart_from_the_ledger(monkeypatch):
+    added = []
+    db = AsyncMock()
+    db.__aenter__.return_value = db
+    db.add = added.append
+    monkeypatch.setattr(ai_usage, "AsyncSessionLocal", lambda: db)
+    event_id = uuid4()
+
+    await ai_usage.finish(
+        event_id,
+        httpx.Response(200, json=OPENROUTER_BODY),
+        request_payload={"model": "m", "messages": []},
+        secret="sk-private",
+    )
+
+    (payload,) = added
+    assert payload.event_id == event_id
+    assert payload.request_json == {"model": "m", "messages": []}
+    assert "gen-1764840000-AbCdEf123" in payload.response_text
+
+
+async def test_a_payload_write_failure_keeps_the_usage(monkeypatch):
+    calls = []
+
+    class Db:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def execute(self, statement):
+            calls.append("usage")
+
+        def add(self, row):
+            raise RuntimeError("payload table unavailable")
+
+        async def commit(self):
+            calls.append("commit")
+
+    monkeypatch.setattr(ai_usage, "AsyncSessionLocal", Db)
+    await ai_usage.finish(
+        uuid4(), httpx.Response(200, json={}), request_payload={"model": "m"}
+    )
+    assert calls == ["usage", "commit"]
+
+
+async def test_model_client_sends_the_payload_and_key_to_finish(monkeypatch):
+    key = AttributedKey("sk-teacher-private", uuid4(), "teacher")
+    monkeypatch.setattr(ai_usage, "begin", AsyncMock(return_value=uuid4()))
+    finish = AsyncMock()
+    monkeypatch.setattr(ai_usage, "finish", finish)
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"finish_reason": "stop", "message": {"content": '{"a": 1}'}}
+                ]
+            },
+        )
+
+    await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
+        name="dialogue_status",
+        schema={},
+        instructions="be kind",
+        material="hello",
+        model="test-model",
+        api_key=key,
+    )
+    kwargs = finish.await_args.kwargs
+    assert kwargs["secret"] == "sk-teacher-private"
+    assert kwargs["request_payload"]["model"] == "test-model"
+    assert "hello" in str(kwargs["request_payload"]["messages"])
+
+
+async def test_delete_expired_payloads_uses_the_retention_window(monkeypatch):
+    db = AsyncMock()
+    db.__aenter__.return_value = db
+    db.execute.return_value = SimpleNamespace(rowcount=3)
+    monkeypatch.setattr(ai_usage, "AsyncSessionLocal", lambda: db)
+    monkeypatch.setattr(ai_usage.settings, "AI_PAYLOAD_RETENTION_DAYS", 30)
+    now = datetime(2026, 12, 31, tzinfo=UTC)
+
+    assert await ai_usage.delete_expired_payloads(now) == 3
+    params = db.execute.await_args.args[0].compile().params
+    assert list(params.values()) == [datetime(2026, 12, 1, tzinfo=UTC)]

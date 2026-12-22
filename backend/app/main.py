@@ -22,6 +22,7 @@ from app.core.redis import close_redis
 from app.core.telemetry import current_trace_id, setup_telemetry, shutdown_telemetry
 from app.core.validation_errors import sanitize_validation_errors
 from app.middleware import CsrfMiddleware, RequestLoggingMiddleware
+from app.services.ai_usage import watch_payload_retention
 from app.services.attempt_lease import reclaim_open_attempts, watch_leases
 from scripts.seed.runner import run_seed_db
 
@@ -42,6 +43,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     watchers = [
         asyncio.create_task(watch_leases()),
         asyncio.create_task(watch_presence()),
+        asyncio.create_task(watch_payload_retention()),
     ]
     try:
         yield

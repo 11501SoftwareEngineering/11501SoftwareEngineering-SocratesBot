@@ -12,6 +12,7 @@ import UserDetailView from '../UserDetailView.vue'
 import UserManageView from '../UserManageView.vue'
 import {
   adminConsoleApi,
+  type AdminAiEventDetail,
   type AdminAiEventPage,
   type AdminAiTeacherRow,
   type AdminCourseDetail,
@@ -29,6 +30,7 @@ vi.mock('@/api/adminConsole', async (importOriginal) => {
     adminConsoleApi: {
       getAiTeachers: vi.fn<Api['getAiTeachers']>(),
       getAiEvents: vi.fn<Api['getAiEvents']>(),
+      getAiEvent: vi.fn<Api['getAiEvent']>(),
       getUsers: vi.fn<Api['getUsers']>(),
       getUser: vi.fn<Api['getUser']>(),
       renameUser: vi.fn<Api['renameUser']>(),
@@ -688,6 +690,10 @@ describe('管理員主控台', () => {
     expect(w.find('tbody tr').text()).toContain('1.8 s')
     // 老師顯示帳號；老師和課程只顯示文字，不連到帳號或課程管理
     expect(w.find('tbody tr').findAll('td')[1]!.text()).toBe(eventPage.items[0]!.teacher.account_id)
+    expect(w.find('tbody a[href^="/admin/users"]').exists()).toBe(false)
+    expect(w.find('tbody a[href^="/admin/courses"]').exists()).toBe(false)
+    // 表格不顯示活動，也不連到學生的對話
+    expect(w.find('thead').text()).not.toContain('活動')
     expect(w.find('tbody a').exists()).toBe(false)
   })
 
@@ -931,5 +937,77 @@ describe('管理員主控台', () => {
     const memberCells = members!.findAll('tbody th, tbody td').map((c) => c.text())
     expect(memberCells).toEqual(['王小明', 'stu1', '學生', '2026-11-02', '退出'])
     expect(w.find('a[href="/admin/users/u1"]').exists()).toBe(true)
+  })
+
+  const eventDetail: AdminAiEventDetail = {
+    ...eventPage.items[0]!,
+    topic: { id: 'tp1', title: '善意的謊言' },
+    status: 'success',
+    error_reason: null,
+    http_status: 200,
+    request_json: {
+      model: 'openai/gpt-6-luna',
+      max_tokens: 1200,
+      messages: [
+        { role: 'system', content: '你是蘇格拉底式的提問者' },
+        { role: 'user', content: [{ type: 'text', text: '我覺得可以說謊' }] },
+      ],
+    },
+    response_text: JSON.stringify({
+      id: 'gen-1',
+      choices: [{ message: { content: '為什麼？' } }],
+    }),
+    response_truncated: false,
+    payload_expired: false,
+    retention_days: 30,
+  }
+
+  it('AI 頁分頁二：詳細顯示活動和原始輸入輸出 JSON，不顯示 key、不連到對話', async () => {
+    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
+    vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
+    vi.mocked(adminConsoleApi.getAiEvent).mockResolvedValue(eventDetail)
+    const w = await mountAt('/admin/ai?tab=events', AiUsageView)
+    await w.find('[data-testid="detail-e1"]').trigger('click')
+    await flushPromises()
+    expect(adminConsoleApi.getAiEvent).toHaveBeenCalledWith('e1')
+    const dialog = document.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('AI 呼叫詳細')
+    // 只顯示原始 JSON，不整理成學生畫面的樣子
+    const request = dialog.querySelector('[data-testid="request-raw"]')!.textContent!
+    expect(JSON.parse(request)).toEqual(eventDetail.request_json)
+    const response = dialog.querySelector('[data-testid="response-raw"]')!.textContent!
+    expect(JSON.parse(response)).toEqual(JSON.parse(eventDetail.response_text!))
+    expect(dialog.querySelector('[data-testid="request-message"]')).toBeNull()
+    expect(dialog.querySelector('[data-testid="response-reply"]')).toBeNull()
+    expect(dialog.querySelector('[data-testid="fact-topic"]')!.textContent?.trim()).toBe(
+      '善意的謊言',
+    )
+    // 系統 key 的呼叫照常列成本
+    expect(dialog.querySelector('[data-testid="fact-cost"]')).not.toBeNull()
+    expect(dialog.querySelector('[data-testid="fact-keySource"]')).toBeNull()
+    expect(dialog.querySelector('a[href^="/admin/sessions"]')).toBeNull()
+  })
+
+  it('AI 頁分頁二：詳細裡老師自有 key 只顯示 tokens、不列成本；原始內容過期時顯示提示', async () => {
+    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
+    vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
+    vi.mocked(adminConsoleApi.getAiEvent).mockResolvedValue({
+      ...eventDetail,
+      ...eventPage.items[1]!,
+      request_json: null,
+      response_text: null,
+      payload_expired: true,
+      retention_days: 30,
+    })
+    const w = await mountAt('/admin/ai?tab=events', AiUsageView)
+    await w.find('[data-testid="detail-e2"]').trigger('click')
+    await flushPromises()
+    const dialog = document.querySelector('[role="dialog"]')!
+    expect(dialog.querySelector('[data-testid="fact-tokens"]')!.textContent?.trim()).toBe('777')
+    expect(dialog.querySelector('[data-testid="fact-cost"]')).toBeNull()
+    expect(dialog.textContent).not.toContain('本人看得到')
+    expect(dialog.querySelector('[data-testid="payload-expired"]')!.textContent?.trim()).toBe(
+      '原始內容只保留 30 天，已經刪除',
+    )
   })
 })

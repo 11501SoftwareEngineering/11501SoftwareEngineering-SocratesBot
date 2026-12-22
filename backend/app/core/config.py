@@ -92,6 +92,8 @@ class Settings(BaseSettings):
     INCIDENT_ANALYSIS_MAX_CONCURRENT: int = Field(default=2, ge=1)
     DIALOGUE_CONTEXT_TOKEN_BUDGET: int = Field(default=12_000, ge=1_024)
     REPORT_CONTEXT_TOKEN_BUDGET: int = Field(default=32_000, ge=1_024)
+    # Raw AI request/response bodies kept for the admin console, then deleted.
+    AI_PAYLOAD_RETENTION_DAYS: int = Field(default=30, ge=1)
 
     @model_validator(mode="after")
     def _default_language_must_be_supported(self) -> Self:

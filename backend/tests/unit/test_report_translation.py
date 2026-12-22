@@ -76,7 +76,7 @@ def setup(monkeypatch):
         },
     )
     topic = SimpleNamespace(
-        content_language="en", model_id="changed-model", course_id=uuid4()
+        id=uuid4(), content_language="en", model_id="changed-model", course_id=uuid4()
     )
     body = {
         "viewpoint_summary": "學生認為應該保留教師判斷。",
