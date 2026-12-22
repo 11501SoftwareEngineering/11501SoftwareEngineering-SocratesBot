@@ -2,8 +2,8 @@
 /**
  * 管理員 AI 頁的分頁一「老師使用狀況」：每位老師一列（含沒設定 API、沒用過的老師）。
  *   老師欄顯示帳號；點下去切到事件列表並篩選這位老師
- *   欄位：呼叫次數、總 tokens、系統 key 成本、自有 key 成本、失敗率、最後使用時間
- *   沒設定自己的 API key 而且沒有自有 key 成本的老師，自有 key 成本那格顯示「尚未設定 API」
+ *   欄位：呼叫次數、總 tokens、系統 key 成本、自有 API key（已設定／尚未設定）、失敗率、最後使用時間
+ *   成本只算系統 key；老師自有 key 的花費只有老師本人看得到，這裡不顯示
  *   點表頭排序，再點一次反過來；沒有資料（—）的永遠排最後
  * 日期範圍（預設全部時間）和排序都放在網址（?from=&to=&sort=&dir=）。
  * API：GET /admin/ai/teachers
@@ -33,7 +33,7 @@ const SORT_KEYS = [
   'request_count',
   'total_tokens',
   'server_cost_usd',
-  'teacher_cost_usd',
+  'api_key_configured',
   'failure_rate',
   'last_used_at',
 ] as const
@@ -52,6 +52,7 @@ const teachers = useQuery({
 function sortValue(row: AdminAiTeacherRow, key: SortKey): string | number | null {
   if (key === 'teacher') return row.teacher.account_id
   if (key === 'last_used_at') return row.last_used_at ? Date.parse(row.last_used_at) : null
+  if (key === 'api_key_configured') return row.api_key_configured ? 1 : 0
   return row[key]
 }
 
@@ -73,7 +74,7 @@ const columns = computed(() => [
   { key: 'request_count' as const, label: t('adminConsole.ai.columns.requests') },
   { key: 'total_tokens' as const, label: t('adminConsole.ai.columns.tokens') },
   { key: 'server_cost_usd' as const, label: t('adminConsole.ai.columns.serverCost') },
-  { key: 'teacher_cost_usd' as const, label: t('adminConsole.ai.columns.teacherCost') },
+  { key: 'api_key_configured' as const, label: t('adminConsole.ai.columns.ownKey') },
   { key: 'failure_rate' as const, label: t('adminConsole.ai.columns.failureRate') },
   { key: 'last_used_at' as const, label: t('adminConsole.ai.columns.lastUsed') },
 ])
@@ -93,7 +94,6 @@ function ariaSort(key: SortKey) {
   return dir.value === 'asc' ? 'ascending' : 'descending'
 }
 
-/** 沒設定 API 而且沒有自有 key 的花費：顯示「尚未設定 API」而不是 US$0.00 */
 /** 點老師：切到事件列表並篩選這位老師，沿用目前的日期範圍 */
 const eventsLink = (row: AdminAiTeacherRow) => ({
   name: 'AdminAi',
@@ -104,8 +104,6 @@ const eventsLink = (row: AdminAiTeacherRow) => ({
     ...(to.value && { to: to.value }),
   },
 })
-
-const noOwnKey = (row: AdminAiTeacherRow) => !row.api_key_configured && row.teacher_cost_usd === 0
 </script>
 
 <template>
@@ -178,11 +176,13 @@ const noOwnKey = (row: AdminAiTeacherRow) => !row.api_key_configured && row.teac
               <td :class="tableClass.td">{{ formatCount(row.request_count) }}</td>
               <td :class="tableClass.td">{{ formatCount(row.total_tokens) }}</td>
               <td :class="tableClass.td">{{ formatUsd(row.server_cost_usd) }}</td>
-              <td :class="tableClass.td">
-                <span v-if="noOwnKey(row)" class="text-muted-foreground">
+              <td :class="tableClass.td" data-testid="own-key">
+                <template v-if="row.api_key_configured">
+                  {{ t('adminConsole.ai.columns.apiKeySet') }}
+                </template>
+                <span v-else class="text-muted-foreground">
                   {{ t('adminConsole.ai.noApiKey') }}
                 </span>
-                <template v-else>{{ formatUsd(row.teacher_cost_usd) }}</template>
               </td>
               <td :class="tableClass.td">{{ formatRate(row.failure_rate) }}</td>
               <td :class="tableClass.td">{{ formatDateTime(row.last_used_at) || '—' }}</td>

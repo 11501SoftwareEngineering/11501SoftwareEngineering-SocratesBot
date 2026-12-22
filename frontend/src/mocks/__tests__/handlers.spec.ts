@@ -570,9 +570,10 @@ describe('假後端：管理員主控台', () => {
       failure_rate: null,
       last_used_at: null,
     })
-    // 林老師只用系統 key
-    expect(byAccount.lin.teacher_cost_usd).toBe(0)
+    // 林老師只用系統 key；老師自有 key 的花費不給管理員看
     expect(byAccount.lin.server_cost_usd).toBeGreaterThan(0)
+    expect(byAccount.lin.total_tokens).toBeGreaterThan(0)
+    expect(byAccount.wang).not.toHaveProperty('teacher_cost_usd')
     // 日期範圍外沒有用量，但老師還是列出來
     const { data: future } = await call('/admin/ai/teachers?start=2030-01-01', { token })
     expect(future).toHaveLength(3)
@@ -602,9 +603,19 @@ describe('假後端：管理員主控台', () => {
           e.teacher.id === 'u-lin' && e.stage === 'report',
       ),
     ).toBe(true)
-    expect(lin.stats.teacher_cost_usd).toBe(0)
+    expect(lin.stats).not.toHaveProperty('teacher_cost_usd')
+    // tokens 依 key 分開：林老師只用系統 key
+    expect(lin.stats).not.toHaveProperty('total_tokens')
+    expect(lin.stats.teacher_tokens).toBe(0)
+    expect(lin.stats.server_tokens).toBeGreaterThan(0)
 
     const { data: all } = await call('/admin/ai/events?page_size=100', { token })
+    // 老師自有 key 的呼叫：tokens 照常給，成本不給管理員看
+    type Usage = { credential_source: string; total_tokens: number | null; cost_usd: number | null }
+    const ownKey = all.items.filter((e: Usage) => e.credential_source === 'teacher')
+    expect(ownKey.length).toBeGreaterThan(0)
+    expect(ownKey.every((e: Usage) => e.cost_usd === null)).toBe(true)
+    expect(ownKey.some((e: Usage) => e.total_tokens !== null)).toBe(true)
     const courseId = all.items.find((e: { course: { id: string } | null }) => e.course)!.course.id
     const { data: inCourse } = await call(`/admin/ai/events?course_id=${courseId}`, { token })
     expect(inCourse.total).toBeGreaterThan(0)

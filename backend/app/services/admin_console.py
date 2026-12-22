@@ -72,6 +72,10 @@ def _usd(value) -> float | None:
     return None if value is None else float(value)
 
 
+def _is_server(row: admin_crud.AiEventRow) -> bool:
+    return row.credential_source == "server"
+
+
 def _failure_rate(failed: int, completed: int) -> float | None:
     return failed / completed if completed else None
 
@@ -91,7 +95,6 @@ async def list_ai_teachers(
             request_count=row.request_count,
             total_tokens=row.total_tokens,
             server_cost_usd=_usd(row.server_cost_usd),
-            teacher_cost_usd=_usd(row.teacher_cost_usd),
             failed_count=row.failed_count,
             failure_rate=_failure_rate(row.failed_count, row.completed_count),
             last_used_at=row.last_used_at,
@@ -147,7 +150,8 @@ async def list_ai_events(
                 http_status=row.http_status,
                 latency_ms=row.latency_ms,
                 total_tokens=row.total_tokens,
-                cost_usd=_usd(row.cost_usd),
+                # What a teacher spends on their own key stays private to them.
+                cost_usd=_usd(row.cost_usd) if _is_server(row) else None,
             )
             for row in rows
         ],
@@ -156,9 +160,9 @@ async def list_ai_events(
         page_size=page_size,
         stats=AdminAiEventStats(
             request_count=stats.request_count,
-            total_tokens=stats.total_tokens,
+            teacher_tokens=stats.teacher_tokens,
+            server_tokens=stats.server_tokens,
             server_cost_usd=_usd(stats.server_cost_usd),
-            teacher_cost_usd=_usd(stats.teacher_cost_usd),
             failed_count=stats.failed_count,
             failure_rate=_failure_rate(stats.failed_count, stats.completed_count),
         ),
