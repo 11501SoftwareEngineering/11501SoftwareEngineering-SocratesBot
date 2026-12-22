@@ -85,12 +85,20 @@ class AiUsagePayload(Base):
     """Raw request and response of one attempt, deleted after the retention period."""
 
     __tablename__ = "ai_usage_payloads"
-    __table_args__ = (Index("ix_ai_usage_payloads_created", "created_at"),)
+    __table_args__ = (
+        Index("ix_ai_usage_payloads_created", "created_at"),
+        Index("ix_ai_usage_payloads_topic_id", "topic_id"),
+    )
 
     event_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("ai_usage_events.id", ondelete="CASCADE"),
         primary_key=True,
+    )
+    # The event's activity. Deleting the activity deletes the payload at once
+    # (it holds the activity's content), while the event only loses its link.
+    topic_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("topics.id", ondelete="CASCADE")
     )
     # The JSON body sent to the provider (never the Authorization header).
     request_json: Mapped[dict] = mapped_column(JSONB, nullable=False)

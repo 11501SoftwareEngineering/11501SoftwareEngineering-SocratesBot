@@ -37,6 +37,7 @@ def upgrade() -> None:
     op.create_table(
         "ai_usage_payloads",
         sa.Column("event_id", sa.UUID(), nullable=False),
+        sa.Column("topic_id", sa.UUID(), nullable=True),
         sa.Column("request_json", postgresql.JSONB(), nullable=False),
         sa.Column("response_text", sa.Text(), nullable=True),
         sa.Column(
@@ -57,13 +58,21 @@ def upgrade() -> None:
             name=op.f("fk_ai_usage_payloads_event_id_ai_usage_events"),
             ondelete="CASCADE",
         ),
+        sa.ForeignKeyConstraint(
+            ["topic_id"],
+            ["topics.id"],
+            name=op.f("fk_ai_usage_payloads_topic_id_topics"),
+            ondelete="CASCADE",
+        ),
         sa.PrimaryKeyConstraint("event_id", name=op.f("pk_ai_usage_payloads")),
     )
     op.create_index("ix_ai_usage_payloads_created", "ai_usage_payloads", ["created_at"])
+    op.create_index("ix_ai_usage_payloads_topic_id", "ai_usage_payloads", ["topic_id"])
 
 
 def downgrade() -> None:
     """Downgrade schema."""
+    op.drop_index("ix_ai_usage_payloads_topic_id", table_name="ai_usage_payloads")
     op.drop_index("ix_ai_usage_payloads_created", table_name="ai_usage_payloads")
     op.drop_table("ai_usage_payloads")
     op.drop_index("ix_ai_usage_topic_started", table_name="ai_usage_events")

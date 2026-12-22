@@ -121,6 +121,14 @@ async def attach_topic(topic_id: UUID) -> None:
                 .where(AiUsageEvent.id.in_(event_ids), AiUsageEvent.topic_id.is_(None))
                 .values(topic_id=topic_id)
             )
+            await db.execute(
+                update(AiUsagePayload)
+                .where(
+                    AiUsagePayload.event_id.in_(event_ids),
+                    AiUsagePayload.topic_id.is_(None),
+                )
+                .values(topic_id=topic_id)
+            )
             await db.commit()
     except Exception:
         logger.error("ai_usage_topic_unavailable topic_id=%s", topic_id)
@@ -320,7 +328,10 @@ async def _store_payload(
     try:
         fields = payload_fields(request_payload, response, secret=secret)
         async with AsyncSessionLocal() as db:
-            db.add(AiUsagePayload(event_id=event_id, **fields))
+            topic_id = await db.scalar(
+                select(AiUsageEvent.topic_id).where(AiUsageEvent.id == event_id)
+            )
+            db.add(AiUsagePayload(event_id=event_id, topic_id=topic_id, **fields))
             await db.commit()
     except Exception:
         logger.error("ai_usage_payload_unavailable event_id=%s", event_id)

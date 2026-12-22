@@ -513,10 +513,13 @@ async def test_attach_topic_links_only_this_contexts_attempts(monkeypatch):
         return own, topic
 
     own, topic = await asyncio.create_task(create_topic())
-    params = db.execute.await_args.args[0].compile().params
-    assert params["topic_id"] == topic
+    # The attempt and its payload are both linked.
+    events, payloads = (
+        call.args[0].compile().params for call in db.execute.await_args_list
+    )
+    assert events["topic_id"] == payloads["topic_id"] == topic
     # Only the attempt made in this context, not the other task's two.
-    assert params["id_1"] == [own]
+    assert events["id_1"] == payloads["event_id_1"] == [own]
     assert first != own and second != own
 
 

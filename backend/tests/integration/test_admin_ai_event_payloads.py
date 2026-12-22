@@ -86,6 +86,11 @@ def test_ai_calls_link_to_activities_and_keep_payloads() -> None:
 
         async def create_activity() -> uuid.UUID | None:
             created = await ai_usage.begin(setup_key, "inquiry_setup", "test-model")
+            await ai_usage.finish(
+                created,
+                httpx.Response(200, json=PROVIDER_BODY),
+                request_payload={"model": "test-model", "messages": []},
+            )
             await ai_usage.attach_topic(topic_id)
             return created
 
@@ -105,6 +110,8 @@ def test_ai_calls_link_to_activities_and_keep_payloads() -> None:
 
                 setup_row = await db.get(AiUsageEvent, setup_id)
                 assert setup_row.topic_id == topic_id
+                setup_payload = await db.get(AiUsagePayload, setup_id)
+                assert setup_payload.topic_id == topic_id
 
                 # Retention removes the payload but keeps the usage row.
                 await db.execute(
@@ -118,12 +125,15 @@ def test_ai_calls_link_to_activities_and_keep_payloads() -> None:
                 row, payload = await admin_crud.get_ai_event(db, event_id)
                 assert row.id == event_id and payload is None
 
-                # Deleting the activity keeps the call, unlinked.
+                # Deleting the activity deletes its payloads at once and keeps
+                # the calls, unlinked.
                 await db.execute(delete(Topic).where(Topic.id == topic_id))
                 await db.commit()
-                kept = await db.get(AiUsageEvent, event_id)
-                await db.refresh(kept)
-                assert kept.topic_id is None
+                db.expire_all()
+                assert await db.get(AiUsagePayload, setup_id) is None
+                for kept_id in (event_id, setup_id):
+                    kept = await db.get(AiUsageEvent, kept_id)
+                    assert kept is not None and kept.topic_id is None
         finally:
             async with AsyncSessionLocal() as db:
                 await db.execute(
