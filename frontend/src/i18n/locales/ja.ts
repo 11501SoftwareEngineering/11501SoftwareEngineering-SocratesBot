@@ -847,6 +847,8 @@ export default {
       '学生の探究が一段落したら「対話を終えてまとめる」を押すと、AI がレポートをもとにクラスの観点をグループにまとめます。',
     title: 'クラスの考え',
     editSetup: '設定を編集',
+    expandQuestion: '問いをすべて表示',
+    collapseQuestion: '折りたたむ',
     summarizing: 'まとめ中…',
     refresh: 'まとめを更新',
     generateFailed: 'まとめを作成できませんでした。しばらくしてからお試しください。',
