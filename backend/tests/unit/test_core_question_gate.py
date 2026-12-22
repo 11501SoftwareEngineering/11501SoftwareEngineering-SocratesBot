@@ -10,7 +10,8 @@ import pytest
 
 from app.services.dialogue import ReplyRejected, _stream, apply_end
 from app.services.dialogue_lifecycle import inquiry_ready, milestones_ready
-from app.services.dialogue_turn import run_turn
+from app.services.dialogue_progress import empty_progress
+from app.services.dialogue_turn import planning_material, run_turn
 from app.services.model_client import ModelCallError
 from app.services.report_adapter import project_summary
 from tests.unit.test_dialogue_turn import (
@@ -225,3 +226,17 @@ def test_report_retains_core_gap_in_limitations_instead_of_claiming_complete():
     raw["unmetElements"] = []
     body, _ = project_summary(raw, source)
     assert body["evidence_status"] == "partial" and body["limitations"]
+
+
+def test_skipped_turn_keeps_last_valid_assessment():
+    assert inquiry_ready(_ready_progress(), 4)
+
+
+def test_missing_milestone_takes_priority_over_core_gap():
+    progress = gap_progress()
+    progress["response"] = empty_progress()["response"]
+    material = json.loads(
+        planning_material(_topic(), "record", progress=progress, exchange=3)
+    )
+    assert material["milestoneGuidance"]["priorityMilestone"] == "response"
+    assert material["milestoneGuidance"]["action"] == "focus_missing_milestone"

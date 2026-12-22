@@ -122,6 +122,11 @@ def _observed_summary(native: NativeSummary, position: str | None = None) -> str
     return "\n\n".join(dict.fromkeys(parts)) or native.reflection
 
 
+def _quote_excerpt(text: str) -> str:
+    text = text.strip()
+    return text if len(text) <= 500 else text[:497] + "…"
+
+
 def project_summary(raw: dict, source: dict) -> tuple[dict, dict]:
     native = NativeSummary.model_validate(raw)
     if any(len(item) > 800 for item in native.unmetElements):
@@ -129,6 +134,27 @@ def project_summary(raw: dict, source: dict) -> tuple[dict, dict]:
     exchanges = source["exchanges"]
     progress = source["material"]["finalProgress"]
     structurally_ready = inquiry_ready(progress, len(exchanges))
+    # Preserve the provider result for audit; fill omitted evidenced fields
+    # from the frozen, validated progress or a bounded verbatim excerpt.
+    original = native.model_dump()
+    if structurally_ready:
+        fields = {
+            "workingPosition": "position",
+            "strongestReason": "reason",
+            "challengeExamined": "examination",
+            "revisionOrDefence": "response",
+        }
+        updates = {}
+        for field, key in fields.items():
+            if not getattr(native, field).strip():
+                milestone = progress[key]
+                row = next(
+                    r for r in exchanges if r["turn"] == milestone["evidenceExchange"]
+                )
+                updates[field] = milestone["summary"].strip()[:500] or _quote_excerpt(
+                    row["quote"]
+                )
+        native = native.model_copy(update=updates)
     position = native.workingPosition.strip() if exchanges else ""
     if not structurally_ready and not position:
         # A weak but referenced student claim must not disappear just because
@@ -150,18 +176,10 @@ def project_summary(raw: dict, source: dict) -> tuple[dict, dict]:
                 "en": f"Provisional claim evidenced in turn {reference} (student's words)",
                 "es": f"Postura provisional del turno {reference} (palabras del estudiante)",
             }
-            position = f"{labels.get(language, labels['en'])}: {row['quote']}"
+            position = (
+                f"{labels.get(language, labels['en'])}: {_quote_excerpt(row['quote'])}"
+            )
     has_argument = bool(exchanges and position)
-    if structurally_ready and not all(
-        value.strip()
-        for value in (
-            native.workingPosition,
-            native.strongestReason,
-            native.challengeExamined,
-            native.revisionOrDefence,
-        )
-    ):
-        raise ValueError("Report omitted an evidenced inquiry milestone")
     if (
         not structurally_ready
         and not has_argument
@@ -235,7 +253,7 @@ def project_summary(raw: dict, source: dict) -> tuple[dict, dict]:
             for row in exchanges
         ],
     }
-    return body, native.model_dump()
+    return body, original
 
 
 def no_responses_summary(language: str) -> dict:

@@ -46,6 +46,10 @@ def _report_body(attempt: ReportAttempt) -> dict:
             for key in (
                 "viewpoint_summary",
                 "final_viewpoint",
+                "reasons",
+                "strongest_reason",
+                "challenges",
+                "revision_or_defense",
                 "evidence_status",
                 "limitations",
                 "open_questions",

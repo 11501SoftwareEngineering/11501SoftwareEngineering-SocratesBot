@@ -424,12 +424,15 @@ def test_four_evidenced_milestones_are_complete_despite_extended_questions(outco
     "field",
     ["workingPosition", "strongestReason", "challengeExamined", "revisionOrDefence"],
 )
-def test_model_omission_is_generation_failure_not_student_evidence_failure(field):
+def test_model_omission_uses_frozen_evidence(field):
     raw = summary()
     raw.update(challengeExamined="A challenge", revisionOrDefence="A response")
     raw[field] = " "
-    with pytest.raises(ValueError, match="omitted an evidenced"):
-        project_summary(raw, _completed_source())
+    body, native = project_summary(raw, _completed_source())
+    assert body["evidence_status"] == "sufficient"
+    assert native[field] == " "
+    assert body["final_viewpoint"] and body["strongest_reason"]
+    assert body["challenges"] and body["revision_or_defense"]
 
 
 @pytest.mark.parametrize("missing", ["position", "reason", "examination", "response"])

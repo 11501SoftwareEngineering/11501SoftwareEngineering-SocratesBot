@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.schemas.inquiry import INQUIRY_TEXT_LIMIT
 from app.services.dialogue_progress import empty_progress, validate_progress
 from app.services.dialogue_turn import ProgressOut
-from app.services.report_adapter import NativeSummary, source_digest
+from app.services.report_adapter import NativeSummary, project_summary, source_digest
 
 MAX_REPORTS = 50
 MAX_PAYLOAD_BYTES = 180_000
@@ -155,7 +155,13 @@ def from_native(report_id: str, metadata: dict) -> CentralReport:
     assumptions, alternatives = listed("assumptions"), listed("alternatives")
     listed("counterexamples")
     listed("revisionsOrDefences")
-    strongest_reason = summary.strongestReason or progress["reason"]["summary"]
+    projected, _ = project_summary(metadata["native_summary"], source)
+    outcome = {
+        "sufficient": "complete",
+        "partial": "partial",
+        "insufficient": "inconclusive",
+    }[projected["evidence_status"]]
+    strongest_reason = projected["strongest_reason"] or progress["reason"]["summary"]
     # Reserve one place for the strongest reason without dropping the latest turn.
     recent_reasons = (
         _recent_unique([text for text in reasons if text != strongest_reason], limit=9)
@@ -169,9 +175,9 @@ def from_native(report_id: str, metadata: dict) -> CentralReport:
         theme=brief["theme"],
         inquiryQuestion=brief["inquiryQuestion"],
         inquiryFocus=brief["inquiryFocus"],
-        outcome=summary.outcome,
+        outcome=outcome,
         position=(
-            summary.workingPosition
+            projected["final_viewpoint"]
             or progress["currentPosition"]
             or progress["position"]["summary"]
         )
@@ -185,10 +191,16 @@ def from_native(report_id: str, metadata: dict) -> CentralReport:
         else [],
         assumptions=assumptions,
         alternatives=alternatives,
-        challenge=(summary.challengeExamined or progress["examination"]["summary"])
+        challenge=(
+            projected["challenges"][0]["challenge"]
+            if projected["challenges"]
+            else progress["examination"]["summary"]
+        )
         if evidenced["examination"]
         else "",
-        revisionOrDefence=(summary.revisionOrDefence or progress["response"]["summary"])
+        revisionOrDefence=(
+            projected["revision_or_defense"] or progress["response"]["summary"]
+        )
         if evidenced["response"]
         else "",
         remainingQuestions=_unique(

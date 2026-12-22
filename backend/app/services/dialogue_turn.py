@@ -358,7 +358,9 @@ def question_before(messages: list[DialogueMessage], fallback: str) -> str:
             continue
         if _move_of(message) in {"ask_for_reason", "unrelated_response"}:
             continue
-        if any(mark in message.content for mark in _QUESTION_MARKS):
+        if _move_of(message) == "consolidate" or any(
+            mark in message.content for mark in _QUESTION_MARKS
+        ):
             return message.content
     return fallback
 
@@ -430,9 +432,7 @@ def planning_material(
     core = progress.get("coreAssessment") or {}
     current_core = core.get("assessedExchange") == exchange
     core_gaps = core.get("gaps", []) if current_core else []
-    core_pending = bool(core_gaps) or (
-        not missing and not inquiry_ready(progress, exchange)
-    )
+    core_pending = not missing and not inquiry_ready(progress, exchange)
     remaining = None if topic.max_turns is None else max(0, topic.max_turns - exchange)
     return json.dumps(
         {
@@ -444,7 +444,7 @@ def planning_material(
                 "assessedThisTurn": current_core,
                 "canEnd": inquiry_ready(progress, exchange),
                 # Focus one gap per question; retain the full list in progress.
-                "priorityGap": core_gaps[0] if core_gaps else None,
+                "priorityGap": core_gaps[0] if core_pending and core_gaps else None,
                 "blockingGapCount": len(core_gaps),
             },
             "milestoneGuidance": {

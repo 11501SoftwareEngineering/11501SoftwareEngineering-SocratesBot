@@ -74,14 +74,16 @@ def core_question_ready(progress: dict[str, Any], current_exchange: int) -> bool
             "responseExchange",
         )
     ]
+    assessed = assessment.get("assessedExchange")
     return bool(
-        assessment.get("addressed") is True
+        type(assessed) is int
+        and 1 <= assessed <= current_exchange
+        and assessment.get("addressed") is True
         and assessment.get("statusReady") is True
-        and assessment.get("assessedExchange") == current_exchange
         and assessment.get("gaps") == []
         and isinstance(assessment.get("summary"), str)
         and assessment["summary"].strip()
-        and all(type(ref) is int and 1 <= ref <= current_exchange for ref in refs)
+        and all(type(ref) is int and 1 <= ref <= assessed for ref in refs)
         and refs[2] > refs[1]
     )
 

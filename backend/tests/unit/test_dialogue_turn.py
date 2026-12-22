@@ -784,8 +784,8 @@ async def test_achieved_goal_survives_off_topic_turn(monkeypatch):
     )
     assert saved.call_args.kwargs["goal_reached"] is True
     assert saved.call_args.kwargs["progress"] == _ready_progress()
-    assert done.awaiting_end_consent is False
-    assert done.can_finish_early is False  # No fresh core check on an off-topic turn.
+    assert done.awaiting_end_consent is True
+    assert done.can_finish_early is True  # The last valid core check remains current.
 
 
 async def test_reason_hint_persists_its_prompt_stage_and_counts_one_turn(monkeypatch):
@@ -1022,3 +1022,11 @@ async def test_ask_and_store_passes_student_language(monkeypatch):
 
     assert build.call_args.kwargs["language"] == "es"
     assert done.text == unrelated_reply("es", "off topic")
+
+
+def test_consolidation_is_context_for_continued_dialogue():
+    messages = [
+        _ai("Earlier question?", "present_counterexample"),
+        _ai("We considered both sides.", "consolidate"),
+    ]
+    assert question_before(messages, "Core question?") == "We considered both sides."

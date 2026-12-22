@@ -81,7 +81,7 @@ class Settings(BaseSettings):
     # Legacy configuration compatibility; course validity uses the activity model.
     OPENAI_VALIDITY_MODEL: NonEmptyStr = "openai/gpt-6-luna"
     OPENAI_BASE_URL: NonEmptyStr = "https://openrouter.ai/api/v1"
-    DIALOGUE_CONTEXT_TOKEN_BUDGET: int = Field(default=12_000, ge=1_024)
+    DIALOGUE_CONTEXT_TOKEN_BUDGET: int = Field(default=18_000, ge=1_024)
     REPORT_CONTEXT_TOKEN_BUDGET: int = Field(default=32_000, ge=1_024)
 
     @model_validator(mode="after")

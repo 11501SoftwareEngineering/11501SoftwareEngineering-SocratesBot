@@ -224,3 +224,15 @@ async def test_report_version_counts_ready_reports_and_keeps_previous_during_ret
     result = await reports._payload(AsyncMock(), session, [first, second, pending])
     assert result["report"]["version"] == 2
     assert result["report_status"] == "processing"
+
+
+def test_long_provisional_quote_is_bounded_but_original_evidence_preserved():
+    session, topic, messages = inputs()
+    messages[0].content = "學生觀點" * 1500
+    progress = empty_progress()
+    progress["position"] = {"met": True, "evidenceExchange": 1, "summary": "Claim"}
+    raw = summary()
+    raw["workingPosition"] = ""
+    body, _ = project_summary(raw, source_snapshot(session, topic, messages, progress))
+    assert len(body["final_viewpoint"]) < 650
+    assert body["timeline"][0]["evidence"] == messages[0].content
