@@ -108,10 +108,15 @@ def _ai_event(row: admin_crud.AiEventRow) -> AdminAiEvent:
     )
 
 
-# Any JSON field whose name mentions cost (``cost``, ``upstream_inference_cost``...).
-_COST_FIELD = re.compile(
-    r'("[A-Za-z_]*cost[A-Za-z_]*"\s*:\s*)(-?[0-9][0-9.eE+-]*|"[^"]*")'
-)
+# A JSON field with a number or string value; ``_blank_cost`` keeps the ones
+# whose name does not mention cost. The name is matched in one run of letters
+# (no backtracking around "cost"), so long text stays linear.
+_JSON_FIELD = re.compile(r'"([A-Za-z_]+)"(\s*:\s*)(-?[0-9][0-9.eE+-]*|"[^"]*")')
+
+
+def _blank_cost(match: re.Match[str]) -> str:
+    name, colon, _value = match.groups()
+    return f'"{name}"{colon}null' if "cost" in name else match.group(0)
 
 
 def _without_cost(response_text: str | None) -> str | None:
@@ -126,7 +131,7 @@ def _without_cost(response_text: str | None) -> str | None:
     try:
         body = json.loads(response_text)
     except ValueError:
-        return _COST_FIELD.sub(r"\1null", response_text)
+        return _JSON_FIELD.sub(_blank_cost, response_text)
     usage = body.get("usage") if isinstance(body, dict) else None
     if not isinstance(usage, dict):
         return response_text

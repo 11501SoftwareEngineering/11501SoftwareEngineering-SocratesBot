@@ -695,9 +695,10 @@ def test_ai_event_detail_returns_the_raw_payload(
 
 def test_own_key_cost_is_blanked_in_text_that_is_not_json() -> None:
     # A response cut off at the size limit no longer parses as JSON.
-    cut = '{"usage": {"total_tokens": 900, "cost": 0.3, "cost_details": {"upstream_inference_cost": "0.3"'
+    cut = '{"model": "m", "usage": {"total_tokens": 900, "cost": 0.3, "cost_details": {"upstream_inference_cost": "0.3"'
     text = admin_console_service._without_cost(cut)
-    assert '"total_tokens": 900' in text
+    assert '"model": "m"' in text and '"total_tokens": 900' in text
+    assert '"cost": null' in text and '"upstream_inference_cost": null' in text
     assert "0.3" not in text
 
 
