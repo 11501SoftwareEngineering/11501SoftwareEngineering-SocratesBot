@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { createPinia, setActivePinia } from 'pinia'
@@ -14,10 +14,14 @@ import { getApiErrorMessage } from '@/lib/utils'
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
-afterEach(() => server.resetHandlers())
+afterEach(() => {
+  server.resetHandlers()
+  vi.unstubAllEnvs()
+  sessionStorage.removeItem('mock:session')
+  localStorage.removeItem('session:active')
+})
 beforeEach(() => {
   setActivePinia(createPinia())
-  localStorage.setItem('access_token', 'old-token')
 })
 
 const report = (id: string) => ({
@@ -118,6 +122,70 @@ describe('後端格式整理', () => {
     expect(getApiErrorMessage(apiError('Request validation failed', 422))).not.toBe(
       'Request validation failed',
     )
+  })
+
+  it('reloads a demo session in a fresh Pinia without a production login marker', async () => {
+    vi.stubEnv('VITE_USE_MOCK', 'true')
+    const profile = { account_id: 'demo', name: 'Demo', role: ['TEACHER'] }
+    server.use(
+      http.post(`${API_BASE_URL}/auth/login`, () =>
+        HttpResponse.json(profile, {
+          headers: {
+            Authorization: 'Bearer mock-token.demo',
+            'Access-Control-Expose-Headers': 'Authorization',
+          },
+        }),
+      ),
+      http.get(`${API_BASE_URL}/users/me`, ({ request }) =>
+        request.headers.get('Authorization') === 'Bearer mock-token.demo'
+          ? HttpResponse.json(profile)
+          : new HttpResponse(null, { status: 401 }),
+      ),
+    )
+    await useAuthStore().login({ account_id: 'demo', password: 'demo' })
+    expect(localStorage.getItem('session:active')).toBeNull()
+    setActivePinia(createPinia())
+    const store = useAuthStore()
+    expect(store.isAuthenticated).toBe(false)
+    await store.restoreSession()
+    expect(store.token).toBe('mock-token.demo')
+    expect(store.user?.account_id).toBe('demo')
+    expect(store.userRole).toBe('TEACHER')
+  })
+
+  it('reload obtains identity and token from /users/me without a cached bearer', async () => {
+    let authorization: string | null | undefined
+    server.use(
+      http.get(`${API_BASE_URL}/users/me`, ({ request }) => {
+        authorization = request.headers.get('Authorization')
+        return HttpResponse.json(
+          { account_id: 't001', name: 'Teacher', role: ['TEACHER'] },
+          {
+            headers: {
+              Authorization: 'Bearer renewed',
+              'Access-Control-Expose-Headers': 'Authorization',
+            },
+          },
+        )
+      }),
+    )
+    localStorage.setItem('session:active', '1')
+    const store = useAuthStore()
+    await store.restoreSession()
+    expect(authorization).toBeNull()
+    expect(store.userRole).toBe('TEACHER')
+    expect(store.token).toBe('renewed')
+    expect(localStorage.getItem('access_token')).toBeNull()
+    expect(localStorage.getItem('auth')).toBeNull()
+  })
+
+  it('an expired refresh session clears the reload marker', async () => {
+    server.use(http.get(`${API_BASE_URL}/users/me`, () => new HttpResponse(null, { status: 401 })))
+    localStorage.setItem('session:active', '1')
+    const store = useAuthStore()
+    await store.restoreSession()
+    expect(store.isAuthenticated).toBe(false)
+    expect(localStorage.getItem('session:active')).toBeNull()
   })
 
   it('串流：token 過期（401）先續期再用同一個 request_id 重送', async () => {
