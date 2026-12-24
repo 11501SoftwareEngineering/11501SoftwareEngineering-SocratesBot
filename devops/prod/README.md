@@ -123,17 +123,12 @@ sudo make -C devops frontend-prod-build
 
 ### Nginx
 
-新增 `security_headers.conf` 掛載後，首次更新需重建容器。從專案根目錄執行以下指令，可先在獨立容器檢查語法，再由部署人員執行 `sudo make -C devops nginx-prod`。
+從專案根目錄執行 `sh devops/prod/test-nginx.sh`。腳本會在不開放連接埠的獨立 Docker 容器中執行 `nginx -t`，以測試檔案檢查安全標頭、快取、Host、API 大小限制及 Grafana 轉址。這一步不需啟動後端或存取資料庫。
 
-```sh
-docker run --rm --network none --add-host socrates-backend:127.0.0.1 \
-  -v "$PWD/devops/prod/nginx.conf:/etc/nginx/nginx.conf:ro" \
-  -v "$PWD/devops/prod/security_headers.conf:/etc/nginx/security_headers.conf:ro" \
-  nginx:alpine nginx -t
-```
+首次加入 `security_headers.conf` 掛載時，部署人員需用 `sudo make -C devops nginx-prod` 重建容器。驗收已建置的前端時，對首頁、學生端路由、`/version.json` 和實際的 `/assets/*.js` 執行 `curl -I`。本機直連容器請帶 `-H 'Host: squicrates.ntnu.cc'`，未知 Host 會直接斷線。
 
-驗收時，對應用程式首頁、學生端路由、`/version.json` 和實際的 `/assets/*.js` 執行 `curl -I`。確認共用安全標頭及各自的快取設定。本機直連容器時請帶 `-H 'Host: squicrates.ntnu.cc'`，未知 Host 會直接斷線。
-
+- 首頁、`/index.html` 及 SPA 路由應回傳 `no-cache`，`/version.json` 應為 `no-store`，帶雜湊的資源則保留一年快取及 `immutable`。
+- `/grafana` 應轉址至相對路徑 `/grafana/`，以保留 HTTPS。登入後確認儀表板能查詢資料，Grafana Live 的 WebSocket 能升級至 101。
 - HSTS 由 nginx 根據 Cloudflare 的 `X-Forwarded-Proto: https` 回傳。啟用前確認子網域皆支援 HTTPS，並與 #394 確認只在一處設定。
 - COEP 使用 `require-corp`。發布前需透過 Cloudflare 驗證登入、學生語音輸入、聊天串流和 Grafana Live。若有跨來源資源受阻，依 #393 測試 `credentialless` 並記錄結果。
 
