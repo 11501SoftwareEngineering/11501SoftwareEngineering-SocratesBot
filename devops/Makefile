@@ -6,6 +6,8 @@ SHELL := /bin/bash
 export COMPOSE_IGNORE_ORPHANS := 1
 
 .PHONY: deploy
+# 完整部署稍後會重建 nginx，避免舊容器在尚未掛載新設定檔時先 reload。
+deploy: RECREATE_NGINX := 1
 deploy: prod-check db-prod frontend-prod-build backend-prod-deploy monitoring-prod nginx-prod prod-status
 
 .PHONY: prod-check
@@ -65,7 +67,9 @@ db-dev-down:
 backend-prod-deploy: prod-check
 	docker compose -f prod/docker-compose.backend.yml run --rm --build --no-deps -T backend uv run --frozen python scripts/run_alembic.py upgrade head
 	docker compose -f prod/docker-compose.backend.yml up -d --force-recreate --wait --wait-timeout 180
-	@if [ "$$(docker inspect -f '{{.State.Running}}' socrates-nginx 2>/dev/null)" = true ]; then docker exec socrates-nginx nginx -s reload; fi
+	@if [ "$(RECREATE_NGINX)" != 1 ] && [ "$$(docker inspect -f '{{.State.Running}}' socrates-nginx 2>/dev/null)" = true ]; then \
+	  docker exec socrates-nginx nginx -s reload; \
+	fi
 
 .PHONY: backend-prod-build
 backend-prod-build:
@@ -103,7 +107,11 @@ nginx-prod-down:
 .PHONY: prod-status
 prod-status:
 	docker ps --filter network=db-network-prod --format 'table {{.Names}}\t{{.Status}}'
-	for i in 1 2 3 4 5; do docker exec socrates-nginx wget -q -O /dev/null http://127.0.0.1/ && docker exec socrates-nginx wget -q -O /dev/null http://127.0.0.1/api/v1/health && exit 0; sleep 2; done; exit 1
+	for i in 1 2 3 4 5; do \
+	  docker exec socrates-nginx wget -q -O /dev/null --header='Host: squicrates.ntnu.cc' http://127.0.0.1/ && \
+	  docker exec socrates-nginx wget -q -O /dev/null --header='Host: squicrates.ntnu.cc' http://127.0.0.1/api/v1/health && exit 0; \
+	  sleep 2; \
+	done; exit 1
 	@if [ -n "$$(docker ps -q --filter network=db-network-prod --filter status=restarting)" ]; then echo "[error] 有容器在 Restarting，請看 docker logs" >&2; exit 1; fi
 
 # ---------------------------------------------------------------------------
