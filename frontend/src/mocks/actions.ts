@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/stores/auth'
 /**
  * Debug 面板「假資料」分頁的動作。直接改假資料庫，再讓畫面重新抓資料。
  */
@@ -24,7 +25,7 @@ function pick<T>(list: readonly T[]) {
 /** 目前登入的假帳號（從 token 看出來） */
 export function currentMockUser() {
   try {
-    const token = localStorage.getItem('access_token') ?? ''
+    const token = useAuthStore().token ?? ''
     const id = token.replace(/^mock-token\./, '')
     return db.users.find((u) => u.id === id)
   } catch {

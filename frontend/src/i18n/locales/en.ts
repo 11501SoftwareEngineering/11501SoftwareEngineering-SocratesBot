@@ -93,6 +93,7 @@ export default {
     notFound: 'Page not found',
   },
   errors: {
+    maxChars: 'Shorten this field to {max} characters or fewer.',
     generic: 'Something went wrong. Please try again later.',
     network: 'Cannot connect to the server. Check your network connection and try again.',
     timeout: 'The server took too long to respond. Please try again later.',
