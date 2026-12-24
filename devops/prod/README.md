@@ -128,6 +128,8 @@ sudo make -C devops frontend-prod-build
 首次加入 `security_headers.conf` 掛載時，部署人員需用 `sudo make -C devops nginx-prod` 重建容器。驗收已建置的前端時，對首頁、學生端路由、`/version.json` 和實際的 `/assets/*.js` 執行 `curl -I`。本機直連容器請帶 `-H 'Host: squicrates.ntnu.cc'`，未知 Host 會直接斷線。
 
 - 首頁、`/index.html` 及 SPA 路由應回傳 `no-cache`，`/version.json` 應為 `no-store`，帶雜湊的資源則保留一年快取及 `immutable`。
+- 直接開啟或重新整理 `/login`、`/student/courses` 應回 200。`/foo` 應保留原網址並顯示 Vue 的「找不到頁面」，HTTP 狀態為 404。`/cgi-bin/formnow.cgi` 和 `/WEB-INF/lib/` 也應回 404。
+- 前端在 `frontend/src/router/index.ts` 新增頂層路由時，請通知 DevOps 同步更新 `nginx.conf` 的 SPA 白名單與 `test-nginx.sh`。僅 `/admin`、`/teacher`、`/student` 接受子路徑。
 - `/grafana` 應轉址至相對路徑 `/grafana/`，以保留 HTTPS。登入後確認儀表板能查詢資料，Grafana Live 的 WebSocket 能升級至 101。
 - HSTS 由 nginx 根據 Cloudflare 的 `X-Forwarded-Proto: https` 回傳。啟用前確認子網域皆支援 HTTPS，並與 #394 確認只在一處設定。
 - COEP 使用 `require-corp`。發布前需透過 Cloudflare 驗證登入、學生語音輸入、聊天串流和 Grafana Live。若有跨來源資源受阻，依 #393 測試 `credentialless` 並記錄結果。
