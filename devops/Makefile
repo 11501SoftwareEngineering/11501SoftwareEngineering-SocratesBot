@@ -134,6 +134,34 @@ backup-test:
 	backup/test.sh
 
 # ---------------------------------------------------------------------------
+# Switching between the two VMs (see devops/edge-router/README.md)
+
+.PHONY: deploy-standby
+deploy-standby: prod-check db-prod frontend-prod-build
+	docker compose -f prod/docker-compose.backend.yml build
+
+.PHONY: agent-install
+agent-install:
+	@[ "$$(id -u)" = 0 ] || { echo "[error] 請用 sudo 執行" >&2; exit 1; }
+	@id "$(BACKUP_USER)" >/dev/null || { echo "[error] 請指定 BACKUP_USER" >&2; exit 1; }
+	@test -f prod/agent.env && test -f prod/backup.env || { echo "[error] 請先建立 prod/agent.env 與 prod/backup.env" >&2; exit 1; }
+	sed -e 's|@USER@|$(BACKUP_USER)|' -e 's|@REPO@|$(abspath ..)|' edge-router/agent/squicrates-agent.service > /etc/systemd/system/squicrates-agent.service
+	systemctl daemon-reload
+	systemctl enable squicrates-agent
+	systemctl restart squicrates-agent
+
+.PHONY: agent-uninstall
+agent-uninstall:
+	systemctl disable --now squicrates-agent
+	rm -f /etc/systemd/system/squicrates-agent.service
+	systemctl daemon-reload
+
+.PHONY: agent-test
+agent-test:
+	cd edge-router/agent && python3 -B -m unittest test_agent
+	edge-router/agent/test.sh
+
+# ---------------------------------------------------------------------------
 # Monitoring: Grafana + Prometheus + exporters, Alloy → Tempo / Loki (see devops/prod/README.md)
 # Passwords: prod/monitoring.env / dev/monitoring.env (copy prod/monitoring.env.example)
 
