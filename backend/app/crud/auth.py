@@ -87,8 +87,17 @@ async def get_active_user_id_for_refresh(
     return row.user_id if row is not None else None
 
 
-async def _bump_token_version(db: AsyncSession, user_id: uuid.UUID) -> int:
-    """Invalidate every issued access JWT; return the new version. No commit."""
+async def _end_all_sessions(db: AsyncSession, user_id: uuid.UUID) -> int:
+    """Delete the user's refresh tokens and invalidate access JWTs. No commit.
+
+    Refresh rows are deleted, not marked revoked. A leftover row looks like a
+    reused token, so presenting an old cookie again would sign the user out of
+    the session they start next.
+
+    Returns:
+        The new ``token_version``.
+    """
+    await db.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
     version = await db.scalar(
         update(User)
         .where(User.id == user_id)
@@ -104,10 +113,6 @@ async def _bump_token_version(db: AsyncSession, user_id: uuid.UUID) -> int:
 async def revoke_all_for_user(db: AsyncSession, user_id: uuid.UUID) -> int:
     """End every session of the user: refresh tokens and issued access JWTs.
 
-    Refresh rows are deleted, not marked revoked. A leftover row looks like a
-    reused token, so another device presenting its old cookie would sign the
-    user out of the session they start next.
-
     Args:
         db: Async SQLAlchemy session.
         user_id: User whose tokens are revoked.
@@ -115,8 +120,7 @@ async def revoke_all_for_user(db: AsyncSession, user_id: uuid.UUID) -> int:
     Returns:
         The new ``token_version`` to put in access tokens issued from now on.
     """
-    await db.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
-    version = await _bump_token_version(db, user_id)
+    version = await _end_all_sessions(db, user_id)
     await db.commit()
     return version
 
@@ -212,15 +216,7 @@ async def renew_with_lock(raw_refresh: str) -> RenewResult:
         # Past grace + still has active refresh: reuse detection / theft.
         # Kill every token so both attacker and victim must re-login.
         if has_active:
-            await db.execute(
-                update(RefreshToken)
-                .where(
-                    RefreshToken.user_id == row.user_id,
-                    RefreshToken.revoked_at.is_(None),
-                )
-                .values(revoked_at=now)
-            )
-            await _bump_token_version(db, row.user_id)
+            await _end_all_sessions(db, row.user_id)
 
         # No active peer (e.g. after logout) or theft path above → reject.
         return RenewResult(outcome=RenewOutcome.REJECTED)

@@ -109,6 +109,13 @@ def test_refresh_lock_concurrent_and_post_grace_theft() -> None:
         await _assert_active_count(user_id2, 0)
         assert await _token_version(user_id2) == 1
 
+        # Replaying the stolen cookie must not end the victim's next session.
+        async with AsyncSessionLocal() as db:
+            relogin = await create_refresh_token(db, user_id2)
+        assert (await renew_with_lock(raw2)).outcome is RenewOutcome.REJECTED
+        assert (await renew_with_lock(relogin)).outcome is RenewOutcome.ROTATED
+        assert await _token_version(user_id2) == 1
+
     asyncio.run(_run())
 
 
