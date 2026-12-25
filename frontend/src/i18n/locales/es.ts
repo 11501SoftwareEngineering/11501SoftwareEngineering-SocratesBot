@@ -676,6 +676,12 @@ export default {
     closed: 'El docente cerró esta actividad',
     abandoned: 'Abandonaste esta indagación, así que ya no puedes responder',
     thinking: 'Squicrates está pensando',
+    thinkingSeconds: '{n} s',
+    progress: {
+      understanding: 'Entendiendo tu respuesta',
+      analyzing: 'Analizando',
+      planning: 'Pensando en la siguiente pregunta',
+    },
     placeholder: 'Escribe tu respuesta...',
     inputLabel: 'Tu respuesta',
     send: 'Enviar',

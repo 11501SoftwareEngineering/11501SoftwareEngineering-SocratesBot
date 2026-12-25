@@ -371,7 +371,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
+          "expr": "((sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"5..\"}[5m])) or vector(0)) + (sum(rate(stream_failures_total{handler=~\"$handler\",status=~\"5..\"}[5m])) or vector(0))) / sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -768,7 +768,7 @@
     {
       "type": "table",
       "title": "各路由統計（選取時間範圍）",
-      "description": "點欄位標題可以排序：依 5xx 找出錯的路由，依 p95 找出慢的路由。p95 含 SSE（只算到開始回應）",
+      "description": "4xx、5xx 含對話串流開始後才失敗的。點欄位標題可以排序：依 5xx 找出錯的路由，依 p95 找出慢的路由。p95 含 SSE（只算到開始回應）",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -792,7 +792,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum by (handler, method) (increase(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"4..\"}[$__range])))",
+          "expr": "round(sum by (handler, method) (increase(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"4..\"}[$__range]) or label_replace(increase(stream_failures_total{handler=~\"$handler\",status=~\"4..\"}[$__range]), \"source\", \"stream\", \"\", \"\")))",
           "legendFormat": "",
           "range": false,
           "instant": true,
@@ -804,7 +804,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum by (handler, method) (increase(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"5..\"}[$__range])))",
+          "expr": "round(sum by (handler, method) (increase(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"5..\"}[$__range]) or label_replace(increase(stream_failures_total{handler=~\"$handler\",status=~\"5..\"}[$__range]), \"source\", \"stream\", \"\", \"\")))",
           "legendFormat": "",
           "range": false,
           "instant": true,
@@ -991,7 +991,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"4..\"}[5m])) or vector(0)) / sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
+          "expr": "((sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"4..\"}[5m])) or vector(0)) + (sum(rate(stream_failures_total{handler=~\"$handler\",status=~\"4..\"}[5m])) or vector(0))) / sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
           "legendFormat": "4xx",
           "range": true,
           "instant": false
@@ -1002,7 +1002,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
+          "expr": "((sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"5..\"}[5m])) or vector(0)) + (sum(rate(stream_failures_total{handler=~\"$handler\",status=~\"5..\"}[5m])) or vector(0))) / sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
           "legendFormat": "5xx",
           "range": true,
           "instant": false
@@ -1053,7 +1053,7 @@
     {
       "type": "timeseries",
       "title": "錯誤次數（每分鐘，依狀態碼）",
-      "description": "後端回應的 4xx、5xx；哪個路由出錯看「路由明細」",
+      "description": "後端回應的 4xx、5xx，含對話串流開始後才失敗的（HTTP 狀態是 200）；哪個路由出錯看「路由明細」",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1065,7 +1065,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (status) (rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status!~\"[23]..\"}[5m])) * 60",
+          "expr": "sum by (status) (rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status!~\"[23]..\"}[5m]) or label_replace(rate(stream_failures_total{handler=~\"$handler\"}[5m]), \"source\", \"stream\", \"\", \"\")) * 60",
           "legendFormat": "{{status}}",
           "range": true,
           "instant": false

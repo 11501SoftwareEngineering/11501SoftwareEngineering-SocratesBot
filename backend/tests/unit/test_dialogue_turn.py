@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
@@ -619,11 +620,10 @@ async def test_first_turn_502_saves_nothing_then_same_request_saves_once(monkeyp
     from unittest.mock import AsyncMock
     from uuid import uuid4
 
-    from fastapi import HTTPException
-
     from app.crud import message as message_crud
     from app.services import dialogue
     from app.services.dialogue_context import BoundedDialogueContext
+    from tests.unit.test_reply_stream import decode_events
 
     topic = _topic()
     topic.stage = "conversation"
@@ -668,6 +668,16 @@ async def test_first_turn_502_saves_nothing_then_same_request_saves_once(monkeyp
         AsyncMock(return_value=BoundedDialogueContext("record", None, 0, None, None)),
     )
     db = AsyncMock()
+    # The reply task saves with its own database session.
+    task_db = AsyncMock()
+    task_db.__aenter__.return_value = task_db
+    task_db.__aexit__.return_value = False
+    monkeypatch.setattr(dialogue, "AsyncSessionLocal", lambda: task_db)
+
+    async def send(client):
+        frames = await dialogue.send_reply(db, client, **request)
+        return decode_events("".join([frame async for frame in frames]))
+
     request = {
         "user_id": uuid4(),
         "session_id": session.id,
@@ -677,17 +687,20 @@ async def test_first_turn_502_saves_nothing_then_same_request_saves_once(monkeyp
     failing = SimpleNamespace(
         complete_object=AsyncMock(side_effect=ModelCallError(502))
     )
-    with pytest.raises(HTTPException) as error:
-        await dialogue.send_reply(db, failing, **request)
-    assert error.value.status_code == 502
-    db.rollback.assert_awaited_once()
+    # The stream has already started, so the 502 arrives as an error event.
+    name, data = (await send(failing))[-1]
+    assert name == "error"
+    assert json.loads(data)["status"] == 502
+    task_db.rollback.assert_awaited_once()
     saved.assert_not_awaited()
     assert records == []
 
-    first = await dialogue.send_reply(db, ScriptedClient(VALIDITY_NO), **request)
-    replay = await dialogue.send_reply(db, failing, **request)
-    assert first.message_id == replay.message_id == reply_id
-    assert first.completed_turns == replay.completed_turns == 1
+    for client in (ScriptedClient(VALIDITY_NO), failing):  # first, then a replay
+        name, data = (await send(client))[-1]
+        assert name == "done"
+        done = json.loads(data)
+        assert done["message_id"] == str(reply_id)
+        assert done["completed_turns"] == 1
     saved.assert_awaited_once()
     assert [message.sender for message in records] == ["student", "ai"]
 

@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -18,8 +19,18 @@ from app.services import ai_diagnostics, ai_usage
 from app.services.key_pool import cooldown_seconds, server_key_pool
 
 logger = logging.getLogger("app.model")
+# Receives each raw piece of the model's JSON output while it streams.
+ContentSink = Callable[[str], Awaitable[None]]
 # A provider can ask for a long pause. This request does not wait past two seconds.
 _MAX_RETRY_SECONDS = 2.0
+
+# Streamed calls use two limits instead of one fixed budget: a long reply plus
+# reasoning time can be legitimately slow, but a stalled stream must not hang.
+# The idle limit also covers the wait for the response headers.
+# The total cap stays below the frontend's STREAM_IDLE_TIMEOUT_MS (150 s) so the
+# server reports ModelTimeoutError before the browser gives up on the stream.
+STREAM_IDLE_TIMEOUT_S = 30.0
+STREAM_TOTAL_TIMEOUT_S = 120.0
 # httpx debug logs can print the Authorization header.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
@@ -171,6 +182,19 @@ class ModelTimeoutError(ModelCallError):
         super().__init__(None, reason="timeout")
 
 
+# The provider answered 200 to ``stream: true``, but not with an event stream.
+NOT_A_STREAM = "not_a_stream"
+
+
+def stream_refused(exc: ModelCallError) -> bool:
+    """Whether the provider does not accept streaming, so a plain call may work.
+
+    A wrong key (401), no credit (402), rate limiting (429) or an outage would
+    fail the same way without streaming.
+    """
+    return exc.status_code == 400 or exc.reason == NOT_A_STREAM
+
+
 # Every inquiry catalog model is listed with the "reasoning" parameter in
 # OpenRouter's public models list, checked 2026-11-20.
 REASONING_MODELS = frozenset(INQUIRY_CATALOG_MODELS)
@@ -254,6 +278,22 @@ class ModelClient(Protocol):
         model: str | None = None,
         api_key: str | None = None,
         max_tokens: int | None = None,
+        timeout_s: float | None = None,
+    ) -> dict: ...
+
+
+class StreamingModelClient(ModelClient, Protocol):
+    async def stream_object(
+        self,
+        *,
+        name: str,
+        schema: dict[str, Any],
+        instructions: str,
+        material: str,
+        on_content: ContentSink,
+        model: str | None = None,
+        api_key: str | None = None,
+        max_tokens: int | None = None,
     ) -> dict: ...
 
 
@@ -330,7 +370,9 @@ class OpenAIChatClient:
         model: str | None = None,
         api_key: str | None = None,
         max_tokens: int | None = None,
+        timeout_s: float | None = None,
     ) -> dict:
+        """``timeout_s`` can shorten the task's time limit, never extend it."""
         return await self._post(
             name=name,
             schema=schema,
@@ -339,6 +381,36 @@ class OpenAIChatClient:
             model=model,
             api_key=api_key,
             max_tokens=max_tokens,
+            timeout_s=timeout_s,
+        )
+
+    async def stream_object(
+        self,
+        *,
+        name: str,
+        schema: dict[str, Any],
+        instructions: str,
+        material: str,
+        on_content: ContentSink,
+        model: str | None = None,
+        api_key: str | None = None,
+        max_tokens: int | None = None,
+    ) -> dict:
+        """Like ``complete_object``, but streams the provider's output.
+
+        ``on_content`` receives each raw piece of the JSON text as it arrives.
+        The return value, validation, retries, key rotation and usage records are
+        the same as ``complete_object``: the pieces are only an early preview.
+        """
+        return await self._post(
+            name=name,
+            schema=schema,
+            instructions=instructions,
+            material=material,
+            model=model,
+            api_key=api_key,
+            max_tokens=max_tokens,
+            on_content=on_content,
         )
 
     async def complete_reply(
@@ -375,6 +447,8 @@ class OpenAIChatClient:
         model: str | None = None,
         api_key: str | None = None,
         max_tokens: int | None = None,
+        on_content: ContentSink | None = None,
+        timeout_s: float | None = None,
     ) -> dict:
         limits = limits_for(name)
         model_id = model or settings.OPENAI_MODEL
@@ -405,16 +479,28 @@ class OpenAIChatClient:
         }
         if limits.low_reasoning and model_id in REASONING_MODELS:
             payload["reasoning"] = {"effort": "low"}
+        if on_content is not None:
+            payload["stream"] = True
+            # Usage (tokens, cost) arrives in the last chunk for AI usage records.
+            payload["stream_options"] = {"include_usage": True}
         headers = {"Authorization": f"Bearer {key}"}
+        # Streamed calls: overall cap here, idle timeout in ``_post_streaming``.
+        # Non-streamed calls keep the task's single budget.
+        total_timeout_s = (
+            limits.timeout_s if on_content is None else STREAM_TOTAL_TIMEOUT_S
+        )
+        if timeout_s is not None:
+            total_timeout_s = min(total_timeout_s, timeout_s)
         with ai_diagnostics.model_call(name, model_id, payload, instructions):
             try:
-                async with asyncio.timeout(limits.timeout_s):
+                async with asyncio.timeout(total_timeout_s):
                     response = await self._send(
                         payload,
                         headers,
-                        limits.timeout_s,
+                        total_timeout_s,
                         usage_key=api_key,
                         usage_task=name,
+                        on_content=on_content,
                     )
             except TimeoutError:
                 logger.info("model provider timed out")
@@ -423,6 +509,8 @@ class OpenAIChatClient:
             if response.status_code >= 400:
                 logger.info("model provider status %s", response.status_code)
                 raise ModelCallError(response.status_code) from None
+            if on_content is not None:
+                _raise_stream_error(response)
             parsed = _parse_completion(response)
             ai_diagnostics.emit("json_parsed")
             return parsed
@@ -435,6 +523,7 @@ class OpenAIChatClient:
         *,
         usage_key: str | None = None,
         usage_task: str = "dialogue_reply",
+        on_content: ContentSink | None = None,
     ) -> httpx.Response:
         pool = (
             server_key_pool()
@@ -449,12 +538,12 @@ class OpenAIChatClient:
         )
         if pool is not None:
             return await self._send_pool(
-                payload, timeout_s, usage_key, usage_task, pool
+                payload, timeout_s, usage_key, usage_task, pool, on_content
             )
         response: httpx.Response | None = None
         for attempt in (1, 2):
             response = await self._send_one(
-                payload, headers, timeout_s, usage_key, usage_task, attempt
+                payload, headers, timeout_s, usage_key, usage_task, attempt, on_content
             )
             delay = _retry_delay(response)
             if (
@@ -473,7 +562,14 @@ class OpenAIChatClient:
         return response
 
     async def _send_one(
-        self, payload, headers, timeout_s, usage_key, usage_task, attempt
+        self,
+        payload,
+        headers,
+        timeout_s,
+        usage_key,
+        usage_task,
+        attempt,
+        on_content=None,
     ):
         try:
             event_id = await ai_usage.begin(usage_key, usage_task, payload["model"])
@@ -492,11 +588,20 @@ class OpenAIChatClient:
             async with httpx.AsyncClient(
                 transport=self._transport, timeout=timeout_s
             ) as client:
-                current_response = await client.post(
-                    f"{settings.OPENAI_BASE_URL.rstrip('/')}/chat/completions",
-                    headers=headers,
-                    json=payload,
-                )
+                url = f"{settings.OPENAI_BASE_URL.rstrip('/')}/chat/completions"
+                if on_content is None:
+                    current_response = await client.post(
+                        url, headers=headers, json=payload
+                    )
+                else:
+                    current_response = await _post_streaming(
+                        client,
+                        url,
+                        headers,
+                        payload,
+                        on_content,
+                        idle_timeout_s=STREAM_IDLE_TIMEOUT_S,
+                    )
                 response = current_response
                 ai_diagnostics.response_received(
                     response,
@@ -505,6 +610,11 @@ class OpenAIChatClient:
                     event_id=event_id,
                     secret=headers["Authorization"].removeprefix("Bearer "),
                 )
+        except ModelCallError as exc:
+            # Raised while reading the stream (idle timeout, malformed chunk):
+            # record that reason instead of ``cancelled``.
+            failure = exc.reason
+            raise
         except httpx.TimeoutException:
             # httpx's own timeout can fire just before the task deadline.
             logger.info("model provider timed out")
@@ -529,7 +639,9 @@ class OpenAIChatClient:
         assert current_response is not None
         return current_response
 
-    async def _send_pool(self, payload, timeout_s, usage_key, usage_task, pool):
+    async def _send_pool(
+        self, payload, timeout_s, usage_key, usage_task, pool, on_content=None
+    ):
         attempted = set()
         response = None
         for attempt in range(1, min(len(pool), 3) + 1):
@@ -546,6 +658,7 @@ class OpenAIChatClient:
                 usage_key,
                 usage_task,
                 attempt,
+                on_content,
             )
             if response.status_code not in {429, 402}:
                 return response
@@ -564,6 +677,135 @@ class OpenAIChatClient:
             return response
         ai_diagnostics.emit("server_key_pool_exhausted")
         raise ModelCallError(503, reason="no_healthy_server_key")
+
+
+async def _post_streaming(
+    client: httpx.AsyncClient,
+    url: str,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    on_content: ContentSink,
+    *,
+    idle_timeout_s: float = STREAM_IDLE_TIMEOUT_S,
+) -> httpx.Response:
+    """POST with ``stream: true``; return a response shaped like a normal completion.
+
+    An error status is read in full and returned as-is, so retries and key
+    rotation see the same response as without streaming.
+
+    A provider that sends no headers (or stalls inside an error body) for
+    ``idle_timeout_s`` raises ``ModelTimeoutError``, like a stall between chunks.
+    """
+    request = client.build_request("POST", url, headers=headers, json=payload)
+    streamed: httpx.Response | None = None
+    try:
+        try:
+            async with asyncio.timeout(idle_timeout_s):
+                streamed = await client.send(request, stream=True)
+                if streamed.status_code >= 400:
+                    await streamed.aread()
+                    return streamed
+        except TimeoutError:
+            logger.info("model provider did not start responding")
+            raise ModelTimeoutError() from None
+        return await _collect_stream(
+            streamed, on_content, idle_timeout_s=idle_timeout_s
+        )
+    finally:
+        if streamed is not None:
+            await streamed.aclose()
+
+
+async def _collect_stream(
+    response: httpx.Response,
+    on_content: ContentSink,
+    *,
+    idle_timeout_s: float = STREAM_IDLE_TIMEOUT_S,
+) -> httpx.Response:
+    """Read OpenAI-style ``chat.completion.chunk`` events into one completion.
+
+    Each content delta is passed to ``on_content`` as soon as it arrives. The
+    result carries the joined content, the last finish reason, the provider's
+    usage and any error object, so the rest of the client (validation, AI usage
+    records, diagnostics) handles it exactly like a non-streamed response.
+
+    Nothing arriving for ``idle_timeout_s`` (keep-alive comments count as
+    activity) raises ``ModelTimeoutError``; the overall cap is applied by the
+    caller. A body that is not an event stream (a provider that ignores
+    ``stream: true``) raises ``ModelCallError`` with reason ``NOT_A_STREAM``.
+    """
+    if response.headers.get("content-type", "").startswith("application/json"):
+        raise ModelCallError(response.status_code, reason=NOT_A_STREAM)
+    content: list[str] = []
+    refusal: list[str] = []
+    body: dict[str, Any] = {}
+    finish_reason = None
+    lines = response.aiter_lines().__aiter__()
+    while True:
+        try:
+            line = await asyncio.wait_for(lines.__anext__(), idle_timeout_s)
+        except StopAsyncIteration:
+            break
+        except TimeoutError:
+            logger.info("model provider stream idle")
+            raise ModelTimeoutError() from None
+        # Blank lines separate events; ":" lines are keep-alive comments.
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        try:
+            chunk = json.loads(data)
+        except ValueError:
+            raise ModelCallError(
+                response.status_code, reason="invalid_stream_chunk"
+            ) from None
+        if not isinstance(chunk, dict):
+            raise ModelCallError(response.status_code, reason="invalid_stream_chunk")
+        for key in ("id", "model", "provider", "usage", "error"):
+            if chunk.get(key) is not None:
+                body[key] = chunk[key]
+        choices = chunk.get("choices")
+        choice = (
+            choices[0]
+            if isinstance(choices, list) and choices and isinstance(choices[0], dict)
+            else {}
+        )
+        if choice.get("finish_reason") is not None:
+            finish_reason = choice["finish_reason"]
+        delta = choice.get("delta")
+        if not isinstance(delta, dict):
+            continue
+        if isinstance(delta.get("refusal"), str):
+            refusal.append(delta["refusal"])
+        piece = delta.get("content")
+        if isinstance(piece, str) and piece:
+            content.append(piece)
+            await on_content(piece)
+    body["choices"] = [
+        {
+            "index": 0,
+            "message": {
+                "role": "assistant",
+                "content": "".join(content),
+                "refusal": "".join(refusal) or None,
+            },
+            "finish_reason": finish_reason,
+        }
+    ]
+    return httpx.Response(response.status_code, json=body, request=response.request)
+
+
+def _raise_stream_error(response: httpx.Response) -> None:
+    """A provider can report a failure inside a 200 stream instead of a status."""
+    error = response.json().get("error")
+    if not error:
+        return
+    code = error.get("code") if isinstance(error, dict) else None
+    status = code if type(code) is int and 400 <= code <= 599 else None
+    logger.info("model provider stream error %s", status)
+    raise ModelCallError(status, reason="provider_error")
 
 
 def _retry_delay(response: httpx.Response) -> float | None:
