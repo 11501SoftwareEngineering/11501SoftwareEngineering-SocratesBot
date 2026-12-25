@@ -727,7 +727,7 @@ export default {
     title: 'Configuración de la actividad',
     courseDescription: 'Descripción del curso',
     descriptionPlaceholder:
-      'Indica un tema para explorar, por ejemplo, el desperdicio de comida en el comedor escolar. Puedes añadir opciones, dilemas o contexto.',
+      'Describe con detalle la situación, las opciones, sus consecuencias y la pregunta que quieres que explore el alumnado.\n\nEjemplo: El dilema del tranvía\nUn tranvía sin control se dirige hacia cinco trabajadores. Puedes accionar una palanca para desviarlo a otra vía donde hay un trabajador. No hay tiempo para avisarles.\n¿Accionarías la palanca? Pide al alumnado que valore si se justifica poner en peligro a una persona para salvar a cinco.',
     descriptionRequired: 'Escribe una descripción del curso',
     generating: 'La IA está preparando la configuración, espera un momento…',
     generate: 'Generar configuración',

@@ -735,7 +735,7 @@ export default {
     title: 'Aktivität einrichten',
     courseDescription: 'Kursbeschreibung',
     descriptionPlaceholder:
-      'Beschreiben Sie das Thema, etwa Lebensmittelverschwendung beim Schulessen. Ergänzen Sie bei Bedarf mögliche Ansätze, Zielkonflikte oder den Hintergrund.',
+      'Beschreiben Sie die Situation, die Handlungsoptionen, ihre Folgen und die Leitfrage möglichst genau.\n\nBeispiel: Das Weichenproblem\nEine außer Kontrolle geratene Straßenbahn fährt auf fünf Arbeiter zu. Mit einem Hebel können Sie sie auf ein Gleis mit einem Arbeiter umleiten. Niemand kann rechtzeitig gewarnt werden.\nWürden Sie den Hebel ziehen? Lassen Sie die Lernenden abwägen, ob es gerechtfertigt ist, einen Menschen zu gefährden, um fünf zu retten.',
     descriptionRequired: 'Bitte Kursbeschreibung eingeben',
     generating: 'Die KI erstellt die Einrichtung der Aktivität. Bitte warten…',
     generate: 'Einrichtung erzeugen',

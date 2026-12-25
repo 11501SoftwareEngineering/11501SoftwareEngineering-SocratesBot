@@ -727,7 +727,7 @@ export default {
     title: 'Configuration de l’activité',
     courseDescription: 'Description du cours',
     descriptionPlaceholder:
-      'Indiquez un sujet à explorer, par exemple le gaspillage à la cantine. Vous pouvez préciser les options à comparer, les compromis ou le contexte.',
+      'Décrivez en détail la situation, les choix possibles, leurs conséquences et la question à explorer.\n\nExemple : le dilemme du tramway\nUn tramway hors de contrôle fonce vers cinq ouvriers. Vous pouvez actionner un levier pour le dévier vers une voie où se trouve un ouvrier. Il est trop tard pour les avertir.\nActionneriez-vous le levier ? Invitez les élèves à réfléchir à la responsabilité de mettre une personne en danger pour en sauver cinq.',
     descriptionRequired: 'Saisissez la description du cours',
     generating: 'L’IA prépare la configuration de l’activité. Veuillez patienter…',
     generate: 'Générer la configuration',

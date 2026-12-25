@@ -722,7 +722,7 @@ export default {
     title: 'Activity settings',
     courseDescription: 'Course description',
     descriptionPlaceholder:
-      'Enter a topic for students to explore, such as food waste at school lunch. You can add options to compare, trade-offs, or relevant context.',
+      'Describe the activity in detail. Include the situation, the choices, their consequences and the question you want students to explore.\n\nExample: The trolley problem\nA runaway trolley is heading toward five workers. You can pull a lever to divert it onto a track where one worker stands. There is no time to warn anyone.\nWould you pull the lever? Ask students to weigh saving more lives against putting one person in danger and explain what might change their choice.',
     descriptionRequired: 'Please enter a course description',
     generating: 'AI is preparing the activity settings, please wait…',
     generate: 'Generate settings',

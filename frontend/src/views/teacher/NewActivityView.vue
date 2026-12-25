@@ -134,6 +134,7 @@ const turnOptions = computed(() =>
         :maxlength="LONG_TEXT_MAX"
         :error="descriptionError"
         :disabled="create.isPending.value"
+        :rows="7"
         :placeholder="t('setup.descriptionPlaceholder')"
       />
       <p
