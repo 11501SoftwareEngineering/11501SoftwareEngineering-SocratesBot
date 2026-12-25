@@ -46,6 +46,11 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
 
+      # Report only (#398): a finding marks this step, not the job.
+      - name: Audit production dependencies for known vulnerabilities
+        continue-on-error: true
+        run: pnpm audit --prod
+
       - name: Lint (oxlint + ESLint)
         run: |
           pnpm exec oxlint .

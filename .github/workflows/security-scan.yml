@@ -1,0 +1,159 @@
+# Report only (#398): findings go to the Security tab and never fail a job.
+# A red job here means the scanner itself broke.
+#
+# Scanners run from digest-pinned images. Logs of this public repository are
+# public, so the jobs upload SARIF instead of printing findings.
+name: Security Scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 19 * * 0" # Monday 03:17 Asia/Taipei
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-scan-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  SEMGREP_IMAGE: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  HADOLINT_IMAGE: hadolint/hadolint:v2.17.0@sha256:fcfb13bca1f605f3eb57d6afe57feb3451d1d4cbdfee1d3bdeeb3e7275b0f569
+  ZIZMOR_IMAGE: ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
+
+jobs:
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan source code
+        run: |
+          docker run --rm --volume "${PWD}:/src" --workdir /src "${SEMGREP_IMAGE}" \
+            semgrep scan --metrics=off --quiet \
+              --config p/python --config p/fastapi \
+              --config p/javascript --config p/typescript \
+              --config p/secrets \
+              --sarif --output semgrep.sarif
+
+      - name: Upload results
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+  config:
+    name: Dockerfile, Compose and workflow config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan with Trivy, hadolint and zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir sarif
+          docker run --rm --volume "${PWD}:/src" --workdir /src "${TRIVY_IMAGE}" \
+            config --quiet --format sarif --output sarif/trivy-config.sarif .
+          docker run --rm --volume "${PWD}:/src:ro" --workdir /src "${HADOLINT_IMAGE}" \
+            hadolint --no-fail --format sarif backend/Dockerfile frontend/Dockerfile \
+            > sarif/hadolint.sarif
+          docker run --rm --env GH_TOKEN --volume "${PWD}:/src:ro" --workdir /src \
+            "${ZIZMOR_IMAGE}" --quiet --format sarif .github > sarif/zizmor.sarif
+
+      - name: Upload Trivy results
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: sarif/trivy-config.sarif
+          category: trivy-config
+
+      - name: Upload hadolint results
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: sarif/hadolint.sarif
+          category: hadolint
+
+      - name: Upload zizmor results
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: sarif/zizmor.sarif
+          category: zizmor
+
+  images:
+    name: Trivy image (${{ matrix.image }})
+    # The quality workflows already build both images on pull requests.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [backend, frontend]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and scan image
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          docker build --build-arg VITE_API_BASE_URL=https://squicrates.ntnu.cc \
+            --tag "scan-${IMAGE}" "${IMAGE}"
+          docker save "scan-${IMAGE}" --output image.tar
+          docker run --rm --volume "${PWD}:/work" --workdir /work "${TRIVY_IMAGE}" \
+            image --quiet --input image.tar --scanners vuln --ignore-unfixed \
+            --severity HIGH,CRITICAL --format sarif --output image.sarif
+
+      - name: Upload results
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: image.sarif
+          category: trivy-image-${{ matrix.image }}
+
+  zap:
+    name: OWASP ZAP baseline
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan a disposable copy of the site
+        run: bash scripts/zap-baseline.sh zap-report
+
+      - name: Upload report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-report
+          path: zap-report
+          retention-days: 30
