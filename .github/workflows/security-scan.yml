@@ -56,7 +56,7 @@ jobs:
           category: semgrep
 
   config:
-    name: Dockerfile, Compose and workflow config
+    name: Dockerfile and workflow config
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
