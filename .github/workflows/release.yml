@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to publish, for example v0.3.0. Run this workflow from that tag.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Verify the release tag
+    if: github.repository == '11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.verify.outputs.tag }}
+      version: ${{ steps.verify.outputs.version }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check that the workflow runs from the tag's commit
+        id: verify
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-$REF_NAME}"
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::${tag} is not a version tag such as v1.2.3" >&2
+            exit 1
+          fi
+          git fetch --force --tags origin
+          if ! git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+            echo "::error::tag ${tag} does not exist" >&2
+            exit 1
+          fi
+          tag_commit="$(git rev-parse "refs/tags/${tag}^{commit}")"
+          if [ "$(git rev-parse HEAD)" != "$tag_commit" ]; then
+            echo "::error::run this workflow from ${tag}; HEAD is not the commit that ${tag} points to" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$tag_commit" origin/main; then
+            echo "::error::${tag} is not on main" >&2
+            exit 1
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  backend:
+    name: Backend quality
+    needs: tag
+    uses: ./.github/workflows/backend-quality.yml
+
+  frontend:
+    name: Frontend quality
+    needs: tag
+    uses: ./.github/workflows/frontend-quality.yml
+
+  image:
+    name: Publish ${{ matrix.image }}
+    needs: [tag, backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: socrates-backend
+            context: backend
+          - image: socrates-frontend
+            context: frontend
+            build-args: |
+              VITE_API_BASE_URL=https://squicrates.ntnu.cc
+              VITE_USE_MOCK=false
+              VITE_GRAFANA_URL=/grafana/
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.tag.outputs.tag }}
+
+      - name: Build and push image
+        uses: ./.github/actions/docker-image
+        with:
+          image: ${{ matrix.image }}
+          context: ${{ matrix.context }}
+          version: ${{ needs.tag.outputs.version }}
+          build-args: ${{ matrix.build-args }}
+          push: "true"

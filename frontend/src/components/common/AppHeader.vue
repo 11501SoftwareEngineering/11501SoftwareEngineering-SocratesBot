@@ -20,12 +20,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useAdminMenu } from '@/composables/useAdminMenu'
 import { usePasswordDialog } from '@/composables/usePasswordDialog'
-import { vPress } from '@/composables/useTactile'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
 
@@ -37,6 +37,9 @@ const passwordDialog = usePasswordDialog()
 
 /** 管理員頁面（/admin 底下）才有左側選單的開關 */
 const adminMenu = useAdminMenu()
+// 手機上頁首只放「登入」（很多網站的手機版都這樣做：註冊從登入頁的按鈕進去），窄螢幕（尤其西文、德文）才放得下；
+// 登入、註冊頁本身的表單已經有連到另一頁的按鈕，手機上頁首就連「登入」也不放
+const onAuthPage = computed(() => route.name === 'Login' || route.name === 'Register')
 const inAdmin = computed(() => route.matched[0]?.path === '/admin')
 
 const role = computed(() => (authStore.isAuthenticated ? authStore.userRole : null))
@@ -98,7 +101,7 @@ const menuItemClass =
       </Button>
       <RouterLink
         :to="homeLink"
-        class="flex w-fit items-center gap-2.5 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        class="touch-target flex w-fit items-center gap-2.5 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         <AppLogo :size="42" class="rounded-md" />
         <span class="whitespace-nowrap font-heading text-h1-title text-foreground max-sm:hidden">{{
@@ -109,9 +112,9 @@ const menuItemClass =
       <div class="flex min-w-0 flex-1 items-center justify-end gap-3">
         <LanguageSwitcher />
 
+        <!-- 選單按鈕不加 v-press：按鈕縮放回彈時，跟著它定位的選單會一起抖 -->
         <DropdownMenu v-if="authStore.user">
           <DropdownMenuTrigger
-            v-press
             class="min-w-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             :aria-label="t('header.openAccountMenu')"
           >
@@ -121,6 +124,14 @@ const menuItemClass =
             align="end"
             class="flex min-w-[136px] flex-col gap-1 rounded-2xl border-0 bg-border p-2 shadow-none"
           >
+            <!-- 手機上頁首只有頭像：登入的是誰改在這裡顯示 -->
+            <DropdownMenuLabel class="px-2 py-1 sm:hidden">
+              <p class="max-w-48 truncate text-body-lg text-foreground">
+                {{ authStore.user.name }}
+              </p>
+              <p class="text-body font-normal text-muted-foreground">{{ roleLabel }}</p>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator class="mx-0 my-0 h-px bg-muted-foreground/40 sm:hidden" />
             <template v-for="(item, i) in menuItems" :key="item.key">
               <DropdownMenuSeparator v-if="i > 0" class="mx-0 my-0 h-px bg-muted-foreground/40" />
               <DropdownMenuItem v-if="item.to" as-child :class="menuItemClass">
@@ -133,8 +144,8 @@ const menuItemClass =
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <div v-else class="flex items-center gap-1">
-          <Button as-child variant="ghost">
+        <div v-else class="flex items-center gap-1" :class="onAuthPage && 'max-sm:hidden'">
+          <Button as-child variant="ghost" class="max-sm:hidden">
             <RouterLink :to="{ name: 'Register' }">{{ t('header.register') }}</RouterLink>
           </Button>
           <Button as-child variant="secondary">

@@ -538,7 +538,7 @@ async def send_reply(
         )
     except ReplyRejected as exc:
         raise _rejected(exc) from exc
-    api_key = await course_api_key(db, topic.course_id)
+    api_key = await course_api_key(db, topic.course_id, topic_id=topic.id)
     _hold(session_id)
     try:
         return await _ask_and_store(

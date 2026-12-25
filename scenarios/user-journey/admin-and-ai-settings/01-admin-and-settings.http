@@ -1,0 +1,489 @@
+# ============================================
+# Case 1: Teacher accounts, AI settings and admin refusals
+# ============================================
+# The admin creates a teacher account. The teacher changes the one-time password
+# and sets a default model. The admin resets the password, renames the account
+# and deletes it. Students and teachers are refused on the admin endpoints. No
+# model is called (spec: admin and AI settings sections).
+#
+# The admin account comes from the journey's .env. It is a configured super admin.
+# The requests form one chain in file order; the last one checks the deletion.
+
+# @import ../shared/common.http
+
+###
+
+# ============================================
+# The admin signs in
+# ============================================
+# @name adminLogin
+POST {{BASE_URL}}/auth/login
+Content-Type: application/json
+
+{
+    "account_id": "{{ADMIN_ACCOUNT_ID}}",
+    "password": "{{ADMIN_PASSWORD}}"
+}
+
+{{
+    test.status(200);
+
+    const { ok } = require('assert');
+
+    exports.adminToken = response.headers['authorization'];
+    ok(exports.adminToken, 'admin access token');
+}}
+
+###
+
+# The account list counts every role.
+# @name listTeachers
+# @ref adminLogin
+GET {{BASE_URL}}/admin/users?role=TEACHER
+Authorization: {{adminToken}}
+
+{{
+    test.status(200);
+
+    const { ok } = require('assert');
+
+    const data = JSON.parse(response.body);
+    ok(Array.isArray(data.items), 'items is a list');
+    ok('USER' in data.counts && 'TEACHER' in data.counts && 'ADMIN' in data.counts, 'counts per role');
+}}
+
+###
+
+# The per-teacher AI usage lists every teacher, with or without usage.
+# @name adminAiTeachers
+# @ref listTeachers
+GET {{BASE_URL}}/admin/ai/teachers
+Authorization: {{adminToken}}
+
+{{
+    test.status(200);
+
+    const { ok } = require('assert');
+
+    const rows = JSON.parse(response.body);
+    ok(Array.isArray(rows), 'one row per teacher');
+    ok(rows.every((r) => r.teacher && r.teacher.id && 'request_count' in r), 'rows carry usage fields');
+}}
+
+###
+
+# The event list is paged, and its stats cover the whole filter.
+# @name adminAiEvents
+# @ref adminAiTeachers
+GET {{BASE_URL}}/admin/ai/events?page=1&page_size=5
+Authorization: {{adminToken}}
+
+{{
+    test.status(200);
+
+    const { ok } = require('assert');
+
+    const data = JSON.parse(response.body);
+    ok(Array.isArray(data.items) && typeof data.total === 'number', 'paged events');
+    ok('request_count' in data.stats, 'stats for the whole filter');
+}}
+
+###
+
+# A start date after the end date is refused.
+# @name adminAiRangeRefused
+# @ref adminAiEvents
+GET {{BASE_URL}}/admin/ai/events?start=2027-01-02&end=2027-01-01
+Authorization: {{adminToken}}
+
+?? status == 422
+
+###
+
+# ============================================
+# The admin creates a teacher
+# ============================================
+# Creating an account returns a one-time password and sets must_change_password.
+# @name createTeacher
+# @ref adminAiRangeRefused
+{{
+    exports.teacherAccount = `scn-adm-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}}
+POST {{BASE_URL}}/admin/users
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{teacherAccount}}",
+    "name": "Scenario Teacher",
+    "role": "TEACHER"
+}
+
+{{
+    test.status(200);
+
+    const { equal, ok } = require('assert');
+
+    const data = JSON.parse(response.body);
+    equal(data.account_id, teacherAccount);
+    equal(data.role, 'TEACHER');
+    ok(data.password, 'one-time password');
+    exports.initialPassword = data.password;
+}}
+
+###
+
+# An existing account name is refused.
+# @name createDuplicateTeacher
+# @ref createTeacher
+POST {{BASE_URL}}/admin/users
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{teacherAccount}}",
+    "name": "Scenario Teacher again",
+    "role": "TEACHER"
+}
+
+?? status == 400
+
+###
+
+# Only USER and TEACHER can be created here.
+# @name createAdminRoleRefused
+# @ref createDuplicateTeacher
+POST {{BASE_URL}}/admin/users
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+    "account_id": "scn-adm-role-check",
+    "name": "Scenario Admin Role",
+    "role": "ADMIN"
+}
+
+?? status == 422
+
+###
+
+# @name findTeacher
+# @ref createAdminRoleRefused
+GET {{BASE_URL}}/admin/users?role=TEACHER&q={{teacherAccount}}
+Authorization: {{adminToken}}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    const match = JSON.parse(response.body).items.find((u) => u.account_id === teacherAccount);
+    equal(match.role, 'TEACHER');
+    exports.teacherUserId = match.id;
+}}
+
+###
+
+# ============================================
+# The teacher changes the one-time password
+# ============================================
+# @name teacherFirstLogin
+# @ref findTeacher
+POST {{BASE_URL}}/auth/login
+Content-Type: application/json
+
+{
+    "account_id": "{{teacherAccount}}",
+    "password": "{{initialPassword}}"
+}
+
+{{
+    test.status(200);
+
+    exports.teacherFirstToken = response.headers['authorization'];
+}}
+
+###
+
+# @name teacherChangesPassword
+# @ref teacherFirstLogin
+{{
+    exports.teacherNewPassword = 'scenario-teacher-2';
+}}
+PUT {{BASE_URL}}/auth/password
+Authorization: {{teacherFirstToken}}
+Content-Type: application/json
+
+{
+    "old_password": "{{initialPassword}}",
+    "new_password": "{{teacherNewPassword}}"
+}
+
+?? status == 200
+
+###
+
+# @name teacherNewLogin
+# @ref teacherChangesPassword
+POST {{BASE_URL}}/auth/login
+Content-Type: application/json
+
+{
+    "account_id": "{{teacherAccount}}",
+    "password": "{{teacherNewPassword}}"
+}
+
+{{
+    test.status(200);
+
+    const { deepEqual, equal } = require('assert');
+
+    const data = JSON.parse(response.body);
+    deepEqual(data.role, ['TEACHER']);
+    equal(data.must_change_password, false);
+    exports.teacherToken = response.headers['authorization'];
+}}
+
+###
+
+# ============================================
+# The teacher's AI settings
+# ============================================
+# Nothing is configured yet. Reading the settings changes nothing.
+# @name teacherReadsAiSettings
+# @ref teacherNewLogin
+GET {{BASE_URL}}/users/me/ai/settings
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { equal, ok } = require('assert');
+
+    const data = JSON.parse(response.body);
+    equal(data.configured, false);
+    ok('default_model' in data, 'default_model is reported');
+}}
+
+###
+
+# The monthly usage always lists the four stages, even with no usage.
+# @name teacherReadsUsage
+# @ref teacherReadsAiSettings
+GET {{BASE_URL}}/users/me/ai/usage
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { deepEqual } = require('assert');
+
+    const data = JSON.parse(response.body);
+    deepEqual(data.by_stage.map((s) => s.stage), ['setup', 'dialogue', 'report', 'summary']);
+}}
+
+###
+
+# @name setModelUnknown
+# @ref teacherReadsUsage
+PATCH {{BASE_URL}}/users/me/ai/model
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "model_id": "no-such-model"
+}
+
+?? status == 422
+
+###
+
+# The default model is chosen from the catalog.
+# @name catalogForTeacher
+# @ref setModelUnknown
+GET {{BASE_URL}}/inquiry-models
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    exports.knownModelId = JSON.parse(response.body)[0].model_id;
+}}
+
+###
+
+# @name setModelKnown
+# @ref catalogForTeacher
+PATCH {{BASE_URL}}/users/me/ai/model
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "model_id": "{{knownModelId}}"
+}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    equal(JSON.parse(response.body).default_model.id, knownModelId);
+}}
+
+###
+
+# @name settingsShowModel
+# @ref setModelKnown
+GET {{BASE_URL}}/users/me/ai/settings
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    equal(JSON.parse(response.body).default_model.id, knownModelId);
+}}
+
+###
+
+# ============================================
+# Students and teachers are refused on the admin endpoints
+# ============================================
+# @name studentReadsSettingsRefused
+# @ref settingsShowModel
+# @ref loginStudentA
+GET {{BASE_URL}}/users/me/ai/settings
+Authorization: {{studentAToken}}
+
+?? status == 403
+
+###
+
+# @name studentListsAccountsRefused
+# @ref studentReadsSettingsRefused
+GET {{BASE_URL}}/admin/users
+Authorization: {{studentAToken}}
+
+?? status == 403
+
+###
+
+# @name teacherListsAccountsRefused
+# @ref studentListsAccountsRefused
+GET {{BASE_URL}}/admin/users
+Authorization: {{teacherToken}}
+
+?? status == 403
+
+###
+
+# @name studentReadsAiTeachersRefused
+# @ref teacherListsAccountsRefused
+GET {{BASE_URL}}/admin/ai/teachers
+Authorization: {{studentAToken}}
+
+?? status == 403
+
+###
+
+# ============================================
+# The admin resets, renames and deletes the account
+# ============================================
+# A reset revokes every session of the account. The old password stops working,
+# and the reset password signs in.
+# @name resetTeacherPassword
+# @ref studentReadsAiTeachersRefused
+# @ref adminLogin
+POST {{BASE_URL}}/admin/users/{{teacherUserId}}/reset-password
+Authorization: {{adminToken}}
+
+{{
+    test.status(200);
+
+    exports.resetPassword = JSON.parse(response.body).password;
+}}
+
+###
+
+# @name oldPasswordRefused
+# @ref resetTeacherPassword
+POST {{BASE_URL}}/auth/login
+Content-Type: application/json
+
+{
+    "account_id": "{{teacherAccount}}",
+    "password": "{{teacherNewPassword}}"
+}
+
+?? status == 401
+
+###
+
+# @name loginWithResetPassword
+# @ref oldPasswordRefused
+POST {{BASE_URL}}/auth/login
+Content-Type: application/json
+
+{
+    "account_id": "{{teacherAccount}}",
+    "password": "{{resetPassword}}"
+}
+
+?? status == 200
+
+###
+
+# @name readTeacherAccount
+# @ref loginWithResetPassword
+GET {{BASE_URL}}/admin/users/{{teacherUserId}}
+Authorization: {{adminToken}}
+
+{{
+    test.status(200);
+
+    const { equal, ok } = require('assert');
+
+    const data = JSON.parse(response.body);
+    equal(data.account_id, teacherAccount);
+    ok(Array.isArray(data.courses), 'courses are listed');
+}}
+
+###
+
+# @name renameTeacher
+# @ref readTeacherAccount
+PATCH {{BASE_URL}}/admin/users/{{teacherUserId}}
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+    "name": "Renamed Scenario Teacher"
+}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    equal(JSON.parse(response.body).name, 'Renamed Scenario Teacher');
+}}
+
+###
+
+# @name deleteTeacher
+# @ref renameTeacher
+DELETE {{BASE_URL}}/admin/users/{{teacherUserId}}
+Authorization: {{adminToken}}
+
+?? status == 204
+
+###
+
+# The last request of the chain. Its name is the case's test.
+# @name teacherGoneAfterDelete
+# @ref deleteTeacher
+GET {{BASE_URL}}/admin/users/{{teacherUserId}}
+Authorization: {{adminToken}}
+
+?? status == 404

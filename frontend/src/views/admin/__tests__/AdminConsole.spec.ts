@@ -12,6 +12,7 @@ import UserDetailView from '../UserDetailView.vue'
 import UserManageView from '../UserManageView.vue'
 import {
   adminConsoleApi,
+  type AdminAiEventDetail,
   type AdminAiEventPage,
   type AdminAiTeacherRow,
   type AdminCourseDetail,
@@ -29,6 +30,7 @@ vi.mock('@/api/adminConsole', async (importOriginal) => {
     adminConsoleApi: {
       getAiTeachers: vi.fn<Api['getAiTeachers']>(),
       getAiEvents: vi.fn<Api['getAiEvents']>(),
+      getAiEvent: vi.fn<Api['getAiEvent']>(),
       getUsers: vi.fn<Api['getUsers']>(),
       getUser: vi.fn<Api['getUser']>(),
       renameUser: vi.fn<Api['renameUser']>(),
@@ -124,6 +126,7 @@ describe('管理員主控台', () => {
             { path: 'courses', name: 'AdminCourses', component: stub },
             { path: 'courses/:courseId', name: 'AdminCourse', component: stub },
             { path: 'ai', name: 'AdminAi', component: stub },
+            { path: 'incidents', name: 'AdminIncidents', component: stub },
           ],
         },
       ],
@@ -137,6 +140,7 @@ describe('管理員主控台', () => {
       '/admin/users',
       '/admin/courses',
       '/admin/ai',
+      '/admin/incidents',
     ])
     expect(wrapper.find('[aria-current="page"]').text()).toBe('帳號管理')
 
@@ -157,6 +161,7 @@ describe('管理員主控台', () => {
             { path: 'users', name: 'AdminUsers', component: stub },
             { path: 'courses', name: 'AdminCourses', component: stub },
             { path: 'ai', name: 'AdminAi', component: stub },
+            { path: 'incidents', name: 'AdminIncidents', component: stub },
           ],
         },
       ],
@@ -178,6 +183,7 @@ describe('管理員主控台', () => {
       '帳號管理',
       '課程管理',
       'AI 用量與事件',
+      'AI 事件分析',
     ])
 
     ;(links[1] as HTMLAnchorElement).click()
@@ -206,6 +212,7 @@ describe('管理員主控台', () => {
             { path: 'users', name: 'AdminUsers', component: stub },
             { path: 'courses', name: 'AdminCourses', component: stub },
             { path: 'ai', name: 'AdminAi', component: stub },
+            { path: 'incidents', name: 'AdminIncidents', component: stub },
           ],
         },
       ],
@@ -478,7 +485,6 @@ describe('管理員主控台', () => {
     request_count: 1000,
     total_tokens: 50000,
     server_cost_usd: 1.2,
-    teacher_cost_usd: 0.3,
     failed_count: 100,
     failure_rate: 0.1,
     last_used_at: '2026-12-03T02:05:00Z',
@@ -489,7 +495,6 @@ describe('管理員主控台', () => {
     request_count: 3000,
     total_tokens: null,
     server_cost_usd: 0.5,
-    teacher_cost_usd: 2,
     failed_count: 0,
     failure_rate: 0,
     last_used_at: '2026-12-02T00:00:00Z',
@@ -500,7 +505,6 @@ describe('管理員主控台', () => {
     request_count: 0,
     total_tokens: 0,
     server_cost_usd: 0,
-    teacher_cost_usd: 0,
     failed_count: 0,
     failure_rate: null,
     last_used_at: null,
@@ -523,32 +527,68 @@ describe('管理員主控台', () => {
         total_tokens: null,
         cost_usd: null,
       },
+      {
+        id: 'e2',
+        started_at: '2026-12-03T02:00:00Z',
+        teacher: wang.teacher,
+        course: { id: 'c2', name: '物理' },
+        stage: 'report',
+        task: 'personal_report',
+        model_id: 'openai/gpt-6-luna',
+        credential_source: 'teacher',
+        status: 'success',
+        error_reason: null,
+        http_status: 200,
+        latency_ms: 900,
+        total_tokens: 777,
+        cost_usd: null,
+      },
+      {
+        id: 'e3',
+        started_at: '2026-12-03T01:55:00Z',
+        teacher: lin.teacher,
+        course: { id: 'c1', name: '哲學概論' },
+        stage: 'dialogue',
+        task: 'dialogue_reply',
+        model_id: 'openai/gpt-6-luna',
+        credential_source: 'server',
+        status: 'success',
+        error_reason: null,
+        http_status: 200,
+        latency_ms: 700,
+        total_tokens: 1234,
+        cost_usd: 0.0123,
+      },
     ],
     total: 41,
     page: 1,
     page_size: 20,
     stats: {
       request_count: 41,
-      total_tokens: 12000,
+      teacher_tokens: 3000,
+      server_tokens: 12000,
       server_cost_usd: 0.25,
-      teacher_cost_usd: 0,
       failed_count: 20,
       failure_rate: 0.5,
     },
   }
   const names = (w: VueWrapper) => w.findAll('tbody tr').map((r) => r.find('th').text())
 
-  it('AI 頁分頁一：每位老師一列，沒設定 API 的有提示，預設依系統 key 成本排序', async () => {
+  it('AI 頁分頁一：每位老師一列，成本只算系統 key，沒設定 API 的有提示，預設依系統 key 成本排序', async () => {
     vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([chen, wang, lin])
     const w = await mountAt('/admin/ai', AiUsageView)
     expect(adminConsoleApi.getAiTeachers).toHaveBeenCalledWith({})
     expect(names(w)).toEqual(['lin', 'wang', 'chen'])
     const [linRow, , chenRow] = w.findAll('tbody tr')
     expect(linRow!.text()).toContain('US$1.20')
-    expect(linRow!.text()).toContain('US$0.30')
+    expect(linRow!.text()).toContain('50,000')
+    expect(linRow!.find('[data-testid="own-key"]').text()).toBe('已設定')
+    // 老師自有 key 的花費不給管理員看
+    expect(w.find('[data-testid="sort-teacher_cost_usd"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('自有 key 成本')
     expect(linRow!.text()).toContain('10%')
     expect(linRow!.text()).toContain('2026-12-03 10:05')
-    expect(chenRow!.text()).toContain('尚未設定 API')
+    expect(chenRow!.find('[data-testid="own-key"]').text()).toBe('尚未設定 API')
     expect(w.find('a[href="/admin/users/t1"]').exists()).toBe(false)
     expect(
       w
@@ -573,13 +613,17 @@ describe('管理員主控台', () => {
     await flushPromises()
     expect(router.currentRoute.value.query).toMatchObject({ sort: 'request_count', dir: 'asc' })
     expect(names(w)).toEqual(['chen', 'lin', 'wang'])
-    // wang 的總 tokens 不明：升冪、降冪都排最後
+    // wang 的 tokens 不明：升冪、降冪都排最後
     await w.find('[data-testid="sort-total_tokens"]').trigger('click')
     await flushPromises()
     expect(names(w).slice(-1)[0]).toBe('wang')
     await w.find('[data-testid="sort-total_tokens"]').trigger('click')
     await flushPromises()
     expect(names(w).slice(-1)[0]).toBe('wang')
+    // 依有沒有設定自己的 API key 排序：沒設定的在最後
+    await w.find('[data-testid="sort-api_key_configured"]').trigger('click')
+    await flushPromises()
+    expect(names(w).slice(-1)[0]).toBe('chen')
   })
 
   it('AI 頁分頁一：日期篩選寫進網址並帶給 API', async () => {
@@ -622,27 +666,34 @@ describe('管理員主控台', () => {
     expect(inverted).toEqual([])
   })
 
-  it('AI 頁分頁一：老師移除自己的 key 但成本不明時顯示「—」，不說沒設定', async () => {
-    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([
-      { ...chen, request_count: 3, teacher_cost_usd: null },
-    ])
-    const w = await mountAt('/admin/ai', AiUsageView)
-    expect(w.find('tbody tr').text()).not.toContain('尚未設定 API')
-  })
-
   it('AI 頁分頁二：事件列表顯示失敗原因、課程連結和跟著篩選的統計', async () => {
     vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin, wang])
     vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
     const w = await mountAt('/admin/ai?tab=events', AiUsageView)
     expect(adminConsoleApi.getAiEvents).toHaveBeenCalledWith({ page: 1, page_size: 20 })
     expect(w.find('[data-testid="stat-requests"]').text()).toBe('41')
+    // tokens 依 key 分開；成本只有系統 key
+    expect(w.find('[data-testid="stat-teacherTokens"]').text()).toBe('3,000')
+    expect(w.find('[data-testid="stat-serverTokens"]').text()).toBe('12,000')
+    expect(w.find('[data-testid="stat-tokens"]').exists()).toBe(false)
     expect(w.find('[data-testid="stat-serverCost"]').text()).toBe('US$0.25')
+    expect(w.find('[data-testid="stat-teacherCost"]').exists()).toBe(false)
+    // 老師自有 key 的呼叫：tokens 照常顯示，成本格留白；不顯示用的是哪一種 key
+    expect(w.find('[data-testid="cost-e2"]').text()).toBe('')
+    expect(w.find('[data-testid="cost-e3"]').text()).toBe('US$0.0123')
+    expect(w.find('thead').text()).not.toContain('Key')
+    expect(w.findAll('tbody tr')[1]!.text()).toContain('777')
+    expect(w.findAll('tbody tr')[2]!.text()).toContain('1,234')
     expect(w.find('[data-testid="stat-failureRate"]').text()).toBe('50%')
     expect(w.find('[data-testid="reason-e1"]').text()).toBe('HTTP 429')
     expect(w.find('tbody tr').text()).toContain('2026-12-03 10:05')
     expect(w.find('tbody tr').text()).toContain('1.8 s')
     // 老師顯示帳號；老師和課程只顯示文字，不連到帳號或課程管理
     expect(w.find('tbody tr').findAll('td')[1]!.text()).toBe(eventPage.items[0]!.teacher.account_id)
+    expect(w.find('tbody a[href^="/admin/users"]').exists()).toBe(false)
+    expect(w.find('tbody a[href^="/admin/courses"]').exists()).toBe(false)
+    // 表格不顯示活動，也不連到學生的對話
+    expect(w.find('thead').text()).not.toContain('活動')
     expect(w.find('tbody a').exists()).toBe(false)
   })
 
@@ -886,5 +937,77 @@ describe('管理員主控台', () => {
     const memberCells = members!.findAll('tbody th, tbody td').map((c) => c.text())
     expect(memberCells).toEqual(['王小明', 'stu1', '學生', '2026-11-02', '退出'])
     expect(w.find('a[href="/admin/users/u1"]').exists()).toBe(true)
+  })
+
+  const eventDetail: AdminAiEventDetail = {
+    ...eventPage.items[0]!,
+    topic: { id: 'tp1', title: '善意的謊言' },
+    status: 'success',
+    error_reason: null,
+    http_status: 200,
+    request_json: {
+      model: 'openai/gpt-6-luna',
+      max_tokens: 1200,
+      messages: [
+        { role: 'system', content: '你是蘇格拉底式的提問者' },
+        { role: 'user', content: [{ type: 'text', text: '我覺得可以說謊' }] },
+      ],
+    },
+    response_text: JSON.stringify({
+      id: 'gen-1',
+      choices: [{ message: { content: '為什麼？' } }],
+    }),
+    response_truncated: false,
+    payload_expired: false,
+    retention_days: 30,
+  }
+
+  it('AI 頁分頁二：詳細顯示活動和原始輸入輸出 JSON，不顯示 key、不連到對話', async () => {
+    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
+    vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
+    vi.mocked(adminConsoleApi.getAiEvent).mockResolvedValue(eventDetail)
+    const w = await mountAt('/admin/ai?tab=events', AiUsageView)
+    await w.find('[data-testid="detail-e1"]').trigger('click')
+    await flushPromises()
+    expect(adminConsoleApi.getAiEvent).toHaveBeenCalledWith('e1')
+    const dialog = document.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('AI 呼叫詳細')
+    // 只顯示原始 JSON，不整理成學生畫面的樣子
+    const request = dialog.querySelector('[data-testid="request-raw"]')!.textContent!
+    expect(JSON.parse(request)).toEqual(eventDetail.request_json)
+    const response = dialog.querySelector('[data-testid="response-raw"]')!.textContent!
+    expect(JSON.parse(response)).toEqual(JSON.parse(eventDetail.response_text!))
+    expect(dialog.querySelector('[data-testid="request-message"]')).toBeNull()
+    expect(dialog.querySelector('[data-testid="response-reply"]')).toBeNull()
+    expect(dialog.querySelector('[data-testid="fact-topic"]')!.textContent?.trim()).toBe(
+      '善意的謊言',
+    )
+    // 系統 key 的呼叫照常列成本
+    expect(dialog.querySelector('[data-testid="fact-cost"]')).not.toBeNull()
+    expect(dialog.querySelector('[data-testid="fact-keySource"]')).toBeNull()
+    expect(dialog.querySelector('a[href^="/admin/sessions"]')).toBeNull()
+  })
+
+  it('AI 頁分頁二：詳細裡老師自有 key 只顯示 tokens、不列成本；原始內容過期時顯示提示', async () => {
+    vi.mocked(adminConsoleApi.getAiTeachers).mockResolvedValue([lin])
+    vi.mocked(adminConsoleApi.getAiEvents).mockResolvedValue(eventPage)
+    vi.mocked(adminConsoleApi.getAiEvent).mockResolvedValue({
+      ...eventDetail,
+      ...eventPage.items[1]!,
+      request_json: null,
+      response_text: null,
+      payload_expired: true,
+      retention_days: 30,
+    })
+    const w = await mountAt('/admin/ai?tab=events', AiUsageView)
+    await w.find('[data-testid="detail-e2"]').trigger('click')
+    await flushPromises()
+    const dialog = document.querySelector('[role="dialog"]')!
+    expect(dialog.querySelector('[data-testid="fact-tokens"]')!.textContent?.trim()).toBe('777')
+    expect(dialog.querySelector('[data-testid="fact-cost"]')).toBeNull()
+    expect(dialog.textContent).not.toContain('本人看得到')
+    expect(dialog.querySelector('[data-testid="payload-expired"]')!.textContent?.trim()).toBe(
+      '原始內容只保留 30 天，已經刪除',
+    )
   })
 })

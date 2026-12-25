@@ -145,6 +145,7 @@ export interface DbAiEvent {
   started_at: string
   teacher_id: string
   course_id: string | null
+  topic_id: string | null
   stage: UsageStage
   task: string
   model_id: string
@@ -155,6 +156,8 @@ export interface DbAiEvent {
   latency_ms: number | null
   total_tokens: number | null
   cost_usd: number | null
+  /** 原始輸入輸出還在（真後端保留 30 天；假資料裡比較舊的幾筆當作已過期） */
+  has_payload: boolean
 }
 
 export interface DbModel {
@@ -170,6 +173,7 @@ export interface DbModel {
  * 管理員 AI 事件的假資料：王老師（有自己的 key，偶爾用系統 key）、林老師（只用系統 key）；
  * 陳老師沒有課程、沒有呼叫，用來看「沒有用量也列出來」。
  * 用固定規則產生（不用 Math.random），每次重整都一樣；約每 9 小時一筆，最新的一筆還在進行中。
+ * 每筆都連到課程裡的一個活動（不記錄是哪一段學生對話）。
  */
 function seedAiEvents(): DbAiEvent[] {
   const stages: UsageStage[] = [
@@ -193,6 +197,11 @@ function seedAiEvents(): DbAiEvent[] {
   // 沒有用量的失敗（429、逾時）和有用量但輸出被拒的失敗
   const failures = ['http_429', 'timeout', 'schema_validation', 'output_truncated'] as const
   const latest = Date.UTC(2026, 8, 15, 6)
+  const topicOf: Record<string, string> = {
+    'c-phil': 't-lie',
+    'c-civic': 't-speech',
+    'c-ethic': 't-fair',
+  }
   return Array.from({ length: 90 }, (_, i): DbAiEvent => {
     const lin = i % 3 === 2
     const stage = stages[i % stages.length]!
@@ -202,11 +211,14 @@ function seedAiEvents(): DbAiEvent[] {
     const tokens = noUsage ? null : 800 + ((i * 137) % 2400)
     const source = lin || i % 4 === 0 ? 'server' : 'teacher'
     const model = MODELS[lin ? 2 : i % 7 === 0 ? 1 : 0]!
+    const courseId = lin ? 'c-ethic' : i % 2 ? 'c-phil' : 'c-civic'
     return {
       id: `ai-${i}`,
       started_at: new Date(latest - i * 9 * 3600_000).toISOString(),
       teacher_id: lin ? 'u-lin' : 'u-wang',
-      course_id: lin ? 'c-ethic' : i % 2 ? 'c-phil' : 'c-civic',
+      course_id: courseId,
+      topic_id: topicOf[courseId]!,
+      has_payload: i < 80,
       stage,
       task: tasks[stage],
       model_id: model.model_id,

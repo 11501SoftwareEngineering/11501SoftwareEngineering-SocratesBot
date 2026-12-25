@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from app.api.v1.router import api_router
 from app.core.api_paths import API_V1_PREFIX
@@ -17,15 +17,16 @@ from app.core.database import engine
 from app.core.exceptions import AuthRequired
 from app.core.metrics import setup_metrics
 from app.core.migration import run_migrations
+from app.core.presence import watch_presence
 from app.core.redis import close_redis
+from app.core.telemetry import current_trace_id, setup_telemetry, shutdown_telemetry
 from app.core.validation_errors import sanitize_validation_errors
 from app.middleware import CsrfMiddleware, RequestLoggingMiddleware
+from app.services.ai_usage import watch_payload_retention
 from app.services.attempt_lease import reclaim_open_attempts, watch_leases
 from scripts.seed.runner import run_seed_db
 
-logging.basicConfig(
-    level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s"
-)
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -39,18 +40,26 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             # No credential dump on hot reload; use `make seed` for the summary.
             await run_seed_db(print_summary=False)
     await reclaim_open_attempts()
-    watcher = asyncio.create_task(watch_leases())
+    watchers = [
+        asyncio.create_task(watch_leases()),
+        asyncio.create_task(watch_presence()),
+        asyncio.create_task(watch_payload_retention()),
+    ]
     try:
         yield
     finally:
-        watcher.cancel()
-        with suppress(asyncio.CancelledError):
-            await watcher
+        for watcher in watchers:
+            watcher.cancel()
+        for watcher in watchers:
+            with suppress(asyncio.CancelledError):
+                await watcher
         await close_redis()
         await engine.dispose()
+        shutdown_telemetry()
 
 
 app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
+setup_telemetry(app)
 
 
 @app.exception_handler(AuthRequired)
@@ -76,6 +85,29 @@ async def request_validation_handler(
         content={
             "detail": sanitize_validation_errors(jsonable_encoder(exc.errors())),
         },
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_error_handler(
+    request: Request, exc: Exception
+) -> PlainTextResponse:
+    """Log the traceback while the request span is active.
+
+    uvicorn also logs it, but after the span ends and without the trace id.
+    """
+    logger.error(
+        "unhandled %s on %s %s",
+        type(exc).__name__,
+        request.method,
+        request.url.path,
+        exc_info=exc,
+    )
+    trace_id = current_trace_id()
+    return PlainTextResponse(
+        "Internal Server Error",
+        status_code=500,
+        headers={"X-Request-ID": trace_id} if trace_id else None,
     )
 
 

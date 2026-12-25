@@ -9,9 +9,18 @@
  *   - 大螢幕在對話右邊（可以邊回答邊查），小螢幕從下方滑出；標題列的「查詢」按鈕打開／收起
  *   - 在對話裡選取文字 → 旁邊跳出「查詢」按鈕 → 打開查詢視窗並自動送出「「…」在這段對話裡是什麼意思？」
  *   - 查詢不算回合、不寫進報告；對話結束後只能看紀錄
+ * 標題右邊有「沉浸模式」按鈕（預設關，螢幕橫放才能開）：打開後訊息列表和輸入列換成 StoryMode
+ * （design-lab 12 號組合版：海底遺跡舞台、導魷 Live2D 立繪、字幕）。沉浸模式裡查詢改由舞台上的
+ * 小魷（SquidHelper，用同一組查詢 API）負責，右邊的查詢小幫手和「查詢」按鈕先收起來。
+ * 沉浸模式預設全螢幕：舞台鋪滿整個視窗；舞台選單的「縮小」改成放在頁面裡（標題列還在），選擇記在瀏覽器。
+ * 進入全螢幕時順便請瀏覽器進入真正的全螢幕（連網址列都藏起來），學生按 Esc 離開瀏覽器全螢幕時
+ * 舞台還是鋪滿視窗，不會跳回聊天畫面。
+ * 按麥克風就是連續對話（#304，useContinuousVoice）：講完停頓 1.5 秒自動送出（輸入框底下的線縮完就送），
+ * 導魷回答完自動唸出來，唸完自動再開始聽；再按一次麥克風停止。聽的時候點輸入框＝不送出、改成自己打字。
  */
 import {
   computed,
+  defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
   onMounted,
@@ -30,15 +39,21 @@ import QueryState from '@/components/common/QueryState.vue'
 import SpeakButton from '@/components/common/SpeakButton.vue'
 import SquidMascot from '@/components/common/SquidMascot.vue'
 import { RefreshIcon, SearchIcon, SpinnerIcon } from '@/components/icons'
+import ImmersiveButton from '@/components/story/ImmersiveButton.vue'
 import LookupPanel from '@/components/student/LookupPanel.vue'
 import { Button } from '@/components/ui/button'
 import { useDialogueSession } from '@/composables/useDialogueSession'
+import { useContinuousVoice } from '@/composables/useContinuousVoice'
+import { useImmersiveMode } from '@/composables/useImmersiveMode'
 import { burstParticles } from '@/composables/useParticleBurst'
 import { useSpeechInput } from '@/composables/useSpeechInput'
 import { messageEnter, scrollChatToEnd } from '@/composables/useTactile'
 import { cardClass } from '@/lib/ui'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
+
+// 沉浸模式：另外一個 chunk，打開才下載
+const StoryMode = defineAsyncComponent(() => import('@/components/story/StoryMode.vue'))
 
 const { t } = useI18n()
 const route = useRoute()
@@ -61,6 +76,7 @@ const {
   messages,
   maxTurns,
   remaining,
+  goalReached,
   status,
   finished,
   closed,
@@ -85,9 +101,31 @@ const {
   onBeforeSend: () => speech.cancel(),
 })
 
-// 捲到最下面：多一則訊息、AI 回覆每收到一段、出現結束分隔線
+// 沉浸模式：開關記在瀏覽器；螢幕是直的時候不提供，一律用聊天畫面
+const {
+  enabled: immersive,
+  available: immersiveAvailable,
+  active: immersiveActive,
+  fullscreen: immersiveFull,
+  logOpen: immersiveLog,
+} = useImmersiveMode()
+
+// 進入沉浸模式、按「全螢幕」（使用者點擊）時請瀏覽器全螢幕；瀏覽器不支援（例如 iPhone）或拒絕就只鋪滿視窗
+watch([immersive, immersiveFull], ([on, full]) => {
+  const root = document.documentElement
+  if (on && full && immersiveAvailable.value && !document.fullscreenElement) {
+    root.requestFullscreen?.()?.catch(() => {})
+  }
+})
+// 離開沉浸模式、按「縮小」、轉成直的：一起離開瀏覽器全螢幕
+watch([immersiveActive, immersiveFull], ([on, full]) => {
+  if (!(on && full) && document.fullscreenElement) document.exitFullscreen?.()?.catch(() => {})
+})
+
+// 捲到最下面：多一則訊息、AI 回覆每收到一段、出現結束分隔線（沉浸模式不用捲）
 const listEnd = useTemplateRef<HTMLElement>('listEnd')
 function scrollToBottom() {
+  if (immersiveActive.value) return
   void nextTick(() => scrollChatToEnd(listEnd.value))
 }
 watch(() => messages.value.length, scrollToBottom)
@@ -121,12 +159,43 @@ let draftBeforeSpeech = ''
 const speech = useSpeechInput({
   onText: (text) => {
     draft.value = draftBeforeSpeech ? `${draftBeforeSpeech} ${text}` : text
+    voice.heard(text)
   },
 })
-function handleMic() {
-  if (!speech.isListening.value) draftBeforeSpeech = draft.value.trim()
-  speech.toggle()
-}
+
+// 按麥克風＝連續對話：講完自動送出 → 導魷回答完自動唸 → 唸完自動再聽
+const outOfTurns = computed(() => maxTurns.value > 0 && remaining.value <= 0)
+const voice = useContinuousVoice({
+  speech: {
+    isListening: speech.isListening,
+    errorCode: speech.errorCode,
+    start: () => {
+      draftBeforeSpeech = draft.value.trim()
+      speech.start()
+    },
+    stop: speech.stop,
+    cancel: speech.cancel,
+  },
+  draft,
+  messages,
+  isStreaming,
+  canSend: computed(
+    () => !!draft.value.trim() && !isStreaming.value && !outOfTurns.value && !loading.value,
+  ),
+  canListen: computed(
+    () =>
+      !!sessionId.value &&
+      !loading.value &&
+      !loadError.value &&
+      !finished.value &&
+      !closed.value &&
+      !ending.value &&
+      !consentOpen.value &&
+      !finishOpen.value &&
+      !outOfTurns.value,
+  ),
+  send,
+})
 
 const studentName = computed(() => authStore.user?.name ?? t('common.student'))
 
@@ -224,9 +293,15 @@ function lookupSelection() {
           <!-- 靠右。查詢視窗收起時跟對話框右邊對齊（對話框最寬 1000px、置中）；打開時跟查詢視窗右邊對齊 -->
           <div
             class="ml-auto flex items-center gap-3"
-            :class="!lookupOpen && 'lg:mr-[max(0px,calc((100%-1000px)/2))]'"
+            :class="(!lookupOpen || immersiveActive) && 'lg:mr-[max(0px,calc((100%-1000px)/2))]'"
           >
+            <ImmersiveButton
+              v-if="!finished && !closed"
+              v-model="immersive"
+              :unavailable="!immersiveAvailable"
+            />
             <Button
+              v-if="!immersiveActive"
               size="sm"
               variant="secondary"
               :title="lookupOpen ? t('chat.lookup.closeLabel') : t('chat.lookup.openLabel')"
@@ -237,10 +312,11 @@ function lookupSelection() {
               <SearchIcon class="size-5" />
               {{ t('chat.lookup.open') }}
             </Button>
-            <!-- 照 Figma：主色按鈕 -->
+            <!-- Foundations：主色只給主要按鈕。提早結束不是主要動作，跟旁邊一樣用次要按鈕 -->
             <Button
               v-if="showFinishButton"
               size="sm"
+              variant="secondary"
               :disabled="isStreaming || finishEarly.isPending.value || endNow.isPending.value"
               @click="onFinishButton"
               >{{ t('chat.finishEarly') }}</Button
@@ -298,7 +374,48 @@ function lookupSelection() {
               或是校準時整份換成後端紀錄，用 id 當 key 會讓同一則訊息被當成新的而重播進場動畫。
               訊息只會往後加，位置是穩定的。TransitionGroup 預設不會對第一次渲染的歷史訊息跑 enter。
             -->
+            <StoryMode
+              v-if="immersiveActive"
+              v-model:draft="draft"
+              v-model:fullscreen="immersiveFull"
+              v-model:log-open="immersiveLog"
+              :messages="messages"
+              :is-streaming="isStreaming"
+              :ending="ending"
+              :ending-text="endingText"
+              :goal-reached="goalReached"
+              :remaining="remaining"
+              :max-turns="maxTurns"
+              :student-name="studentName"
+              :session-id="sessionId"
+              :can-input="!finished && !closed"
+              :disabled="loading || !!loadError"
+              :show-mic="speech.supported"
+              :recording="speech.isListening.value"
+              :voice-on="voice.active.value"
+              :title="topic?.title"
+              :error="immersiveFull ? sendError || speech.errorMessage.value : ''"
+              :countdown="voice.countdown.value"
+              :countdown-ms="voice.countdownMs"
+              @send="send"
+              @mic="voice.toggle"
+              @interrupt="voice.interrupt"
+            >
+              <!-- 縮小時標題列看得到，這兩顆按鈕就在那裡 -->
+              <template v-if="immersiveFull" #toolbar>
+                <Button
+                  v-if="showFinishButton"
+                  size="sm"
+                  variant="secondary"
+                  :disabled="isStreaming || finishEarly.isPending.value || endNow.isPending.value"
+                  @click="onFinishButton"
+                  >{{ t('chat.finishEarly') }}</Button
+                >
+                <ImmersiveButton v-model="immersive" />
+              </template>
+            </StoryMode>
             <TransitionGroup
+              v-else
               ref="chatLog"
               tag="ol"
               :css="false"
@@ -355,7 +472,7 @@ function lookupSelection() {
              小螢幕從下方滑出、蓋住輸入列。用 v-show：收起時保留進行中的查詢 -->
         <aside
           v-if="sessionId"
-          v-show="lookupOpen"
+          v-show="lookupOpen && !immersiveActive"
           id="chat-lookup"
           class="fixed inset-x-0 bottom-0 z-30 flex h-[70dvh] flex-col p-2 lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:h-[calc(100dvh-9rem)] lg:w-[360px] lg:shrink-0 lg:p-0"
         >
@@ -374,7 +491,7 @@ function lookupSelection() {
     <!-- 選取對話文字時跳出的「查詢」按鈕（pointerdown 先處理，免得點下去時選取就被取消） -->
     <Teleport to="body">
       <Button
-        v-if="selection && canLookup"
+        v-if="selection && canLookup && !immersiveActive"
         size="sm"
         variant="secondary"
         class="fixed z-40 -translate-x-1/2 shadow-elevated"
@@ -422,7 +539,7 @@ function lookupSelection() {
         <AppBanner type="error">{{ sendError || speech.errorMessage.value }}</AppBanner>
       </div>
       <ChatInput
-        v-if="!finished && !closed"
+        v-if="!finished && !closed && !immersiveActive"
         v-model="draft"
         :remaining="maxTurns ? remaining : undefined"
         :total="maxTurns || undefined"
@@ -430,8 +547,12 @@ function lookupSelection() {
         :disabled="loading || !!loadError"
         :show-mic="speech.supported"
         :recording="speech.isListening.value"
+        :voice-on="voice.active.value"
+        :countdown="voice.countdown.value"
+        :countdown-ms="voice.countdownMs"
         @send="send"
-        @mic="handleMic"
+        @mic="voice.toggle"
+        @interrupt="voice.interrupt"
       />
     </div>
   </div>

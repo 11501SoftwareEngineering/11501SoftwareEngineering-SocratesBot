@@ -23,6 +23,7 @@ from tests.api.v1.conftest import (
     seed_user,
     stage1_output,
 )
+from tests.conftest import messages_and_fields
 
 KEY = "sk-test-do-not-leak"
 DIALOGUE = "dialogue-do-not-leak"
@@ -349,8 +350,8 @@ def test_failed_regeneration_keeps_the_saved_inquiry(
     assert response.status_code == 503
     assert topic.inquiry_topic == "saved topic"
     recorded.assert_not_awaited()
-    assert KEY not in caplog.text
-    assert DIALOGUE not in caplog.text
+    assert KEY not in messages_and_fields(caplog)
+    assert DIALOGUE not in messages_and_fields(caplog)
     assert DIALOGUE not in response.text
 
 

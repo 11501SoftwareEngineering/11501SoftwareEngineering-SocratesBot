@@ -1,0 +1,395 @@
+{
+ "batches": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "deployment.environment.name",
+      "value": {
+       "stringValue": "development"
+      }
+     },
+     {
+      "key": "service.instance.id",
+      "value": {
+       "stringValue": "a910bb7a-1c1b-44f1-a71a-4717d6f80b25"
+      }
+     },
+     {
+      "key": "telemetry.sdk.language",
+      "value": {
+       "stringValue": "python"
+      }
+     },
+     {
+      "key": "telemetry.sdk.name",
+      "value": {
+       "stringValue": "opentelemetry"
+      }
+     },
+     {
+      "key": "telemetry.sdk.version",
+      "value": {
+       "stringValue": "1.46.1"
+      }
+     },
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "squicrates-backend"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "scope": {
+      "name": "opentelemetry.instrumentation.sqlalchemy",
+      "version": "0.67b1"
+     },
+     "spans": [
+      {
+       "traceId": "37j7L2/t/H/pduf8BMNUgw==",
+       "spanId": "AyPEsvcYts8=",
+       "parentSpanId": "Upo7x7Axxjg=",
+       "name": "connect",
+       "kind": "SPAN_KIND_CLIENT",
+       "startTimeUnixNano": "1797056207068375000",
+       "endTimeUnixNano": "1797056207070493000",
+       "attributes": [
+        {
+         "key": "net.peer.name",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "net.peer.port",
+         "value": {
+          "intValue": "55433"
+         }
+        },
+        {
+         "key": "db.name",
+         "value": {
+          "stringValue": "exemplar_e2e"
+         }
+        },
+        {
+         "key": "db.user",
+         "value": {
+          "stringValue": "postgres"
+         }
+        },
+        {
+         "key": "db.system",
+         "value": {
+          "stringValue": "postgresql"
+         }
+        }
+       ],
+       "status": {}
+      },
+      {
+       "traceId": "37j7L2/t/H/pduf8BMNUgw==",
+       "spanId": "tB4LPlcBzEA=",
+       "parentSpanId": "Upo7x7Axxjg=",
+       "name": "SELECT",
+       "kind": "SPAN_KIND_CLIENT",
+       "startTimeUnixNano": "1797056207070823000",
+       "endTimeUnixNano": "1797056207073000000",
+       "attributes": [
+        {
+         "key": "net.peer.name",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "net.peer.port",
+         "value": {
+          "intValue": "55433"
+         }
+        },
+        {
+         "key": "db.name",
+         "value": {
+          "stringValue": "exemplar_e2e"
+         }
+        },
+        {
+         "key": "db.user",
+         "value": {
+          "stringValue": "postgres"
+         }
+        },
+        {
+         "key": "db.statement",
+         "value": {
+          "stringValue": "SELECT users.id, users.account_id, users.name, users.role, users.created_at, users.updated_at \nFROM users \nWHERE users.account_id = $1::VARCHAR"
+         }
+        },
+        {
+         "key": "db.system",
+         "value": {
+          "stringValue": "postgresql"
+         }
+        },
+        {
+         "key": "db.operation",
+         "value": {
+          "stringValue": "SELECT"
+         }
+        }
+       ],
+       "status": {}
+      },
+      {
+       "traceId": "37j7L2/t/H/pduf8BMNUgw==",
+       "spanId": "+4PNj2mgNOs=",
+       "parentSpanId": "Upo7x7Axxjg=",
+       "name": "SELECT",
+       "kind": "SPAN_KIND_CLIENT",
+       "startTimeUnixNano": "1797056207073622000",
+       "endTimeUnixNano": "1797056207074866000",
+       "attributes": [
+        {
+         "key": "net.peer.name",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "net.peer.port",
+         "value": {
+          "intValue": "55433"
+         }
+        },
+        {
+         "key": "db.name",
+         "value": {
+          "stringValue": "exemplar_e2e"
+         }
+        },
+        {
+         "key": "db.user",
+         "value": {
+          "stringValue": "postgres"
+         }
+        },
+        {
+         "key": "db.statement",
+         "value": {
+          "stringValue": "SELECT languages.id, languages.code, languages.name \nFROM languages \nWHERE languages.code = $1::VARCHAR"
+         }
+        },
+        {
+         "key": "db.system",
+         "value": {
+          "stringValue": "postgresql"
+         }
+        },
+        {
+         "key": "db.operation",
+         "value": {
+          "stringValue": "SELECT"
+         }
+        }
+       ],
+       "status": {}
+      },
+      {
+       "traceId": "37j7L2/t/H/pduf8BMNUgw==",
+       "spanId": "+xZE9vhbF0Y=",
+       "parentSpanId": "Upo7x7Axxjg=",
+       "name": "INSERT",
+       "kind": "SPAN_KIND_CLIENT",
+       "startTimeUnixNano": "1797056207157485000",
+       "endTimeUnixNano": "1797056207159863000",
+       "attributes": [
+        {
+         "key": "net.peer.name",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "net.peer.port",
+         "value": {
+          "intValue": "55433"
+         }
+        },
+        {
+         "key": "db.name",
+         "value": {
+          "stringValue": "exemplar_e2e"
+         }
+        },
+        {
+         "key": "db.user",
+         "value": {
+          "stringValue": "postgres"
+         }
+        },
+        {
+         "key": "db.statement",
+         "value": {
+          "stringValue": "INSERT INTO users (id, account_id, name, role) VALUES ($1::UUID, $2::VARCHAR, $3::VARCHAR, $4::VARCHAR) RETURNING users.created_at, users.updated_at"
+         }
+        },
+        {
+         "key": "db.system",
+         "value": {
+          "stringValue": "postgresql"
+         }
+        },
+        {
+         "key": "db.operation",
+         "value": {
+          "stringValue": "INSERT"
+         }
+        }
+       ],
+       "status": {
+        "message": "invalid byte sequence for encoding \"UTF8\": 0x00",
+        "code": "STATUS_CODE_ERROR"
+       }
+      }
+     ]
+    },
+    {
+     "scope": {
+      "name": "opentelemetry.instrumentation.fastapi",
+      "version": "0.67b1"
+     },
+     "spans": [
+      {
+       "traceId": "37j7L2/t/H/pduf8BMNUgw==",
+       "spanId": "Upo7x7Axxjg=",
+       "name": "POST /api/v1/auth/register",
+       "kind": "SPAN_KIND_SERVER",
+       "startTimeUnixNano": "1797056207066188000",
+       "endTimeUnixNano": "1797056207201337000",
+       "attributes": [
+        {
+         "key": "http.scheme",
+         "value": {
+          "stringValue": "http"
+         }
+        },
+        {
+         "key": "http.host",
+         "value": {
+          "stringValue": "127.0.0.1:8000"
+         }
+        },
+        {
+         "key": "net.host.port",
+         "value": {
+          "intValue": "8000"
+         }
+        },
+        {
+         "key": "http.flavor",
+         "value": {
+          "stringValue": "1.1"
+         }
+        },
+        {
+         "key": "http.target",
+         "value": {
+          "stringValue": "/api/v1/auth/register"
+         }
+        },
+        {
+         "key": "http.server_name",
+         "value": {
+          "stringValue": "localhost:8000"
+         }
+        },
+        {
+         "key": "http.user_agent",
+         "value": {
+          "stringValue": "curl/8.7.1"
+         }
+        },
+        {
+         "key": "net.peer.ip",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "net.peer.port",
+         "value": {
+          "intValue": "63629"
+         }
+        },
+        {
+         "key": "http.method",
+         "value": {
+          "stringValue": "POST"
+         }
+        },
+        {
+         "key": "http.url",
+         "value": {
+          "stringValue": "http://localhost:8000/api/v1/auth/register"
+         }
+        },
+        {
+         "key": "http.route",
+         "value": {
+          "stringValue": "/api/v1/auth/register"
+         }
+        },
+        {
+         "key": "http.status_code",
+         "value": {
+          "intValue": "500"
+         }
+        }
+       ],
+       "events": [
+        {
+         "timeUnixNano": "1797056207185811000",
+         "name": "exception",
+         "attributes": [
+          {
+           "key": "exception.type",
+           "value": {
+            "stringValue": "sqlalchemy.exc.DBAPIError"
+           }
+          },
+          {
+           "key": "exception.message",
+           "value": {
+            "stringValue": "(sqlalchemy.dialects.postgresql.asyncpg.Error) invalid byte sequence for encoding \"UTF8\": 0x00\n[SQL: INSERT INTO users (id, account_id, name, role) VALUES ($1::UUID, $2::VARCHAR, $3::VARCHAR, $4::VARCHAR) RETURNING users.created_at, users.updated_at]\n[SQL parameters hidden due to hide_parameters=True]\n(Background on this error at: https://sqlalche.me/e/21/dbapi)"
+           }
+          },
+          {
+           "key": "exception.stacktrace",
+           "value": {
+            "stringValue": "Traceback (most recent call last):\n  File \"/app/.venv/lib/python3.13/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py\", line 605, in _prepare_and_execute\n    self._rows = deque(await prepared_stmt.fetch(*parameters))\n                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/.venv/lib/python3.13/site-packages/asyncpg/prepared_stmt.py\", line 177, in fetch\n    data = await self.__bind_execute(args, 0, timeout)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/.venv/lib/python3.13/site-packages/asyncpg/prepared_stmt.py\", line 268, in __bind_execute\n    data, status, _ = await self.__do_execute(\n                      ^^^^^^^^^^^^^^^^^^^^^^^^\n        lambda protocol: protocol.bind_execute(\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n            self._state, args, '', limit, True, timeout))\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/.venv/lib/python3.13/site-packages/asyncpg/prepared_stmt.py\", line 257, in __do_execute\n    return await executor(protocol)\n           ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"asyncpg/protocol/protocol.pyx\", line 197, in bind_execute\nasyncpg.exceptions.CharacterNotInRepertoireError: invalid byte sequence for encoding \"UTF8\": 0x00\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py\", line 1943, in _exec_single_context\n    self.dialect.do_execute(\n    ~~~~~~~~~~~~~~~~~~~~~~~^\n        cursor, str_statement, effective_parameters, context\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"/app"
+           }
+          },
+          {
+           "key": "exception.escaped",
+           "value": {
+            "stringValue": "False"
+           }
+          }
+         ]
+        }
+       ],
+       "status": {
+        "message": "DBAPIError: (sqlalchemy.dialects.postgresql.asyncpg.Error) invalid byte sequence for encoding \"UTF8\": 0x00\n[SQL: INSERT INTO users (id, account_id, name, role) VALUES ($1::UUID, $2::VARCHAR, $3::VARCHAR, $4::VARCHAR) RETURNING users.created_at, users.updated_at]\n[SQL parameters hidden due to hide_parameters=True]\n(Background on this error at: https://sqlalche.me/e/21/dbapi)",
+        "code": "STATUS_CODE_ERROR"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

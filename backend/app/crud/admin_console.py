@@ -11,12 +11,20 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Select, case, func, literal_column, or_, select, update
+from sqlalchemy import (
+    Select,
+    case,
+    func,
+    literal_column,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import UserRole
 from app.crud.course import MEMBERSHIP_STUDENT
-from app.models.ai_usage import AiUsageEvent
+from app.models.ai_usage import AiUsageEvent, AiUsagePayload
 from app.models.course import Course, CourseInstructor, CourseMembership
 from app.models.session import Session
 from app.models.teacher_ai_settings import TeacherAiSettings
@@ -450,10 +458,11 @@ class AiTeacherUsageRow:
     name: str
     api_key_configured: bool
     request_count: int
+    # Tokens cover every key; cost covers system-key calls only (what a teacher
+    # spends on their own key is not shown to admins).
     # ``None`` when a successful call in range lacks the value (never a false zero).
     total_tokens: int | None
     server_cost_usd: Decimal | None
-    teacher_cost_usd: Decimal | None
     failed_count: int
     completed_count: int
     last_used_at: datetime | None
@@ -468,6 +477,8 @@ class AiEventRow:
     teacher_name: str
     course_id: uuid.UUID | None
     course_name: str | None
+    topic_id: uuid.UUID | None
+    topic_title: str | None
     stage: str
     task: str
     model_id: str
@@ -483,9 +494,10 @@ class AiEventRow:
 @dataclass(frozen=True)
 class AiEventStats:
     request_count: int
-    total_tokens: int | None
+    # Tokens by key source; cost for system-key calls only.
+    teacher_tokens: int | None
+    server_tokens: int | None
     server_cost_usd: Decimal | None
-    teacher_cost_usd: Decimal | None
     failed_count: int
     completed_count: int
 
@@ -505,16 +517,16 @@ def _known_sum(column, *, where=None):
 
 
 def _usage_columns():
+    """Calls and tokens for every key; cost for system-key calls only."""
     event = AiUsageEvent
+    server = event.credential_source == "server"
+    teacher = event.credential_source == "teacher"
     return (
         func.count().label("request_count"),
         _known_sum(event.total_tokens).label("total_tokens"),
-        _known_sum(event.cost_usd, where=event.credential_source == "server").label(
-            "server_cost_usd"
-        ),
-        _known_sum(event.cost_usd, where=event.credential_source == "teacher").label(
-            "teacher_cost_usd"
-        ),
+        _known_sum(event.total_tokens, where=teacher).label("teacher_tokens"),
+        _known_sum(event.total_tokens, where=server).label("server_tokens"),
+        _known_sum(event.cost_usd, where=server).label("server_cost_usd"),
         func.count().filter(event.status == "failed").label("failed_count"),
         func.count()
         .filter(event.status.in_(("success", "failed")))
@@ -567,9 +579,6 @@ async def list_ai_teacher_usage(
                 case(
                     (usage.c.teacher_id.is_(None), 0), else_=usage.c.server_cost_usd
                 ).label("server_cost_usd"),
-                case(
-                    (usage.c.teacher_id.is_(None), 0), else_=usage.c.teacher_cost_usd
-                ).label("teacher_cost_usd"),
                 func.coalesce(usage.c.failed_count, 0).label("failed_count"),
                 func.coalesce(usage.c.completed_count, 0).label("completed_count"),
                 usage.c.last_used_at,
@@ -589,13 +598,66 @@ async def list_ai_teacher_usage(
             request_count=int(row.request_count),
             total_tokens=row.total_tokens,
             server_cost_usd=row.server_cost_usd,
-            teacher_cost_usd=row.teacher_cost_usd,
             failed_count=int(row.failed_count),
             completed_count=int(row.completed_count),
             last_used_at=row.last_used_at,
         )
         for row in rows
     ]
+
+
+def _event_select() -> Select:
+    event = AiUsageEvent
+    return (
+        select(
+            event.id,
+            event.started_at,
+            event.teacher_id,
+            User.account_id,
+            User.name,
+            event.course_id,
+            Course.name.label("course_name"),
+            event.topic_id,
+            Topic.title.label("topic_title"),
+            event.stage,
+            event.task,
+            event.model_id,
+            event.credential_source,
+            event.status,
+            event.error_reason,
+            event.http_status,
+            event.latency_ms,
+            event.total_tokens,
+            event.cost_usd,
+        )
+        .join(User, User.id == event.teacher_id)
+        .outerjoin(Course, Course.id == event.course_id)
+        .outerjoin(Topic, Topic.id == event.topic_id)
+    )
+
+
+def _to_event_row(row) -> AiEventRow:
+    return AiEventRow(
+        id=row.id,
+        started_at=row.started_at,
+        teacher_id=row.teacher_id,
+        teacher_account_id=row.account_id,
+        teacher_name=row.name,
+        course_id=row.course_id,
+        course_name=row.course_name,
+        topic_id=row.topic_id,
+        topic_title=row.topic_title,
+        stage=row.stage,
+        task=row.task,
+        model_id=row.model_id,
+        credential_source=row.credential_source,
+        status=row.status,
+        error_reason=row.error_reason,
+        http_status=row.http_status,
+        latency_ms=row.latency_ms,
+        total_tokens=row.total_tokens,
+        cost_usd=row.cost_usd,
+    )
 
 
 async def list_ai_events(
@@ -624,65 +686,46 @@ async def list_ai_events(
     totals = (await db.execute(select(*_usage_columns()).where(*where))).one()
     stats = AiEventStats(
         request_count=int(totals.request_count),
-        total_tokens=totals.total_tokens,
+        teacher_tokens=totals.teacher_tokens,
+        server_tokens=totals.server_tokens,
         server_cost_usd=totals.server_cost_usd,
-        teacher_cost_usd=totals.teacher_cost_usd,
         failed_count=int(totals.failed_count),
         completed_count=int(totals.completed_count),
     )
-    event = AiUsageEvent
     rows = (
         await db.execute(
-            select(
-                event.id,
-                event.started_at,
-                event.teacher_id,
-                User.account_id,
-                User.name,
-                event.course_id,
-                Course.name.label("course_name"),
-                event.stage,
-                event.task,
-                event.model_id,
-                event.credential_source,
-                event.status,
-                event.error_reason,
-                event.http_status,
-                event.latency_ms,
-                event.total_tokens,
-                event.cost_usd,
-            )
-            .join(User, User.id == event.teacher_id)
-            .outerjoin(Course, Course.id == event.course_id)
+            _event_select()
             .where(*where)
-            .order_by(event.started_at.desc(), event.id.desc())
+            .order_by(AiUsageEvent.started_at.desc(), AiUsageEvent.id.desc())
             .offset(offset)
             .limit(limit)
         )
     ).all()
-    items = [
-        AiEventRow(
-            id=row.id,
-            started_at=row.started_at,
-            teacher_id=row.teacher_id,
-            teacher_account_id=row.account_id,
-            teacher_name=row.name,
-            course_id=row.course_id,
-            course_name=row.course_name,
-            stage=row.stage,
-            task=row.task,
-            model_id=row.model_id,
-            credential_source=row.credential_source,
-            status=row.status,
-            error_reason=row.error_reason,
-            http_status=row.http_status,
-            latency_ms=row.latency_ms,
-            total_tokens=row.total_tokens,
-            cost_usd=row.cost_usd,
-        )
-        for row in rows
-    ]
-    return items, stats
+    return [_to_event_row(row) for row in rows], stats
+
+
+@dataclass(frozen=True)
+class AiPayloadRow:
+    request_json: dict
+    response_text: str | None
+    response_truncated: bool
+
+
+async def get_ai_event(
+    db: AsyncSession, event_id: uuid.UUID
+) -> tuple[AiEventRow, AiPayloadRow | None] | None:
+    """One AI call and its raw payload (``None`` once deleted by retention)."""
+    row = (
+        await db.execute(_event_select().where(AiUsageEvent.id == event_id))
+    ).one_or_none()
+    if row is None:
+        return None
+    payload = await db.get(AiUsagePayload, event_id)
+    return _to_event_row(row), None if payload is None else AiPayloadRow(
+        request_json=payload.request_json,
+        response_text=payload.response_text,
+        response_truncated=payload.response_truncated,
+    )
 
 
 async def get_people(

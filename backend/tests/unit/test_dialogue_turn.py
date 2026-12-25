@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
@@ -18,6 +19,7 @@ from app.services.dialogue_turn import (
     unrelated_reply,
 )
 from app.services.model_client import ModelCallError
+from tests.conftest import messages_and_fields
 
 pytestmark = pytest.mark.anyio
 
@@ -71,6 +73,7 @@ PLANNING = {"method": "present_counterexample", "content": "Consider a case wher
 
 def _topic() -> SimpleNamespace:
     return SimpleNamespace(
+        id=uuid4(),
         content_language="en",
         age_band="16-18",
         max_turns=10,
@@ -477,8 +480,8 @@ async def test_future_milestone_rejected(caplog):
     with pytest.raises(ModelCallError) as caught:
         await _run(ScriptedClient(VALIDITY_YES, _status(), PLANNING), exchange=2)
     assert caught.value.reason == "invalid_progress_evidence"
-    assert "evidence_validation_failed" in caplog.text
-    assert "student-exchange evidence" in caplog.text
+    assert "evidence_validation_failed" in messages_and_fields(caplog)
+    assert "student-exchange evidence" in messages_and_fields(caplog)
 
 
 @pytest.mark.parametrize("response_exchange", [3, 4])
@@ -506,7 +509,7 @@ async def test_unordered_response_continues_without_claiming_ready(
         "summary": "",
     }
     assert status["progress"]["response"]["met"] is True
-    assert "response_milestone_deferred" in caplog.text
+    assert "response_milestone_deferred" in messages_and_fields(caplog)
 
     later = _status()
     later["progress"]["examination"]["evidenceExchange"] = 4

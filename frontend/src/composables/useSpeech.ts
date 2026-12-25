@@ -41,5 +41,5 @@ export function useSpeech(lang = 'zh-TW') {
 
   const isSpeaking = (id: string) => speakingId.value === id
 
-  return { supported, isSpeaking, toggle, stop }
+  return { supported, isSpeaking, speak, toggle, stop }
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -14,6 +15,7 @@ from app.core.enums import AiUsageStage, UserRole
 from app.core.security import verify_password
 from app.core.yaml_config import yaml_config
 from app.crud import admin_console as admin_crud
+from app.services import admin_console as admin_console_service
 from tests.api.v1.conftest import FakeStore, bearer_from, seed_user
 
 
@@ -86,7 +88,6 @@ def elevated_client(
                 request_count=5,
                 total_tokens=400,
                 server_cost_usd=Decimal("0.50"),
-                teacher_cost_usd=Decimal("0.10"),
                 failed_count=1,
                 completed_count=4,
                 last_used_at=datetime(2026, 12, 3, tzinfo=UTC),
@@ -99,7 +100,6 @@ def elevated_client(
                 request_count=0,
                 total_tokens=0,
                 server_cost_usd=Decimal(0),
-                teacher_cost_usd=Decimal(0),
                 failed_count=0,
                 completed_count=0,
                 last_used_at=None,
@@ -116,6 +116,8 @@ def elevated_client(
             teacher_name="Teacher A",
             course_id=uuid.uuid4(),
             course_name="Physics",
+            topic_id=uuid.uuid4(),
+            topic_title="Who decides",
             stage=AiUsageStage.DIALOGUE.value,
             task="dialogue_status",
             model_id="openai/gpt-5-mini",
@@ -127,15 +129,28 @@ def elevated_client(
             total_tokens=None,
             cost_usd=None,
         )
+        own_key = dataclasses.replace(
+            row,
+            id=uuid.uuid4(),
+            credential_source="teacher",
+            status="success",
+            error_reason=None,
+            http_status=200,
+            total_tokens=900,
+            cost_usd=Decimal("0.3"),
+        )
+        system_key = dataclasses.replace(
+            own_key, id=uuid.uuid4(), credential_source="server"
+        )
         stats = admin_crud.AiEventStats(
             request_count=3,
-            total_tokens=None,
+            teacher_tokens=900,
+            server_tokens=None,
             server_cost_usd=Decimal("0.2"),
-            teacher_cost_usd=Decimal(0),
             failed_count=1,
             completed_count=2,
         )
-        return [row], stats
+        return [row, own_key, system_key], stats
 
     async def fake_get_people(_db, ids):
         names = {teacher_a: ("ta", "Teacher A"), teacher_b: ("tb", "Teacher B")}
@@ -230,6 +245,7 @@ def _admin_headers(client: TestClient, store: FakeStore) -> dict[str, str]:
         ("delete", f"/api/v1/admin/users/{uuid.uuid4()}"),
         ("delete", f"/api/v1/admin/courses/{uuid.uuid4()}"),
         ("delete", f"/api/v1/admin/courses/{uuid.uuid4()}/members/{uuid.uuid4()}"),
+        ("get", f"/api/v1/admin/ai/events/{uuid.uuid4()}"),
     ],
 )
 def test_non_admin_forbidden(
@@ -424,7 +440,7 @@ def test_reset_elevated_teacher_password_forbidden(
     assert elevated.password.password_hash == original_hash
 
 
-def test_ai_teachers_lists_cost_by_key_and_failure_rate(
+def test_ai_teachers_lists_system_key_cost_and_failure_rate(
     elevated_client: TestClient, store: FakeStore
 ) -> None:
     headers = _admin_headers(elevated_client, store)
@@ -432,8 +448,9 @@ def test_ai_teachers_lists_cost_by_key_and_failure_rate(
     assert response.status_code == 200
     first, second = response.json()
     assert first["teacher"]["account_id"] == "ta"
-    assert first["server_cost_usd"] == 0.5
-    assert first["teacher_cost_usd"] == 0.1
+    assert (first["total_tokens"], first["server_cost_usd"]) == (400, 0.5)
+    # What a teacher spends on their own key stays private to the teacher.
+    assert "teacher_cost_usd" not in first
     assert first["failure_rate"] == 0.25
     assert first["last_used_at"].startswith("2026-12-03")
     # A teacher without an API key and without calls is still listed.
@@ -487,9 +504,9 @@ def test_ai_events_filters_page_and_stats(
     assert body["total"] == 3 and body["page"] == 2
     assert body["stats"] == {
         "request_count": 3,
-        "total_tokens": None,
+        "teacher_tokens": 900,
+        "server_tokens": None,
         "server_cost_usd": 0.2,
-        "teacher_cost_usd": 0.0,
         "failed_count": 1,
         "failure_rate": 0.5,
     }
@@ -498,6 +515,11 @@ def test_ai_events_filters_page_and_stats(
     assert item["teacher"]["account_id"] == "ta"
     assert (item["status"], item["error_reason"]) == ("failed", "http_429")
     assert item["credential_source"] == "server"
+    # The activity is shown only in the detail; conversations are not linked.
+    assert "topic" not in item and "session_id" not in item
+    own_key, system_key = body["items"][1:]
+    assert (own_key["total_tokens"], own_key["cost_usd"]) == (900, None)
+    assert (system_key["total_tokens"], system_key["cost_usd"]) == (900, 0.3)
 
 
 @pytest.mark.parametrize(
@@ -595,3 +617,103 @@ def test_remove_member_unknown_course(
     )
     assert response.status_code == 404
     assert response.json()["detail"] == "Course not found"
+
+
+def _event_row(**overrides) -> admin_crud.AiEventRow:
+    values = {
+        "id": uuid.uuid4(),
+        "started_at": datetime(2026, 12, 3, tzinfo=UTC),
+        "teacher_id": uuid.uuid4(),
+        "teacher_account_id": "ta",
+        "teacher_name": "Teacher A",
+        "course_id": uuid.uuid4(),
+        "course_name": "Physics",
+        "topic_id": uuid.uuid4(),
+        "topic_title": "Who decides",
+        "stage": AiUsageStage.DIALOGUE.value,
+        "task": "dialogue_reply",
+        "model_id": "openai/gpt-6-luna",
+        "credential_source": "server",
+        "status": "success",
+        "error_reason": None,
+        "http_status": 200,
+        "latency_ms": 700,
+        "total_tokens": 900,
+        "cost_usd": Decimal("0.3"),
+    }
+    return admin_crud.AiEventRow(**{**values, **overrides})
+
+
+RESPONSE = (
+    '{"id": "gen-1", "choices": [], "usage": {"total_tokens": 900, "cost": 0.3,'
+    ' "cost_details": {"upstream_inference_cost": 0.3}}}'
+)
+
+
+@pytest.mark.parametrize("source", ["server", "teacher"])
+def test_ai_event_detail_returns_the_raw_payload(
+    elevated_client: TestClient,
+    store: FakeStore,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+) -> None:
+    headers = _admin_headers(elevated_client, store)
+    row = _event_row(credential_source=source)
+    payload = admin_crud.AiPayloadRow(
+        request_json={"model": "m", "messages": [{"role": "user", "content": "hi"}]},
+        response_text=RESPONSE,
+        response_truncated=False,
+    )
+
+    async def fake_get_ai_event(_db, event_id):
+        return (row, payload) if event_id == row.id else None
+
+    monkeypatch.setattr("app.crud.admin_console.get_ai_event", fake_get_ai_event)
+    response = elevated_client.get(f"/api/v1/admin/ai/events/{row.id}", headers=headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["request_json"]["messages"][0]["content"] == "hi"
+    assert body["payload_expired"] is False and body["retention_days"] == 30
+    assert body["topic"]["title"] == "Who decides"
+    assert '"id": "gen-1"' in body["response_text"]
+    if source == "server":
+        assert (body["total_tokens"], body["cost_usd"]) == (900, 0.3)
+        assert '"cost": 0.3' in body["response_text"]
+    else:
+        # What a teacher's own key cost stays private, also inside the raw
+        # response; the tokens are shown.
+        assert (body["total_tokens"], body["cost_usd"]) == (900, None)
+        assert '"total_tokens": 900' in body["response_text"]
+        assert "cost" not in body["response_text"]
+        assert "0.3" not in body["response_text"]
+
+    missing = elevated_client.get(
+        f"/api/v1/admin/ai/events/{uuid.uuid4()}", headers=headers
+    )
+    assert missing.status_code == 404
+
+
+def test_own_key_cost_is_blanked_in_text_that_is_not_json() -> None:
+    # A response cut off at the size limit no longer parses as JSON.
+    cut = '{"model": "m", "usage": {"total_tokens": 900, "cost": 0.3, "cost_details": {"upstream_inference_cost": "0.3"'
+    text = admin_console_service._without_cost(cut)
+    assert '"model": "m"' in text and '"total_tokens": 900' in text
+    assert '"cost": null' in text and '"upstream_inference_cost": null' in text
+    assert "0.3" not in text
+
+
+def test_ai_event_detail_after_retention(
+    elevated_client: TestClient, store: FakeStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers = _admin_headers(elevated_client, store)
+    row = _event_row()
+
+    async def fake_get_ai_event(_db, _event_id):
+        return row, None
+
+    monkeypatch.setattr("app.crud.admin_console.get_ai_event", fake_get_ai_event)
+    body = elevated_client.get(
+        f"/api/v1/admin/ai/events/{row.id}", headers=headers
+    ).json()
+    assert body["payload_expired"] is True
+    assert (body["request_json"], body["response_text"]) == (None, None)

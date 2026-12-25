@@ -92,7 +92,7 @@ async def discuss(
     language = request["content_language"]
     version = latest.version
     body = dict(latest.body)
-    api_key = await course_api_key(db, topic.course_id)
+    api_key = await course_api_key(db, topic.course_id, topic_id=topic.id)
     # Release the transaction before the slow model call.
     await db.commit()
 

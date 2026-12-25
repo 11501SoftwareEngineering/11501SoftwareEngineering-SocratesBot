@@ -1,7 +1,7 @@
 {
   "uid": "ai-usage",
   "title": "AI 呼叫監控",
-  "description": "AI 呼叫的趨勢與異常：成本、失敗、延遲、模型、卡住的呼叫。各老師、課程的用量與單筆事件請看管理員頁的「AI 用量與事件」。",
+  "description": "AI 呼叫的趨勢與異常：呼叫量、失敗、延遲、模型、卡住的呼叫。不顯示花費；各老師、課程的用量與單筆事件請看管理員頁的「AI 用量與事件」。",
   "tags": [
     "ai",
     "postgres"
@@ -273,7 +273,7 @@
     },
     {
       "type": "row",
-      "title": "成本與呼叫",
+      "title": "呼叫",
       "id": 6,
       "collapsed": false,
       "gridPos": {
@@ -283,68 +283,6 @@
         "y": 5
       },
       "panels": []
-    },
-    {
-      "type": "timeseries",
-      "title": "成本（依 key 來源）",
-      "description": "",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "app-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "app-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(e.started_at, $__interval, 0), e.credential_source AS metric, sum(e.cost_usd) AS value FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2 ORDER BY 1"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "fillOpacity": 80,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            },
-            "axisSoftMin": 0
-          },
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "interval": "1h",
-      "id": 7,
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 6
-      }
     },
     {
       "type": "timeseries",
@@ -403,8 +341,8 @@
       "id": 8,
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
+        "w": 24,
+        "x": 0,
         "y": 6
       }
     },
@@ -763,7 +701,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT e.model_id AS \"要求的模型\", coalesce(e.actual_model, '—') AS \"實際模型\", coalesce(e.provider_name, '—') AS \"供應商\", count(*) AS \"呼叫\", count(*) FILTER (WHERE e.status = 'failed')::float / NULLIF(count(*) FILTER (WHERE e.status IN ('success', 'failed')), 0) AS \"失敗率\", sum(e.total_tokens) AS \"tokens\", sum(e.cached_tokens)::float / NULLIF(sum(e.input_tokens), 0) AS \"cached 比例\", sum(e.reasoning_tokens) AS \"reasoning tokens\", sum(e.cost_usd) AS \"成本\", percentile_cont(0.95) WITHIN GROUP (ORDER BY e.latency_ms) AS \"p95 延遲\" FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2, 3 ORDER BY 4 DESC"
+          "rawSql": "SELECT e.model_id AS \"要求的模型\", coalesce(e.actual_model, '—') AS \"實際模型\", coalesce(e.provider_name, '—') AS \"供應商\", count(*) AS \"呼叫\", count(*) FILTER (WHERE e.status = 'failed')::float / NULLIF(count(*) FILTER (WHERE e.status IN ('success', 'failed')), 0) AS \"失敗率\", sum(e.total_tokens) AS \"tokens\", sum(e.cached_tokens)::float / NULLIF(sum(e.input_tokens), 0) AS \"cached 比例\", sum(e.reasoning_tokens) AS \"reasoning tokens\", percentile_cont(0.95) WITHIN GROUP (ORDER BY e.latency_ms) AS \"p95 延遲\" FROM ai_usage_events e WHERE $__timeFilter(e.started_at) AND ('__all' IN (${stage:sqlstring}) OR e.stage IN (${stage:sqlstring})) AND ('__all' IN (${source:sqlstring}) OR e.credential_source IN (${source:sqlstring})) GROUP BY 1, 2, 3 ORDER BY 4 DESC"
         }
       ],
       "fieldConfig": {
@@ -805,22 +743,6 @@
               {
                 "id": "decimals",
                 "value": 1
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "成本"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "currencyUSD"
-              },
-              {
-                "id": "decimals",
-                "value": 4
               }
             ]
           },

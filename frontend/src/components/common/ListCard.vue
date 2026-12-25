@@ -68,8 +68,7 @@ const titleAttrs = computed(() => {
         $slots.details && showDetails ? 'items-start' : 'items-center',
         interactive &&
           'hover:border-[1.5px] hover:border-muted-foreground hover:bg-background focus-within:ring-[3px] focus-within:ring-ring/50',
-        interactive &&
-          'motion-safe:hover:-translate-y-0.5 hover:shadow-lift has-[[data-card-target]:active]:scale-[0.99]',
+        interactive && 'has-[[data-card-target]:active]:scale-[0.99]',
         highlight &&
           'border-[1.5px] border-muted-foreground bg-secondary/80 hover:bg-secondary hover:brightness-[0.8]',
         props.class,

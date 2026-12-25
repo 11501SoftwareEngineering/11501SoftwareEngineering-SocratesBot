@@ -61,7 +61,7 @@ const displayName = computed(
 
     <div
       data-chat-bubble
-      class="w-full px-4 py-2.5 text-body whitespace-pre-line text-foreground transition-[box-shadow,translate] duration-200 [overflow-wrap:anywhere] hover:shadow-lift hover:[translate:0_-1px] motion-reduce:transition-none"
+      class="w-full px-4 py-2.5 text-body whitespace-pre-line text-foreground [overflow-wrap:anywhere]"
       :class="isAi ? 'rounded-2xl rounded-tl bg-border' : 'rounded-2xl rounded-tr bg-primary/80'"
     >
       <span

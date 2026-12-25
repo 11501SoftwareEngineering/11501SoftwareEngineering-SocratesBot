@@ -69,8 +69,9 @@ function aiEventsInRange(url: URL) {
 }
 
 /**
- * AI 事件的統計，規則同後端：成功的呼叫缺少 token 或成本時那一項是 null；
- * 失敗但沒有用量、還在進行中的呼叫不影響總和。失敗率 = 失敗 ÷ 已結束的呼叫。
+ * AI 事件的統計，規則同後端：tokens 算所有 key，成本只算系統 key（老師自有 key 的花費不給管理員看）；
+ * 成功的呼叫缺少 token 或成本時那一項是 null；失敗但沒有用量、還在進行中的呼叫不影響總和。
+ * 失敗率 = 失敗 ÷ 已結束的呼叫。
  */
 function aiTotals(events: DbAiEvent[]) {
   const known = (pick: (e: DbAiEvent) => number | null, only?: (e: DbAiEvent) => boolean) => {
@@ -78,22 +79,25 @@ function aiTotals(events: DbAiEvent[]) {
     if (rows.some((e) => e.status === 'success' && pick(e) === null)) return null
     return rows.reduce((n, e) => n + (pick(e) ?? 0), 0)
   }
+  const server = (e: DbAiEvent) => e.credential_source === 'server'
+  const teacher = (e: DbAiEvent) => e.credential_source === 'teacher'
   const failed = events.filter((e) => e.status === 'failed').length
   const completed = events.filter((e) => e.status !== 'pending').length
   return {
     request_count: events.length,
     total_tokens: known((e) => e.total_tokens),
-    server_cost_usd: known(
-      (e) => e.cost_usd,
-      (e) => e.credential_source === 'server',
-    ),
-    teacher_cost_usd: known(
-      (e) => e.cost_usd,
-      (e) => e.credential_source === 'teacher',
-    ),
+    teacher_tokens: known((e) => e.total_tokens, teacher),
+    server_tokens: known((e) => e.total_tokens, server),
+    server_cost_usd: known((e) => e.cost_usd, server),
     failed_count: failed,
     failure_rate: completed ? failed / completed : null,
   }
+}
+
+/** 事件列表的統計：tokens 依 key 分開，不給總 tokens（同後端） */
+function eventStats(events: DbAiEvent[]) {
+  const { total_tokens: _totalTokens, ...stats } = aiTotals(events)
+  return stats
 }
 
 /** 帳號管理的分頁：超級管理員只放在「管理員」 */
@@ -120,6 +124,67 @@ function adminUserRow(u: DbUser) {
 function adminPerson(userId: string) {
   const u = db.users.find((x) => x.id === userId)
   return { id: userId, account_id: u?.account_id ?? '', name: u?.name ?? '' }
+}
+
+/**
+ * 事件列表的一列（規則同後端：老師自有 key 的花費只有老師本人看得到；
+ * 不帶活動，活動只在詳細裡）
+ */
+function adminAiEvent({
+  teacher_id,
+  course_id,
+  topic_id: _topicId,
+  has_payload: _hasPayload,
+  ...event
+}: DbAiEvent) {
+  const course = db.courses.find((c) => c.id === course_id)
+  const ownKey = event.credential_source === 'teacher'
+  return {
+    ...event,
+    cost_usd: ownKey ? null : event.cost_usd,
+    teacher: adminPerson(teacher_id),
+    course: course ? { id: course.id, name: course.name } : null,
+  }
+}
+
+/** 假的原始輸入輸出：照 OpenRouter 的格式產生，內容跟活動、階段對得上 */
+function mockAiPayload(event: DbAiEvent) {
+  const topic = db.topics.find((t) => t.id === event.topic_id)
+  // 不記錄是哪一段對話：假資料拿這個活動的第一段對話當作送出的內容
+  const session = db.sessions.find((s) => s.topic_id === event.topic_id)
+  const lastStudent = session?.messages.filter((m) => m.sender === 'student').slice(-1)[0]
+  const reply =
+    event.stage === 'dialogue'
+      ? JSON.stringify({ reply: '你為什麼這樣認為？可以舉一個例子嗎？' })
+      : JSON.stringify({ summary: `「${topic?.setup.topic ?? ''}」的整理結果` })
+  const response =
+    event.status === 'pending' || event.http_status === null
+      ? null
+      : event.http_status === 429
+        ? JSON.stringify({ error: { code: 429, message: 'Rate limit exceeded' } })
+        : JSON.stringify({
+            id: `gen-mock-${event.id}`,
+            model: event.model_id,
+            provider: 'OpenAI',
+            choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: reply } }],
+            // 老師自有 key 的花費只有老師本人看得到，原始回應也拿掉
+            usage: {
+              total_tokens: event.total_tokens,
+              ...(event.credential_source === 'server' && { cost: event.cost_usd }),
+            },
+          })
+  return {
+    request_json: {
+      model: event.model_id,
+      max_tokens: 1200,
+      response_format: { type: 'json_schema' },
+      messages: [
+        { role: 'system', content: `你是蘇格拉底式的提問者。活動：${topic?.setup.topic ?? ''}` },
+        { role: 'user', content: lastStudent?.content ?? '請依照設定產生內容。' },
+      ],
+    },
+    response_text: response,
+  }
 }
 
 function adminCourseRow(c: DbCourse) {
@@ -787,10 +852,16 @@ export const handlers = [
     const rows = [...ids].map((id) => {
       const mine = events.filter((e) => e.teacher_id === id)
       const settings = db.aiSettings.find((s) => s.user_id === id)
+      // 老師使用狀況只給總 tokens；依 key 分開的 tokens 是事件列表的統計
+      const {
+        teacher_tokens: _teacherTokens,
+        server_tokens: _serverTokens,
+        ...totals
+      } = aiTotals(mine)
       return {
         teacher: adminPerson(id),
         api_key_configured: Boolean(settings?.api_key),
-        ...aiTotals(mine),
+        ...totals,
         last_used_at: mine.reduce<string | null>(
           (latest, e) => (latest === null || e.started_at > latest ? e.started_at : latest),
           null,
@@ -818,15 +889,26 @@ export const handlers = [
     const page = paginate(matching, url)
     return HttpResponse.json({
       ...page,
-      items: page.items.map(({ teacher_id, course_id, ...event }) => {
-        const course = db.courses.find((c) => c.id === course_id)
-        return {
-          ...event,
-          teacher: adminPerson(teacher_id),
-          course: course ? { id: course.id, name: course.name } : null,
-        }
-      }),
-      stats: aiTotals(matching),
+      items: page.items.map(adminAiEvent),
+      stats: eventStats(matching),
+    })
+  }),
+
+  route('adminConsole', 'get', '/admin/ai/events/:eventId', ({ request, params }) => {
+    const admin = authorize(request, ['SUPERADMIN'])
+    if (admin instanceof Response) return admin
+    const event = db.aiEvents.find((e) => e.id === params.eventId)
+    if (!event) return fail(404, 'AI event not found')
+    const payload = event.has_payload ? mockAiPayload(event) : null
+    const topic = db.topics.find((t) => t.id === event.topic_id)
+    return HttpResponse.json({
+      ...adminAiEvent(event),
+      topic: topic ? { id: topic.id, title: topic.setup.topic } : null,
+      request_json: payload?.request_json ?? null,
+      response_text: payload?.response_text ?? null,
+      response_truncated: false,
+      payload_expired: payload === null,
+      retention_days: 30,
     })
   }),
 
