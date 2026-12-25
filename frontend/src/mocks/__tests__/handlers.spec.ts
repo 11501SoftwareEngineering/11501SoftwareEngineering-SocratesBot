@@ -43,6 +43,16 @@ describe('假後端（v0.2）', () => {
     expect(data).toMatchObject({ account_id: 'wang', role: ['TEACHER'] })
   })
 
+  it('管理員只有管理員身分，不能用學生、老師的 API', async () => {
+    const { data, token } = await login('admin')
+    expect(data.role).toEqual(['SUPERADMIN'])
+    for (const path of ['/courses', '/users/me/ai/settings']) {
+      expect((await call(path, { token })).res.status).toBe(403)
+    }
+    expect((await call('/users/me', { token })).res.status).toBe(200)
+    expect((await call('/admin/users', { token })).res.status).toBe(200)
+  })
+
   it('需要改密碼的老師，改完之前其他 API 會回 403', async () => {
     const { token } = await login('chen')
     const before = await call('/courses', { token })

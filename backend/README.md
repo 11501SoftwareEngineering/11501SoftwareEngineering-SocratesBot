@@ -50,7 +50,7 @@
 
 ## 設定 Super Admin
 
-管理員權限是靠 `backend/config.yaml` 的帳號名單提升，**不是**改資料庫的 `role`。login / `/users/me` 仍可能回 `USER` 或 `TEACHER`；名單內帳號才能打 `/admin/*`。
+管理員權限是靠 `backend/config.yaml` 的帳號名單提升，**不是**改資料庫的 `role`。名單內帳號在 login / `/users/me` 只回 `["SUPERADMIN"]`，只有他們能打 `/admin/*`，而且不論資料庫的 `role` 是什麼，都不能使用學生、老師的 API（403）。從名單移除並重啟後，就恢復成資料庫的身份。
 
 1. 先用一般流程註冊並確認帳號的 `account_id`（註冊／登入用的帳號字串）。
 2. 編輯 `backend/config.yaml`（沒有就從 example 複製）：

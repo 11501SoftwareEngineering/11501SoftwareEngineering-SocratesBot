@@ -11,6 +11,7 @@ version: 0.2
 - 認證機制: Bearer Token (JWT), Request Header: `Authorization: Bearer <access_token>`；登入時 access token 由回應的 `Authorization` 標頭提供
 - Cookie: 登入同時設定 `refresh_token`（HttpOnly）與 `csrf_token` 兩個 cookie
 - 自動續期: `GET` 與 `HEAD` 請求在 Bearer 缺少或失效時，若帶有效的 `refresh_token` cookie，系統自動續期：請求照常處理，回應附新的 `Authorization` 標頭並輪替兩個 cookie。若 Bearer 屬於另一個使用者（例如同一瀏覽器已換帳號登入），不續期，回 401。其他方法不續期，Bearer 缺少或失效直接回 401
+- 管理員: 設定檔超級管理員只能使用 `/admin/*`、`/auth/*`、`/users/me` 與 `/users/me/preferences`；呼叫學生、老師的 API（課程、主題、對話、報告、總結、`/users/me/ai/*`）一律回 403
 - CSRF: 登出需帶與 `csrf_token` cookie 相同值的 `X-CSRF-Token` 標頭，否則回 403
 
 ---
@@ -33,7 +34,7 @@ version: 0.2
 - 授權: 不需登入
 - 輸入資料: `account_id`, `password`
 - 成功回應: 回應標頭 `Authorization` 帶 access token
-    body: `account_id`, `name`, `role`（陣列，可以包含以下身份："USER" or "SUPERADMIN" or "TEACHER"）, `preferred_language`, `must_change_password`
+    body: `account_id`, `name`, `role`（陣列，只有一個身份："USER"、"TEACHER" 或 "SUPERADMIN"；設定檔超級管理員只回 "SUPERADMIN"）, `preferred_language`, `must_change_password`
 - 錯誤:
     - 帳號或密碼未輸入 (422)
     - 帳號或密碼錯誤 (401)

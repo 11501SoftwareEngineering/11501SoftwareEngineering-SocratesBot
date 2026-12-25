@@ -37,6 +37,7 @@ __all__ = [
     "get_db",
     "get_redis",
     "limit_teacher_ai",
+    "require_non_admin",
     "require_super_admin",
     "require_teacher",
     "require_user_account",
@@ -158,8 +159,23 @@ async def require_super_admin(
     return current_user
 
 
-async def require_teacher(
+async def require_non_admin(
     current_user: Annotated[User, Depends(get_current_active_user)],
+) -> User:
+    """Refuse config-elevated admins, whatever their DB role.
+
+    Guards every student / teacher router (see ``app.api.v1.router``).
+    """
+    if is_super_admin(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin accounts cannot use student or teacher features",
+        )
+    return current_user
+
+
+async def require_teacher(
+    current_user: Annotated[User, Depends(require_non_admin)],
 ) -> User:
     """Require global ``UserRole.TEACHER`` (e.g. to create a course)."""
     if current_user.role != UserRole.TEACHER.value:
@@ -171,7 +187,7 @@ async def require_teacher(
 
 
 async def require_user_account(
-    current_user: Annotated[User, Depends(get_current_active_user)],
+    current_user: Annotated[User, Depends(require_non_admin)],
 ) -> User:
     """Require global ``UserRole.USER`` (e.g. to join a course by invite code)."""
     if current_user.role != UserRole.USER.value:

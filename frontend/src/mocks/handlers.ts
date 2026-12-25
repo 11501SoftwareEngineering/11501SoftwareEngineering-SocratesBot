@@ -232,6 +232,9 @@ function userFromRequest(request: Request): DbUser | undefined {
 
 const PASSWORD_CHANGE_EXEMPT = ['/users/me', '/auth/password', '/auth/logout']
 
+/** 管理員 API 以外，管理員也能用的帳號 API */
+const ADMIN_ALLOWED = [...PASSWORD_CHANGE_EXEMPT, '/users/me/preferences']
+
 /** 檢查登入與全域角色；回傳錯誤 Response 或使用者 */
 function authorize(request: Request, roles?: DbRole[]): DbUser | Response {
   const user = userFromRequest(request)
@@ -239,6 +242,14 @@ function authorize(request: Request, roles?: DbRole[]): DbUser | Response {
   const path = new URL(request.url).pathname
   if (user.must_change_password && !PASSWORD_CHANGE_EXEMPT.some((p) => path.endsWith(p))) {
     return fail(403, 'Password change required')
+  }
+  // 管理員不能用學生、老師的 API（同後端 require_non_admin）
+  if (
+    user.role === 'SUPERADMIN' &&
+    !roles?.includes('SUPERADMIN') &&
+    !ADMIN_ALLOWED.some((p) => path.endsWith(p))
+  ) {
+    return fail(403, 'Admin accounts cannot use student or teacher features')
   }
   if (roles && !roles.includes(user.role)) {
     if (roles.includes('SUPERADMIN')) return fail(403, 'Admin privileges required')
@@ -272,12 +283,12 @@ function generatePassword() {
   return secureRandomString('abcdefghjkmnpqrstuvwxyz23456789', 10)
 }
 
-/** 後端的 role 是陣列（例如管理員是 ["SUPERADMIN", "TEACHER"]） */
+/** 後端的 role 是陣列（管理員只有 ["SUPERADMIN"]） */
 function profile(user: DbUser) {
   return {
     account_id: user.account_id,
     name: user.name,
-    role: user.role === 'SUPERADMIN' ? ['SUPERADMIN', 'TEACHER'] : [user.role],
+    role: [user.role],
     preferred_language: user.preferred_language,
     must_change_password: user.must_change_password,
   }
@@ -1111,7 +1122,7 @@ export const handlers = [
   }),
 
   route('courses', 'post', '/courses', async ({ request }) => {
-    const user = authorize(request, ['TEACHER', 'SUPERADMIN'])
+    const user = authorize(request, ['TEACHER'])
     if (user instanceof Response) return user
     const data = await body<{ name: string; description: string }>(request)
     const name = (data.name ?? '').trim()
@@ -2153,7 +2164,7 @@ export const handlers = [
 
   // ===== AI 金鑰與用量 =====
   route('ai', 'get', '/users/me/ai/usage', ({ request, empty }) => {
-    const user = authorize(request, ['TEACHER', 'SUPERADMIN'])
+    const user = authorize(request, ['TEACHER'])
     if (user instanceof Response) return user
     const settings = aiSettingsOf(user)
     const model = db.models.find((m) => m.model_id === settings.default_model_id) ?? db.models[0]!
@@ -2189,7 +2200,7 @@ export const handlers = [
   }),
 
   route('ai', 'get', '/users/me/ai/settings', ({ request }) => {
-    const user = authorize(request, ['TEACHER', 'SUPERADMIN'])
+    const user = authorize(request, ['TEACHER'])
     if (user instanceof Response) return user
     const settings = aiSettingsOf(user)
     return HttpResponse.json({
@@ -2201,7 +2212,7 @@ export const handlers = [
   }),
 
   route('ai', 'put', '/users/me/ai/api-key', async ({ request }) => {
-    const user = authorize(request, ['TEACHER', 'SUPERADMIN'])
+    const user = authorize(request, ['TEACHER'])
     if (user instanceof Response) return user
     const data = await body<{ api_key: string }>(request)
     const key = (data.api_key ?? '').trim()
@@ -2217,7 +2228,7 @@ export const handlers = [
   }),
 
   route('ai', 'delete', '/users/me/ai/api-key', ({ request }) => {
-    const user = authorize(request, ['TEACHER', 'SUPERADMIN'])
+    const user = authorize(request, ['TEACHER'])
     if (user instanceof Response) return user
     const settings = aiSettingsOf(user)
     settings.api_key = null
@@ -2226,7 +2237,7 @@ export const handlers = [
   }),
 
   route('ai', 'patch', '/users/me/ai/model', async ({ request }) => {
-    const user = authorize(request, ['TEACHER', 'SUPERADMIN'])
+    const user = authorize(request, ['TEACHER'])
     if (user instanceof Response) return user
     const data = await body<{ model_id: string }>(request)
     const model = modelRef(data.model_id ?? '')
