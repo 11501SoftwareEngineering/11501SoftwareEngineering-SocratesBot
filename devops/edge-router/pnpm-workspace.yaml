@@ -1,0 +1,5 @@
+packages:
+  - proxy
+  - switch
+allowBuilds:
+  workerd: true
