@@ -1,0 +1,8 @@
+[Unit]
+Description=Check the latest Squicrates backup every hour
+
+[Timer]
+OnCalendar=*:30
+
+[Install]
+WantedBy=timers.target

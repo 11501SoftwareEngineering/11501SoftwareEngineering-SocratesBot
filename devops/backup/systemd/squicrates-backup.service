@@ -1,0 +1,11 @@
+[Unit]
+Description=Send a Squicrates database backup to the standby VM
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+EnvironmentFile=@REPO@/devops/prod/backup.env
+ExecStart=@REPO@/devops/backup/send.sh
+TimeoutStartSec=50
