@@ -19,6 +19,7 @@ than a waiting indicator before the first character.
 from __future__ import annotations
 
 import json
+import time
 import tomllib
 from collections.abc import Awaitable, Callable
 from copy import deepcopy
@@ -46,10 +47,12 @@ from app.services.dialogue_progress import (
     validate_progress,
 )
 from app.services.model_client import (
+    STREAM_TOTAL_TIMEOUT_S,
     ModelCallError,
     ModelClient,
     ModelTimeoutError,
     limits_for,
+    stream_refused,
 )
 from app.services.reply_stream import JsonFieldReader
 from app.services.token_budget import (
@@ -446,11 +449,12 @@ async def _bounded_reply(
     passed on while the model writes it. Otherwise this is ``_bounded_object``.
     The returned object is validated by the caller exactly as before.
 
-    If the provider refuses the stream before any text was passed on (for
-    example HTTP 400 or a plain JSON body), the student has seen nothing yet, so
-    the call is retried once without streaming. A timeout is not retried, and
-    neither is a failure after text was already sent. Each attempt writes its own
-    AI usage record.
+    If the provider does not accept streaming (HTTP 400 or a plain JSON body, see
+    ``stream_refused``) and no text was passed on yet, the call is made once more
+    without streaming. Any other failure is raised as it is. Both calls share
+    ``STREAM_TOTAL_TIMEOUT_S``: nothing is sent to the student in between, and
+    the browser gives up after 150 s of silence. Each attempt writes its own AI
+    usage record.
     """
     stream_object = getattr(client, "stream_object", None)
     if on_reply_text is None or stream_object is None:
@@ -458,6 +462,7 @@ async def _bounded_reply(
     _check_budget(kwargs)
     reader = JsonFieldReader(field)
     text_sent = False
+    deadline = time.monotonic() + STREAM_TOTAL_TIMEOUT_S
 
     async def forward(raw: str) -> None:
         nonlocal text_sent
@@ -468,13 +473,14 @@ async def _bounded_reply(
 
     try:
         return await stream_object(on_content=forward, **kwargs)
-    except ModelTimeoutError:
-        raise
-    except ModelCallError:
-        if text_sent:
+    except ModelCallError as exc:
+        if text_sent or not stream_refused(exc):
             raise
-        ai_diagnostics.emit("stream_fallback")
-        return await _bounded_object(client, **kwargs)
+    remaining_s = deadline - time.monotonic()
+    if remaining_s <= 0:
+        raise ModelTimeoutError()
+    ai_diagnostics.emit("stream_fallback")
+    return await _bounded_object(client, timeout_s=remaining_s, **kwargs)
 
 
 async def _report(on_progress: ProgressSink | None, stage: ProgressStage) -> None:

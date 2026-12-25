@@ -10,9 +10,11 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.api_paths import api_v1
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.core.enums import DialogueAction, DialogueOutcome, MessageSender, SessionStatus
+from app.core.metrics import STREAM_FAILURES, record_stream_failure
 from app.core.prompts import PromptStage, prompt_for
 from app.crud import message as message_crud
 from app.models.message import DialogueMessage
@@ -54,6 +56,13 @@ from app.services.reports import queue_ending_report
 from app.services.teacher_ai_settings import course_api_key
 
 logger = logging.getLogger("app.dialogue")
+
+# The route template, as http_requests_total labels it.
+STREAM_HANDLER = api_v1("sessions", "{sessionId}", "messages", "stream")
+# Start these at 0: Prometheus cannot see an increase in a series that first
+# appears at 1, so the first failure after a restart would be missing.
+for _code in ("500", "502", "503"):
+    STREAM_FAILURES.labels(STREAM_HANDLER, "POST", _code)
 
 # ponytail: one process. A second worker will not see this lock; a DB lease is the upgrade.
 _BUSY: set[UUID] = set()
@@ -645,6 +654,8 @@ async def _produce(
                 on_progress=on_progress,
             )
     except Exception as exc:
+        # Here rather than in ``_relay``, which stops when the student leaves.
+        record_stream_failure(STREAM_HANDLER, "POST", _error_status(exc))
         queue.put_nowait(exc)
     else:
         queue.put_nowait(done)
@@ -683,11 +694,17 @@ async def _relay(queue: asyncio.Queue[_ReplyItem]) -> AsyncIterator[str]:
             yield frame
 
 
+def _error_status(exc: Exception) -> int:
+    if isinstance(exc, HTTPException):
+        return exc.status_code
+    return status.HTTP_500_INTERNAL_SERVER_ERROR
+
+
 def _error_frame(exc: Exception) -> str:
     if isinstance(exc, HTTPException):
-        return error_event(exc.status_code, str(exc.detail))
+        return error_event(_error_status(exc), str(exc.detail))
     logger.error("dialogue reply failed during streaming", exc_info=exc)
-    return error_event(status.HTTP_500_INTERNAL_SERVER_ERROR, "Internal Server Error")
+    return error_event(_error_status(exc), "Internal Server Error")
 
 
 async def end_dialogue(

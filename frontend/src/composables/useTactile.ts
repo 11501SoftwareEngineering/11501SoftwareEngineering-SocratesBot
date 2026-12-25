@@ -12,6 +12,7 @@
  *   <dd v-count-up>{{ value }}</dd>                 文字裡第一個整數從 0 數上去（報告的統計數字）
  *   tween(seconds, (progress) => …)                 自己畫的數值動畫（甜甜圈圖），回傳停止函式
  *   scrollChatToEnd(listEndEl)                      對話頁捲到最底（不被底部輸入列擋住）
+ *   followChatToEnd(listEndEl)                      同上，但使用者往上捲去看舊訊息時不動
  *   <TransitionGroup :css="false" @before-enter="messageEnter.beforeEnter" @enter="messageEnter.enter">
  *                                                   對話頁新訊息進場
  *
@@ -51,12 +52,54 @@ const SMOOTH_SCROLL_MS = 450
 let smoothUntil = 0
 let followUpTimer: ReturnType<typeof setTimeout> | undefined
 
+function pageRoot() {
+  return document.scrollingElement ?? document.documentElement
+}
+
+function distanceToEnd(root: Element) {
+  return root.scrollHeight - root.clientHeight - root.scrollTop
+}
+
+/** 往下捲到離底部這麼近，就當成回到最底，繼續跟著新內容 */
+const RESUME_DISTANCE_PX = 40
+/** 要不要跟著新內容捲到底；使用者往上捲就停，捲回最底再繼續 */
+let following = true
+let lastTop = 0
+let watchingScroll = false
+
+/**
+ * 看捲動的方向，而不是離底部多遠：自動捲動只會往下，所以往上一定是使用者捲的；
+ * 平滑捲動途中或內容剛變長時離底部也很遠，用距離判斷會誤會成使用者往上捲。
+ */
+function onPageScroll() {
+  const root = pageRoot()
+  const top = root.scrollTop
+  const distance = distanceToEnd(root)
+  // 內容變短時瀏覽器也會把位置往上移，但還是在最底（distance <= 1），不算使用者往上捲
+  if (top < lastTop && distance > 1) {
+    following = false
+    // 平滑捲動和它的補捲都取消，不然半秒後還是會被拉回去
+    clearTimeout(followUpTimer)
+    smoothUntil = 0
+  } else if (distance <= 1 || (top > lastTop && distance <= RESUME_DISTANCE_PX)) {
+    following = true
+  }
+  lastTop = top
+}
+
+function watchPageScroll() {
+  if (watchingScroll) return
+  watchingScroll = true
+  window.addEventListener('scroll', onPageScroll, { passive: true })
+}
+
 function scrollPageToEnd(smooth: boolean) {
-  const root = document.scrollingElement ?? document.documentElement
-  const distance = root.scrollHeight - root.clientHeight - root.scrollTop
+  const root = pageRoot()
+  const distance = distanceToEnd(root)
   if (distance <= 1) return
   if (!smooth || distance <= JUMP_DISTANCE_PX) {
     root.scrollTop = root.scrollHeight
+    lastTop = root.scrollTop
     return
   }
   // 平滑捲動進行中又要求一次（串流每收到一段就會要求）：重新開始的話會一直從頭加速、越捲越落後，
@@ -82,7 +125,7 @@ function watchScrollLock() {
       lockedAt = Date.now()
       return
     }
-    if (lastAnchor?.isConnected && lockedAt - lastRequestAt < RESCROLL_WINDOW_MS) {
+    if (following && lastAnchor?.isConnected && lockedAt - lastRequestAt < RESCROLL_WINDOW_MS) {
       requestAnimationFrame(() => scrollPageToEnd(!prefersReducedMotion()))
     }
   })
@@ -90,7 +133,8 @@ function watchScrollLock() {
 }
 
 /**
- * 對話頁捲到最底（新訊息、AI 回覆每收到一段時呼叫），anchor 是訊息列表最後面的元素。
+ * 對話頁捲到最底（進入對話頁、多一則新訊息時呼叫），anchor 是訊息列表最後面的元素。
+ * 不管使用者捲到哪裡都會捲；AI 回覆變長時用 followChatToEnd。
  * - 捲到整頁最底，不是把 anchor 對齊視窗底部：底部輸入列是 sticky，會蓋住視窗最下面約 80px，
  *   對齊視窗底部的話，最新一則訊息會被輸入列擋住，看不到進場動畫
  * - 同一個 anchor（每次進入對話頁）第一次直接跳到底，之後才用平滑捲動
@@ -103,8 +147,21 @@ export function scrollChatToEnd(anchor: Element | null | undefined) {
   seenAnchors.add(anchor)
   lastAnchor = anchor
   lastRequestAt = Date.now()
+  following = true
+  lastTop = pageRoot().scrollTop
+  watchPageScroll()
   watchScrollLock()
   scrollPageToEnd(!first && !prefersReducedMotion())
+}
+
+/**
+ * 內容變長時跟著捲到最底（AI 回覆每顯示一段時呼叫）。
+ * 使用者往上捲去看之前的訊息時不動，等他捲回最底（或送出新訊息）才繼續跟。
+ */
+export function followChatToEnd(anchor: Element | null | undefined) {
+  // 使用者剛捲、scroll 事件還沒發出來時，先自己看一次，才不會搶先把他拉回去
+  if (watchingScroll) onPageScroll()
+  if (following) scrollChatToEnd(anchor)
 }
 
 /** 彈簧動畫設定：bounce 越大越彈，duration 是秒數 */

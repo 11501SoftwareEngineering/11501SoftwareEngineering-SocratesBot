@@ -582,3 +582,77 @@ def test_stream_total_cap_is_below_the_frontend_idle_timeout() -> None:
     )
 
     assert STREAM_IDLE_TIMEOUT_S < STREAM_TOTAL_TIMEOUT_S < 150
+
+
+class _SilentTransport(httpx.AsyncBaseTransport):
+    """Accepts the request but never sends response headers."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(5)
+        raise AssertionError("the client must give up first")
+
+
+async def _ignore(_piece: str) -> None:
+    return None
+
+
+async def test_stream_object_idle_timeout_covers_the_wait_for_headers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr("app.services.model_client.STREAM_IDLE_TIMEOUT_S", 0.05)
+    monkeypatch.setattr("app.services.model_client.STREAM_TOTAL_TIMEOUT_S", 2.0)
+    failures: list[str | None] = []
+
+    async def finish(_event_id, _response, *, failure=None, **_kwargs):
+        failures.append(failure)
+
+    monkeypatch.setattr("app.services.ai_usage.finish", finish)
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+
+    with pytest.raises(ModelTimeoutError):
+        await OpenAIChatClient(transport=_SilentTransport()).stream_object(
+            name="dialogue_planning",
+            schema={"type": "object"},
+            instructions="Reply",
+            material=DIALOGUE,
+            on_content=_ignore,
+        )
+
+    assert loop.time() - started < 1
+    assert failures == ["timeout"]
+
+
+async def test_stream_object_reports_a_plain_json_body_as_not_a_stream(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services.model_client import stream_refused
+
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    pieces: list[str] = []
+
+    with pytest.raises(ModelCallError) as caught:
+        await _stream_object(lambda _request: _completion({"content": "x"}), pieces)
+
+    assert caught.value.reason == "not_a_stream"
+    assert stream_refused(caught.value)
+    assert pieces == []
+
+
+async def test_complete_object_timeout_can_be_shortened(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+
+    with pytest.raises(ModelTimeoutError):
+        await OpenAIChatClient(transport=_SilentTransport()).complete_object(
+            name="dialogue_planning",
+            schema={"type": "object"},
+            instructions="Reply",
+            material=DIALOGUE,
+            timeout_s=0.05,
+        )

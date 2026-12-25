@@ -47,7 +47,7 @@ import { useContinuousVoice } from '@/composables/useContinuousVoice'
 import { useImmersiveMode } from '@/composables/useImmersiveMode'
 import { burstParticles } from '@/composables/useParticleBurst'
 import { useSpeechInput } from '@/composables/useSpeechInput'
-import { messageEnter, scrollChatToEnd } from '@/composables/useTactile'
+import { followChatToEnd, messageEnter, scrollChatToEnd } from '@/composables/useTactile'
 import { cardClass } from '@/lib/ui'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
@@ -124,16 +124,24 @@ watch([immersiveActive, immersiveFull], ([on, full]) => {
   if (!(on && full) && document.fullscreenElement) document.exitFullscreen?.()?.catch(() => {})
 })
 
-// 捲到最下面：多一則訊息、AI 回覆每收到一段、出現結束分隔線（沉浸模式不用捲）
+// 捲到最下面（沉浸模式不用捲）：
+// - 多一則訊息（進入頁面、學生送出）：一定捲到底
+// - AI 回覆每顯示一段、出現結束分隔線：學生往上捲去看之前的訊息時不拉回來
 const listEnd = useTemplateRef<HTMLElement>('listEnd')
-function scrollToBottom() {
+function scrollToBottom(scroll: typeof scrollChatToEnd) {
   if (immersiveActive.value) return
-  void nextTick(() => scrollChatToEnd(listEnd.value))
+  void nextTick(() => scroll(listEnd.value))
 }
-watch(() => messages.value.length, scrollToBottom)
-watch(() => messages.value[messages.value.length - 1]?.content, scrollToBottom)
+watch(
+  () => messages.value.length,
+  (count, before) => scrollToBottom(count > before ? scrollChatToEnd : followChatToEnd),
+)
+watch(
+  () => messages.value[messages.value.length - 1]?.content,
+  () => scrollToBottom(followChatToEnd),
+)
 watch(ending, (isEnding) => {
-  if (isEnding) scrollToBottom()
+  if (isEnding) scrollToBottom(followChatToEnd)
 })
 
 // 「導魷覺得心滿意足」視窗第一次打開時噴一次彩帶；之後再打開不噴，慶祝太多次就不特別了

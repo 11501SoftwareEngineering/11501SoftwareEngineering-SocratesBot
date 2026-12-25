@@ -405,7 +405,7 @@ async def test_reply_is_saved_even_if_the_client_disconnects(monkeypatch):
     assert task not in dialogue._REPLY_TASKS
 
 
-# --- stream refused before any text: retry once without streaming ---
+# --- stream not accepted before any text: call once more without streaming ---
 
 
 class RefusingStreamClient(StreamingClient):
@@ -423,11 +423,16 @@ class RefusingStreamClient(StreamingClient):
         raise self._error
 
 
-async def test_refused_stream_before_any_text_retries_without_streaming() -> None:
+@pytest.mark.parametrize(
+    ("status_code", "reason"), [(400, None), (200, "not_a_stream")]
+)
+async def test_refused_stream_before_any_text_retries_without_streaming(
+    status_code: int, reason: str | None
+) -> None:
     from app.services.model_client import ModelCallError
 
     client = RefusingStreamClient(
-        ModelCallError(400), VALIDITY_YES, _status(), PLANNING
+        ModelCallError(status_code, reason=reason), VALIDITY_YES, _status(), PLANNING
     )
     pieces: list[str] = []
 
@@ -447,7 +452,7 @@ async def test_stream_failure_after_text_was_sent_is_not_retried() -> None:
     from app.services.model_client import ModelCallError
 
     client = RefusingStreamClient(
-        ModelCallError(502), VALIDITY_YES, _status(), send='{"content":"Hello'
+        ModelCallError(400), VALIDITY_YES, _status(), send='{"content":"Hello'
     )
     pieces: list[str] = []
 
@@ -470,3 +475,101 @@ async def test_stream_timeout_is_not_retried() -> None:
 
     assert client.calls.count("dialogue_planning") == 0
     assert client.calls[-1] == "stream:dialogue_planning"
+
+
+@pytest.mark.parametrize("status_code", [401, 402, 429, 502, 503, None])
+async def test_other_provider_failures_are_not_retried(status_code) -> None:
+    from app.services.model_client import ModelCallError
+
+    client = RefusingStreamClient(
+        ModelCallError(status_code), VALIDITY_YES, _status(), PLANNING
+    )
+
+    with pytest.raises(ModelCallError) as caught:
+        await _run(client, [])
+
+    assert caught.value.status_code == status_code
+    assert client.calls[-1] == "stream:dialogue_planning"
+
+
+async def test_fallback_gets_only_the_time_the_stream_left(monkeypatch) -> None:
+    from app.services import dialogue_turn
+    from app.services.model_client import ModelCallError
+
+    clock = SimpleNamespace(now=1000.0)
+    monkeypatch.setattr(
+        dialogue_turn, "time", SimpleNamespace(monotonic=lambda: clock.now)
+    )
+    timeouts: list[float | None] = []
+
+    class SlowRefusal(RefusingStreamClient):
+        async def stream_object(self, **kwargs: Any) -> dict:
+            clock.now += 100
+            return await super().stream_object(**kwargs)
+
+        async def complete_object(self, *, timeout_s=None, **kwargs: Any) -> dict:
+            timeouts.append(timeout_s)
+            return await super().complete_object(**kwargs)
+
+    client = SlowRefusal(ModelCallError(400), VALIDITY_YES, _status(), PLANNING)
+    await _run(client, [])
+
+    # Validity and status keep their own limit; 120 s - 100 s is left here.
+    assert timeouts == [None, None, 20]
+
+
+async def test_no_fallback_once_the_shared_time_is_spent(monkeypatch) -> None:
+    from app.services import dialogue_turn
+    from app.services.model_client import ModelCallError, ModelTimeoutError
+
+    monkeypatch.setattr(dialogue_turn, "STREAM_TOTAL_TIMEOUT_S", 0.0)
+    client = RefusingStreamClient(
+        ModelCallError(400), VALIDITY_YES, _status(), PLANNING
+    )
+
+    with pytest.raises(ModelTimeoutError):
+        await _run(client, [])
+
+    assert client.calls[-1] == "stream:dialogue_planning"
+
+
+# --- failures after the 200 status still reach the metrics ---
+
+
+def _failures(status_code: int) -> float:
+    from app.core.metrics import STREAM_FAILURES
+
+    return STREAM_FAILURES.labels(
+        dialogue.STREAM_HANDLER, "POST", str(status_code)
+    )._value.get()
+
+
+async def test_failure_is_counted_even_if_the_client_disconnects(monkeypatch):
+    release = asyncio.Event()
+
+    async def ask(db, client, **_):
+        await release.wait()
+        raise HTTPException(502, "Model call failed")
+
+    session, _ = _install(monkeypatch, ask)
+    running = set(dialogue._REPLY_TASKS)
+    before = _failures(502)
+    frames = await _send(session)
+    (task,) = dialogue._REPLY_TASKS - running
+    await anext(frames)
+    await frames.aclose()
+    release.set()
+    await asyncio.wait_for(task, 1)
+
+    assert _failures(502) == before + 1
+
+
+async def test_saved_reply_is_not_counted_as_a_failure(monkeypatch):
+    async def ask(db, client, **_):
+        return _done("Fine")
+
+    session, _ = _install(monkeypatch, ask)
+    before = [_failures(code) for code in (500, 502, 503)]
+    await _wire(await _send(session))
+
+    assert [_failures(code) for code in (500, 502, 503)] == before

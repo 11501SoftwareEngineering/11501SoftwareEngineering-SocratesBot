@@ -26,6 +26,7 @@ _MAX_RETRY_SECONDS = 2.0
 
 # Streamed calls use two limits instead of one fixed budget: a long reply plus
 # reasoning time can be legitimately slow, but a stalled stream must not hang.
+# The idle limit also covers the wait for the response headers.
 # The total cap stays below the frontend's STREAM_IDLE_TIMEOUT_MS (150 s) so the
 # server reports ModelTimeoutError before the browser gives up on the stream.
 STREAM_IDLE_TIMEOUT_S = 30.0
@@ -181,6 +182,19 @@ class ModelTimeoutError(ModelCallError):
         super().__init__(None, reason="timeout")
 
 
+# The provider answered 200 to ``stream: true``, but not with an event stream.
+NOT_A_STREAM = "not_a_stream"
+
+
+def stream_refused(exc: ModelCallError) -> bool:
+    """Whether the provider does not accept streaming, so a plain call may work.
+
+    A wrong key (401), no credit (402), rate limiting (429) or an outage would
+    fail the same way without streaming.
+    """
+    return exc.status_code == 400 or exc.reason == NOT_A_STREAM
+
+
 # Every inquiry catalog model is listed with the "reasoning" parameter in
 # OpenRouter's public models list, checked 2026-11-20.
 REASONING_MODELS = frozenset(INQUIRY_CATALOG_MODELS)
@@ -264,6 +278,7 @@ class ModelClient(Protocol):
         model: str | None = None,
         api_key: str | None = None,
         max_tokens: int | None = None,
+        timeout_s: float | None = None,
     ) -> dict: ...
 
 
@@ -355,7 +370,9 @@ class OpenAIChatClient:
         model: str | None = None,
         api_key: str | None = None,
         max_tokens: int | None = None,
+        timeout_s: float | None = None,
     ) -> dict:
+        """``timeout_s`` can shorten the task's time limit, never extend it."""
         return await self._post(
             name=name,
             schema=schema,
@@ -364,6 +381,7 @@ class OpenAIChatClient:
             model=model,
             api_key=api_key,
             max_tokens=max_tokens,
+            timeout_s=timeout_s,
         )
 
     async def stream_object(
@@ -430,6 +448,7 @@ class OpenAIChatClient:
         api_key: str | None = None,
         max_tokens: int | None = None,
         on_content: ContentSink | None = None,
+        timeout_s: float | None = None,
     ) -> dict:
         limits = limits_for(name)
         model_id = model or settings.OPENAI_MODEL
@@ -465,11 +484,13 @@ class OpenAIChatClient:
             # Usage (tokens, cost) arrives in the last chunk for AI usage records.
             payload["stream_options"] = {"include_usage": True}
         headers = {"Authorization": f"Bearer {key}"}
-        # Streamed calls: overall cap here, idle timeout between chunks in
-        # ``_collect_stream``. Non-streamed calls keep the task's single budget.
+        # Streamed calls: overall cap here, idle timeout in ``_post_streaming``.
+        # Non-streamed calls keep the task's single budget.
         total_timeout_s = (
             limits.timeout_s if on_content is None else STREAM_TOTAL_TIMEOUT_S
         )
+        if timeout_s is not None:
+            total_timeout_s = min(total_timeout_s, timeout_s)
         with ai_diagnostics.model_call(name, model_id, payload, instructions):
             try:
                 async with asyncio.timeout(total_timeout_s):
@@ -671,14 +692,28 @@ async def _post_streaming(
 
     An error status is read in full and returned as-is, so retries and key
     rotation see the same response as without streaming.
+
+    A provider that sends no headers (or stalls inside an error body) for
+    ``idle_timeout_s`` raises ``ModelTimeoutError``, like a stall between chunks.
     """
-    async with client.stream("POST", url, headers=headers, json=payload) as streamed:
-        if streamed.status_code >= 400:
-            await streamed.aread()
-            return streamed
+    request = client.build_request("POST", url, headers=headers, json=payload)
+    streamed: httpx.Response | None = None
+    try:
+        try:
+            async with asyncio.timeout(idle_timeout_s):
+                streamed = await client.send(request, stream=True)
+                if streamed.status_code >= 400:
+                    await streamed.aread()
+                    return streamed
+        except TimeoutError:
+            logger.info("model provider did not start responding")
+            raise ModelTimeoutError() from None
         return await _collect_stream(
             streamed, on_content, idle_timeout_s=idle_timeout_s
         )
+    finally:
+        if streamed is not None:
+            await streamed.aclose()
 
 
 async def _collect_stream(
@@ -696,8 +731,11 @@ async def _collect_stream(
 
     Nothing arriving for ``idle_timeout_s`` (keep-alive comments count as
     activity) raises ``ModelTimeoutError``; the overall cap is applied by the
-    caller.
+    caller. A body that is not an event stream (a provider that ignores
+    ``stream: true``) raises ``ModelCallError`` with reason ``NOT_A_STREAM``.
     """
+    if response.headers.get("content-type", "").startswith("application/json"):
+        raise ModelCallError(response.status_code, reason=NOT_A_STREAM)
     content: list[str] = []
     refusal: list[str] = []
     body: dict[str, Any] = {}

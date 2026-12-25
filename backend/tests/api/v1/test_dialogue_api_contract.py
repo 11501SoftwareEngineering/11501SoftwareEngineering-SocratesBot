@@ -196,8 +196,10 @@ def test_stream_sends_reply_pieces_then_done(
 
 
 def test_stream_failure_after_text_is_an_sse_error_event(
-    auth_client, store, course_route_db, monkeypatch
+    auth_client, store, course_route_db, monkeypatch, telemetry
 ):
+    from opentelemetry.trace import SpanKind, StatusCode
+
     bearer, _ = _login(auth_client, store, "stream-fail", UserRole.USER)
 
     async def ask(db, client, *, on_text, **_):
@@ -205,6 +207,16 @@ def test_stream_failure_after_text_is_an_sse_error_event(
         raise HTTPException(502, "Model call failed")
 
     session = _streaming_dialogue(monkeypatch, ask)
+    failed = (
+        f'stream_failures_total{{handler="{dialogue.STREAM_HANDLER}",'
+        'method="POST",status="502"} '
+    )
+
+    def failures() -> float:
+        lines = auth_client.get("/metrics").text.splitlines()
+        return float(next(x for x in lines if x.startswith(failed)).split()[-1])
+
+    before = failures()
     response = auth_client.post(
         f"/api/v1/sessions/{session.id}/messages/stream",
         headers={"Authorization": bearer},
@@ -216,6 +228,15 @@ def test_stream_failure_after_text_is_an_sse_error_event(
     assert events[-1][0] == "error"
     assert json.loads(events[-1][1]) == {"status": 502, "detail": "Model call failed"}
     assert session.id not in dialogue._BUSY
+    # The HTTP status is 200, so the failure is counted and traced separately.
+    assert failures() == before + 1
+    span = next(
+        s
+        for s in telemetry.spans.get_finished_spans()
+        if s.kind is SpanKind.SERVER and s.name == f"POST {dialogue.STREAM_HANDLER}"
+    )
+    assert span.status.status_code is StatusCode.ERROR
+    assert span.attributes["error.type"] == "502"
 
 
 def test_stream_model_failure_is_an_sse_error_after_progress(
