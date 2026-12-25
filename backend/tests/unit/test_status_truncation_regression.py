@@ -1,7 +1,6 @@
-"""Replay real, redacted Luna responses from the supplied synthetic dialogue."""
+"""Status replies at the output cap (502 regression) and a complete reply within budget."""
 
 import json
-from pathlib import Path
 from unittest.mock import AsyncMock
 
 import httpx
@@ -9,21 +8,35 @@ import pytest
 
 from app.core.prompts import PromptStage, prompt_for
 from app.services.dialogue import _model_http
-from app.services.dialogue_progress import validate_progress
+from app.services.dialogue_progress import empty_progress, validate_progress
 from app.services.dialogue_turn import StatusOut, _parse, catch_up_progress
 from app.services.model_client import ModelCallError, _parse_completion, limits_for
 from tests.conftest import messages_and_fields
 from tests.unit.test_dialogue_turn import _topic
 
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "ai_status"
+
+def _envelope(finish_reason: str, content: str, completion_tokens: int) -> dict:
+    return {
+        "choices": [{"finish_reason": finish_reason, "message": {"content": content}}],
+        "usage": {"completion_tokens": completion_tokens},
+    }
 
 
-def fixture(name):
-    return json.loads((FIXTURES / (name + ".json")).read_text(encoding="utf-8"))
+def truncated_response() -> dict:
+    return _envelope("length", '{"progress": {"position": {"met": tr', 1000)
 
 
-def test_captured_1000_token_response_reproduces_backend_502():
-    raw = fixture("truncated_1000")
+def complete_response() -> dict:
+    progress = empty_progress()
+    progress["position"] = {"met": True, "evidenceExchange": 1, "summary": "s"}
+    progress["reason"] = {"met": True, "evidenceExchange": 1, "summary": "s"}
+    progress["response"] = {"met": True, "evidenceExchange": 2, "summary": "s"}
+    content = {"progress": progress, "status": "continue", "safetyLevel": "normal"}
+    return _envelope("stop", json.dumps(content), 1017)
+
+
+def test_truncated_1000_token_response_reproduces_backend_502():
+    raw = truncated_response()
     assert raw["choices"][0]["finish_reason"] == "length"
     with pytest.raises(json.JSONDecodeError):
         json.loads(raw["choices"][0]["message"]["content"])
@@ -34,7 +47,7 @@ def test_captured_1000_token_response_reproduces_backend_502():
 
 
 def test_larger_budget_response_is_complete_and_evidence_valid():
-    raw = fixture("complete_3000")
+    raw = complete_response()
     result = _parse(StatusOut, _parse_completion(httpx.Response(200, json=raw)))
     assert not validate_progress(result.progress.model_dump(by_alias=True), 2).issues
     cap = prompt_for(PromptStage.STATUS).max_output_tokens
@@ -51,7 +64,7 @@ async def test_catchup_uses_configured_output_reserve_and_identifies_path(caplog
     import logging
 
     caplog.set_level(logging.INFO, logger="app.ai")
-    raw = _parse_completion(httpx.Response(200, json=fixture("complete_3000")))
+    raw = _parse_completion(httpx.Response(200, json=complete_response()))
     client = type("Client", (), {"complete_object": AsyncMock(return_value=raw)})()
     from types import SimpleNamespace
 
