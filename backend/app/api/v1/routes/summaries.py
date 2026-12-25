@@ -29,8 +29,8 @@ router = APIRouter(tags=["summaries"])
 
 
 class SummaryTextRequest(BaseModel):
-    overview: str = Field(min_length=1)
-    viewpoint_summary: str = Field(min_length=1)
+    overview: str = Field(min_length=1, max_length=8000)
+    viewpoint_summary: str = Field(min_length=1, max_length=8000)
 
 
 @router.post(

@@ -34,7 +34,7 @@ from app.services import admin_console as admin_console_service
 
 router = APIRouter(prefix="/admin", tags=["admin-console"])
 
-Page = Annotated[int, Query(ge=1)]
+Page = Annotated[int, Query(ge=1, le=10000)]
 PageSize = Annotated[int, Query(ge=1, le=100)]
 Keyword = Annotated[str | None, Query(max_length=128)]
 Day = Annotated[date | None, Query(description="Inclusive Asia/Taipei date")]
