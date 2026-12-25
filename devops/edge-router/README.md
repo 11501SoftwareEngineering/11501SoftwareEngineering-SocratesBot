@@ -5,6 +5,7 @@
 | 目錄 | 內容 |
 | --- | --- |
 | `proxy/` | `squicrates-edge-proxy`：依變數 `ACTIVE_VM` 把流量送到 `OLD_VM` 或 `NEW_VM`。其他值都回維護中 |
+| `switch/` | `squicrates-edge-switch`：切換頁、健康檢查、自動切換與通知 |
 
 ## 開發
 
@@ -29,3 +30,34 @@ pnpm exec cf deploy --prebuilt
 沒有帶入時建置會失敗，避免把流量切回舊的 VM。
 
 Route 不在設定檔裡，由 `tsou.me` 的擁有者設定一次：`squicrates.tsou.me/*`，額度用完時設為 fail closed。`squicrates.ntnu.cc` 目前是 proxied，Route 寫 `squicrates.ntnu.cc/*` 不會觸發 Worker。
+
+## 切換頁
+
+`switch/`（`squicrates-edge-switch`）提供 `https://squicrates-switch.tsou.me`。它不經過任何 VM，所以主機故障時仍能使用。
+
+- 手動切換：先把網站改成維護中，等舊主機停止並交出最後一份備份，新主機匯入並啟動後才開放流量。
+- 自動切換：每 15 秒檢查一次，連續失敗 3 次才動作。預設關閉，擁有者可以在頁面改成「只記錄」或「開啟」。
+- 只有確定舊主機不再寫入時才會接手：它回報已停止，或失聯超過 90 秒而且先前回報過失聯時會自行停止。只是失聯不算停止。
+- 新主機匯入時離線或超過 15 分鐘，會自動取消，讓舊主機恢復服務。舊主機也無法恢復時，頁面可以再次切換。
+- 強制切換時，操作者要自己確認舊主機已經停止，並接受遺失最後一份備份之後的資料。
+- 故障、切換結果和備援失效會寄 email 給 `ALERT_TO`。
+
+**「開啟」模式下，或切換進行中，VM 連不上切換頁 45 秒就會自行停止 backend。** 部署切換頁前先改成「關閉」。
+
+### 第一次部署
+
+1. 先部署 proxy，再建立 Cloudflare API token：Workers `Editor`，範圍只選 `squicrates-edge-proxy`。拿到這個 token 的人能讀到所有正式流量。
+2. 設定 secrets：
+
+	| 名稱 | 內容 |
+	| --- | --- |
+	| `PATTERN_SECRET` | `openssl rand -base64 32` |
+	| `CF_ACCOUNT_ID`、`CF_API_TOKEN` | 上一步的帳號與 token |
+	| `AGENT_TOKEN_OLD_VM`、`AGENT_TOKEN_NEW_VM` | 各自用 `openssl rand -hex 32` 產生 |
+	| `ALERT_TO` | Cloudflare 上已驗證的收件地址 |
+
+3. 部署：`cd switch && pnpm exec cf build && pnpm exec cf deploy --prebuilt`
+4. 建立擁有者的 PAT：`PATTERN_SECRET=... pnpm exec pattern-admin bootstrap https://squicrates-switch.tsou.me`
+5. 登入後到「管理 PAT」，為每位組員各發一個，名稱填本人。
+
+擁有者的 PAT 90 天到期，到期後它發出的 PAT 也會失效。

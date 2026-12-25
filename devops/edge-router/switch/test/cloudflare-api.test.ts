@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { afterEach, mock, test } from "node:test";
+import { setRoute } from "../src/cloudflare-api.ts";
+
+const env = { CF_ACCOUNT_ID: "account", CF_API_TOKEN: "token" };
+const respond = (response: Response) => mock.method(globalThis, "fetch", async () => response).mock;
+afterEach(() => mock.restoreAll());
+
+test("只改 ACTIVE_VM，保留其他變數並記錄操作者", async () => {
+	const request = respond(Response.json({ success: true }));
+	await setRoute(env, "NEW_VM", "alice");
+	const [url, init] = request.calls[0].arguments as unknown as [string, RequestInit];
+	assert.match(url, /\/accounts\/account\/workers\/scripts\/squicrates-edge-proxy\/settings$/);
+	assert.equal(init.method, "PATCH");
+	const sent = JSON.parse(await ((init.body as FormData).get("settings") as Blob).text());
+	assert.deepEqual(sent.bindings, [
+		{ name: "OLD_VM", type: "inherit" },
+		{ name: "NEW_VM", type: "inherit" },
+		{ name: "ACTIVE_VM", type: "plain_text", text: "NEW_VM" },
+	]);
+	assert.equal(sent.annotations["workers/message"], "NEW_VM by alice");
+});
+
+test("HTTP 錯誤與 success: false 都算失敗", async () => {
+	respond(new Response("", { status: 403 }));
+	await assert.rejects(setRoute(env, "NEW_VM", "alice"), /403/);
+	mock.restoreAll();
+	respond(Response.json({ success: false }));
+	await assert.rejects(setRoute(env, "NEW_VM", "alice"));
+});
