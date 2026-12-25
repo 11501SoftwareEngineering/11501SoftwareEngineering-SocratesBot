@@ -99,16 +99,19 @@ async def logout(
 )
 async def change_password(
     payload: PasswordChangeRequest,
+    response: Response,
     current_user: ActiveUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PasswordChangeResponse:
     """Change the authenticated user's password.
 
     Exempt from the must-change gate so forced teachers can clear the flag.
+    Signs out every other device; this one gets a new ``Authorization`` header
+    and refresh cookies.
 
     Raises:
         HTTPException: 400 if the old password is wrong or the new password
             equals the current one; 401 if unauthenticated; 422 if the new
             password fails validation.
     """
-    return await auth_service.change_password(db, current_user, payload)
+    return await auth_service.change_password(db, current_user, payload, response)

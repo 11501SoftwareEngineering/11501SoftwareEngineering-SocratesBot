@@ -307,7 +307,8 @@ async def reset_user_password(
 ) -> AdminPasswordResetResponse:
     """Reset a student or teacher password to a new generated one.
 
-    Sets ``must_change_password=true`` and revokes the user's refresh tokens.
+    Sets ``must_change_password=true`` and revokes the user's refresh and
+    access tokens.
     The plaintext password is returned once.
 
     Raises:

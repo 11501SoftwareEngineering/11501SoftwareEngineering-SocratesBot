@@ -50,11 +50,12 @@ def _bearer_token(request: Request) -> str | None:
     return value.strip() or None
 
 
-def _user_id_from_access(access: str) -> UUID | None:
+def _claims_from_access(access: str) -> tuple[UUID, int] | None:
+    """Return ``(user id, token version)``; tokens without ``ver`` are invalid."""
     try:
         payload = decode_access_token(access)
-        return UUID(str(payload["sub"]))
-    except (jwt.PyJWTError, KeyError, ValueError):
+        return UUID(str(payload["sub"])), int(payload["ver"])
+    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
         return None
 
 
@@ -66,16 +67,18 @@ async def get_current_user(
     """Resolve the user from Bearer access; silent-renew on GET/HEAD only.
 
     Writes never renew from the refresh cookie (expired Bearer → 401).
+    A Bearer issued before the user's last revoke is treated like an expired one.
 
     Raises:
         AuthRequired: if Bearer is missing/invalid and renew is not allowed.
     """
     access = _bearer_token(request)
     if access:
-        user_id = _user_id_from_access(access)
-        if user_id is not None:
+        claims = _claims_from_access(access)
+        if claims is not None:
+            user_id, token_version = claims
             current_user = await user.get_user_by_id(db, user_id)
-            if current_user is not None:
+            if current_user is not None and current_user.token_version == token_version:
                 touch_presence(current_user)
                 return current_user
 
@@ -95,7 +98,9 @@ async def get_current_user(
         raise AuthRequired(clear_cookies=True)
 
     access_jwt = create_access_token(
-        subject=current_user.id, role=UserRole(current_user.role)
+        subject=current_user.id,
+        role=UserRole(current_user.role),
+        token_version=current_user.token_version,
     )
     set_access_header(response, access_jwt)
     if (

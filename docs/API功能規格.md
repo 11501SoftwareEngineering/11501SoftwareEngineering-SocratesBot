@@ -40,7 +40,7 @@ version: 0.2
     - 帳號已停用 (403)
 
 ### 使用者登出
-- 功能說明: 登出並清除登入狀態
+- 功能說明: 登出並清除登入狀態；該帳號所有裝置的 access token 與 refresh token 立即失效
 - 呼叫方式: POST /auth/logout
 - 授權: 已登入（以 refresh cookie 辨識，不需 Bearer）
 - 輸入資料: 無；需帶 `X-CSRF-Token` 標頭（見全域規範）
@@ -56,11 +56,12 @@ version: 0.2
 - 成功回應: `account_id`, `name`, `role`, `preferred_language`, `must_change_password`
 
 ### 修改密碼
-- 功能說明: 使用者修改密碼
+- 功能說明: 使用者修改密碼；其他裝置立即登出，目前這台換發新的登入憑證
 - 呼叫方式: PUT /auth/password
 - 授權: 已登入
 - 輸入資料: `old_password`, `new_password`
-- 成功回應: `message`
+- 成功回應: 回應標頭 `Authorization` 帶新的 access token（舊的已失效）
+    body: `message`
 - 錯誤:
     - 新密碼格式不符 (422)
     - 原密碼輸入錯誤 (400)

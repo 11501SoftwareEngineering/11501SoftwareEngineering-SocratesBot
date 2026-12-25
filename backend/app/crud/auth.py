@@ -7,13 +7,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.core.security import generate_opaque_token, hash_token
-from app.models.user import RefreshToken
+from app.models.user import RefreshToken, User
 
 
 class RenewOutcome(StrEnum):
@@ -87,23 +87,38 @@ async def get_active_user_id_for_refresh(
     return row.user_id if row is not None else None
 
 
-async def revoke_all_for_user(db: AsyncSession, user_id: uuid.UUID) -> None:
-    """Revoke every active refresh token for the user.
+async def _bump_token_version(db: AsyncSession, user_id: uuid.UUID) -> int:
+    """Invalidate every issued access JWT; return the new version. No commit."""
+    version = await db.scalar(
+        update(User)
+        .where(User.id == user_id)
+        # Keep updated_at: this is not a profile change.
+        .values(token_version=User.token_version + 1, updated_at=User.updated_at)
+        .returning(User.token_version)
+    )
+    if version is None:
+        raise RuntimeError("user not found while revoking tokens")
+    return version
+
+
+async def revoke_all_for_user(db: AsyncSession, user_id: uuid.UUID) -> int:
+    """End every session of the user: refresh tokens and issued access JWTs.
+
+    Refresh rows are deleted, not marked revoked. A leftover row looks like a
+    reused token, so another device presenting its old cookie would sign the
+    user out of the session they start next.
 
     Args:
         db: Async SQLAlchemy session.
-        user_id: User whose refresh tokens are revoked.
+        user_id: User whose tokens are revoked.
+
+    Returns:
+        The new ``token_version`` to put in access tokens issued from now on.
     """
-    now = datetime.now(UTC)
-    await db.execute(
-        update(RefreshToken)
-        .where(
-            RefreshToken.user_id == user_id,
-            RefreshToken.revoked_at.is_(None),
-        )
-        .values(revoked_at=now)
-    )
+    await db.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
+    version = await _bump_token_version(db, user_id)
     await db.commit()
+    return version
 
 
 async def renew_with_lock(raw_refresh: str) -> RenewResult:
@@ -195,7 +210,7 @@ async def renew_with_lock(raw_refresh: str) -> RenewResult:
             )
 
         # Past grace + still has active refresh: reuse detection / theft.
-        # Kill every active refresh so both attacker and victim must re-login.
+        # Kill every token so both attacker and victim must re-login.
         if has_active:
             await db.execute(
                 update(RefreshToken)
@@ -205,6 +220,7 @@ async def renew_with_lock(raw_refresh: str) -> RenewResult:
                 )
                 .values(revoked_at=now)
             )
+            await _bump_token_version(db, row.user_id)
 
         # No active peer (e.g. after logout) or theft path above → reject.
         return RenewResult(outcome=RenewOutcome.REJECTED)

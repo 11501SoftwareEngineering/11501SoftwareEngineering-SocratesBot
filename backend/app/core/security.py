@@ -80,6 +80,8 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 def create_access_token(
     subject: str | int | UUID,
     role: UserRole,
+    *,
+    token_version: int,
     expires_delta: timedelta | None = None,
 ) -> str:
     """Create a signed JWT access token for the given subject and role.
@@ -87,6 +89,7 @@ def create_access_token(
     Args:
         subject: Token subject (typically the user id); stored as ``sub``.
         role: System role claim stored as ``role``.
+        token_version: The user's current ``token_version``; stored as ``ver``.
         expires_delta: Optional custom lifetime; defaults to
             ``settings.ACCESS_TOKEN_EXPIRE_MINUTES``.
 
@@ -96,7 +99,12 @@ def create_access_token(
     expire = datetime.now(UTC) + (
         expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     )
-    payload = {"sub": str(subject), "role": role.value, "exp": expire}
+    payload = {
+        "sub": str(subject),
+        "role": role.value,
+        "ver": token_version,
+        "exp": expire,
+    }
     return jwt.encode(
         payload,
         settings.JWT_SECRET_KEY.get_secret_value(),
@@ -111,7 +119,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
         token: Encoded JWT string.
 
     Returns:
-        Decoded claims dict (includes ``sub``, ``role``, ``exp``).
+        Decoded claims dict (includes ``sub``, ``role``, ``ver``, ``exp``).
 
     Raises:
         jwt.PyJWTError: If the token is invalid, forged, or expired.

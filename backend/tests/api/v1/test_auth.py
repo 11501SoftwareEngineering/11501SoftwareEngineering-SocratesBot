@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 
@@ -269,7 +271,9 @@ def test_password_hash_roundtrip() -> None:
     hashed = hash_password("password1")
     assert verify_password("password1", hashed)
     assert not verify_password("nope", hashed)
-    token = create_access_token(subject=uuid.uuid4(), role=UserRole.USER)
+    token = create_access_token(
+        subject=uuid.uuid4(), role=UserRole.USER, token_version=0
+    )
     assert isinstance(token, str) and token
 
 
@@ -292,10 +296,12 @@ def test_change_password_success(auth_client: TestClient, store: FakeStore) -> N
     )
     assert changed.status_code == 200
     assert changed.json()["message"]
-    assert store.refresh_by_raw == {}  # prior refresh sessions revoked
-
-    # Cookie silent-renew must fail after revoke (no Authorization header).
-    assert auth_client.get("/api/v1/users/me").status_code == 401
+    # This device stays signed in with the tokens on the response.
+    new_bearer = bearer_from(changed)
+    me = auth_client.get("/api/v1/users/me", headers={"Authorization": new_bearer})
+    assert me.status_code == 200
+    assert "authorization" not in me.headers  # accepted as is, not renewed
+    assert auth_client.get("/api/v1/users/me").status_code == 200  # new cookie
 
     assert (
         auth_client.post(
@@ -311,6 +317,59 @@ def test_change_password_success(auth_client: TestClient, store: FakeStore) -> N
         ).status_code
         == 200
     )
+
+
+@pytest.mark.parametrize("revoke", ["logout", "password"])
+def test_access_token_stops_working_after_revoke(
+    auth_client: TestClient, store: FakeStore, revoke: str
+) -> None:
+    """A copied Bearer must not outlive logout or a password change."""
+    seed_user(store, account_id="revoked", password="password1")
+    login = auth_client.post(
+        "/api/v1/auth/login",
+        json={"account_id": "revoked", "password": "password1"},
+    )
+    stolen = {"Authorization": bearer_from(login)}
+    assert auth_client.get("/api/v1/users/me", headers=stolen).status_code == 200
+
+    if revoke == "logout":
+        done = auth_client.post(
+            "/api/v1/auth/logout",
+            headers={"X-CSRF-Token": auth_client.cookies[CSRF_COOKIE]},
+        )
+    else:
+        done = auth_client.put(
+            "/api/v1/auth/password",
+            headers=stolen,
+            json={"old_password": "password1", "new_password": "password2"},
+        )
+    assert done.is_success
+    auth_client.cookies.clear()
+
+    assert auth_client.get("/api/v1/users/me", headers=stolen).status_code == 401
+    relogin = auth_client.post(
+        "/api/v1/auth/login",
+        json={
+            "account_id": "revoked",
+            "password": "password1" if revoke == "logout" else "password2",
+        },
+    )
+    fresh = {"Authorization": bearer_from(relogin)}
+    assert auth_client.get("/api/v1/users/me", headers=fresh).status_code == 200
+
+
+def test_access_token_without_version_is_rejected(
+    auth_client: TestClient, store: FakeStore
+) -> None:
+    """Tokens issued before ``ver`` existed must renew instead of being trusted."""
+    user = seed_user(store, account_id="legacy")
+    legacy = jwt.encode(
+        {"sub": str(user.id), "exp": datetime.now(UTC) + timedelta(minutes=5)},
+        settings.JWT_SECRET_KEY.get_secret_value(),
+        algorithm=settings.JWT_ALGORITHM,
+    )
+    headers = {"Authorization": f"Bearer {legacy}"}
+    assert auth_client.get("/api/v1/users/me", headers=headers).status_code == 401
 
 
 def test_must_change_password_gate_cleared_after_change(

@@ -62,6 +62,13 @@ async def _assert_active_count(user_id: uuid.UUID, expected: int) -> None:
     assert active == expected
 
 
+async def _token_version(user_id: uuid.UUID) -> int:
+    async with AsyncSessionLocal() as db:
+        version = await db.scalar(select(User.token_version).where(User.id == user_id))
+    assert version is not None
+    return version
+
+
 @pytest.mark.integration
 def test_refresh_lock_concurrent_and_post_grace_theft() -> None:
     """One event loop: concurrent ACCESS_ONLY, then post-grace revoke-all."""
@@ -79,6 +86,8 @@ def test_refresh_lock_concurrent_and_post_grace_theft() -> None:
         assert RenewOutcome.REJECTED not in outcomes
         assert outcomes <= {RenewOutcome.ROTATED, RenewOutcome.ACCESS_ONLY}
         await _assert_active_count(user_id, 1)
+        # A plain renew must not sign out the user's other tabs.
+        assert await _token_version(user_id) == 0
 
         user_id2, raw2 = await _seed_user_with_refresh()
         first = await renew_with_lock(raw2)
@@ -98,6 +107,7 @@ def test_refresh_lock_concurrent_and_post_grace_theft() -> None:
         second = await renew_with_lock(raw2)
         assert second.outcome is RenewOutcome.REJECTED
         await _assert_active_count(user_id2, 0)
+        assert await _token_version(user_id2) == 1
 
     asyncio.run(_run())
 
@@ -134,5 +144,13 @@ def test_refresh_unknown_expired_and_revoke_helpers() -> None:
         after_logout = await renew_with_lock(raw2)
         assert after_logout.outcome is RenewOutcome.REJECTED
         await _assert_active_count(user_id2, 0)
+        assert await _token_version(user_id2) == 1
+
+        # A device still holding the old cookie must not end the next session.
+        async with AsyncSessionLocal() as db:
+            new_raw = await create_refresh_token(db, user_id2)
+        assert (await renew_with_lock(raw2)).outcome is RenewOutcome.REJECTED
+        assert (await renew_with_lock(new_raw)).outcome is RenewOutcome.ROTATED
+        assert await _token_version(user_id2) == 1
 
     asyncio.run(_run())

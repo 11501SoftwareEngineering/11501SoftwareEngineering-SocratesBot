@@ -46,6 +46,7 @@ class FakeUser:
     password: FakePassword
     languages: list[FakeUserLanguage] = field(default_factory=list)
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    token_version: int = 0
 
 
 class FakeStore:
@@ -111,10 +112,12 @@ def auth_client(client: TestClient, store: FakeStore, monkeypatch: pytest.Monkey
     async def fake_get_active_user_id(_db, raw_refresh: str):
         return store.refresh_by_raw.get(raw_refresh)
 
-    async def fake_revoke_all(_db, user_id: uuid.UUID) -> None:
+    async def fake_revoke_all(_db, user_id: uuid.UUID) -> int:
         store.refresh_by_raw = {
             k: v for k, v in store.refresh_by_raw.items() if v != user_id
         }
+        store.users_by_id[user_id].token_version += 1
+        return store.users_by_id[user_id].token_version
 
     async def fake_renew(raw_refresh: str) -> RenewResult:
         user_id = store.refresh_by_raw.get(raw_refresh)
