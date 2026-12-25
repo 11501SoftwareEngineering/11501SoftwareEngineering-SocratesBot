@@ -98,7 +98,7 @@ jobs:
           category: zizmor
 
   images:
-    name: Trivy image (${{ matrix.image }})
+    name: Trivy image
     # The quality workflows already build both images on pull requests.
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
