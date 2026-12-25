@@ -168,6 +168,7 @@ export default {
       staffRequired: '教員またはTAだけが使える機能です',
       staffCannotLeave: '教員とTAはこの方法で授業を退出できません',
       tooManyLogins: 'ログインの試行回数が多すぎます。しばらくしてからお試しください',
+      tooManyAiRequests: '操作が多すぎます。しばらくしてからお試しください',
       topicInSummary: 'この活動はすでに観点の整理に進んでいます',
       topicNotInSetup: 'この活動は公開済みのため、設定を変更できません',
       topicInSetup: 'この活動はまだ設定中です',

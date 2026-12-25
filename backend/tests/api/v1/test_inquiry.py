@@ -989,3 +989,22 @@ def test_ta_permission_change_applies_to_the_next_setup_request(
     monkeypatch.setattr(course_crud, "get_ta_permissions", AsyncMock(return_value=[]))
 
     assert auth_client.get(url, headers=headers).status_code == 403
+
+
+def test_ai_endpoints_share_one_limit_per_user(
+    auth_client: TestClient, store: FakeStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "TEACHER_AI_RATE_LIMIT_PER_MINUTE", 2)
+    bearer, _ = _login(auth_client, store)
+    base = f"/api/v1/topics/{uuid4()}/setup"
+    headers = {"Authorization": bearer}
+
+    # Refused bodies still count, whichever endpoint they hit.
+    for path in ("generate", "refine"):
+        first = auth_client.post(f"{base}/{path}", headers=headers, json={})
+        assert first.status_code == 422
+    blocked = auth_client.post(f"{base}/opening-message", headers=headers, json={})
+
+    assert blocked.status_code == 429
+    assert blocked.json()["detail"] == "Too many AI requests. Try again later."
+    assert int(blocked.headers["Retry-After"]) > 0

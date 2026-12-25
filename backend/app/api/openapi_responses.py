@@ -10,6 +10,7 @@ from app.core.auth_policies import (
     LOGIN_RATE_LIMITED_DETAIL,
     NEW_PASSWORD_SAME_AS_CURRENT_DETAIL,
 )
+from app.core.teacher_ai_rate_limit import TEACHER_AI_RATE_LIMITED_DETAIL
 from app.schemas.dialogue import StreamDoneEvent
 
 
@@ -39,6 +40,19 @@ def json_detail_examples(description: str, examples: dict[str, Any]) -> dict[str
         },
     }
 
+
+TEACHER_AI_RATE_LIMITED_RESPONSE: dict[str, Any] = {
+    **json_detail_example(
+        "Teacher-side AI call limit reached (per user)",
+        TEACHER_AI_RATE_LIMITED_DETAIL,
+    ),
+    "headers": {
+        "Retry-After": {
+            "description": "Seconds until AI calls may be retried",
+            "schema": {"type": "integer"},
+        }
+    },
+}
 
 _ACCOUNT_ALREADY_EXISTS_DETAIL = "Account already exists"
 _ACCOUNT_NAME_RESERVED_DETAIL = "Account name reserved"
@@ -454,6 +468,7 @@ TOPIC_CREATE_RESPONSES: dict[int | str, dict[str, Any]] = {
         "Course not found",
     ),
     422: _TOPIC_CREATE_INVALID_422,
+    429: TEACHER_AI_RATE_LIMITED_RESPONSE,
     502: json_detail_example(
         "Inquiry generation failed",
         "Inquiry generation failed",
@@ -678,6 +693,7 @@ _INQUIRY_GENERATION_FAILED = json_detail_example(
 INQUIRY_GENERATE_RESPONSES: dict[int | str, dict[str, Any]] = {
     **INQUIRY_SETUP_WRITE_RESPONSES,
     409: json_detail_example("Inquiry was updated", "Inquiry was updated"),
+    429: TEACHER_AI_RATE_LIMITED_RESPONSE,
     502: _INQUIRY_GENERATION_FAILED,
     503: _INQUIRY_GENERATION_FAILED,
 }

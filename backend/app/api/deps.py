@@ -5,6 +5,7 @@ from uuid import UUID
 
 import jwt
 from fastapi import Depends, HTTPException, Request, Response, status
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.authz import enforce_must_change_password, is_super_admin
@@ -20,6 +21,7 @@ from app.core.http_methods import SAFE_RENEW_METHODS
 from app.core.presence import touch as touch_presence
 from app.core.redis import get_redis
 from app.core.security import create_access_token, decode_access_token
+from app.core.teacher_ai_rate_limit import enforce_teacher_ai_limit
 from app.crud import auth, user
 from app.crud.auth import RenewOutcome
 from app.models.user import User
@@ -34,6 +36,7 @@ __all__ = [
     "get_current_user",
     "get_db",
     "get_redis",
+    "limit_teacher_ai",
     "require_super_admin",
     "require_teacher",
     "require_user_account",
@@ -156,6 +159,14 @@ async def require_user_account(
             detail="Student privileges required",
         )
     return current_user
+
+
+async def limit_teacher_ai(
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    redis: Annotated[Redis, Depends(get_redis)],
+) -> None:
+    """Count one teacher-side AI call for this user; 429 when over the limit."""
+    await enforce_teacher_ai_limit(redis, user_id=current_user.id)
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
