@@ -287,18 +287,27 @@ def previous_groups(groups: list[dict], reports: list[CentralReport]) -> list[di
     return mapped
 
 
+def _localized(language: str, zh: str, en: str, es: str) -> str:
+    return {"en": en, "es": es}.get(language, zh)
+
+
 def no_evidence_output(language: str) -> dict:
-    english = language == "en"
     return {
-        "overview": "Not enough evidence to establish viewpoint groups."
-        if english
-        else "目前沒有足夠的立場與理由證據可以建立觀點群組。",
+        "overview": _localized(
+            language,
+            "目前沒有足夠的立場與理由證據可以建立觀點群組。",
+            "Not enough evidence to establish viewpoint groups.",
+            "No hay evidencia suficiente para establecer grupos de puntos de vista.",
+        ),
         "groups": [],
         "discussionQuestions": [],
         "limitations": [
-            "No supported position-and-reason grouping is available; this is not an assessment of ability."
-            if english
-            else "沒有足夠證據建立立場與理由群組;這不代表能力不足。"
+            _localized(
+                language,
+                "沒有足夠證據建立立場與理由群組;這不代表能力不足。",
+                "No supported position-and-reason grouping is available; this is not an assessment of ability.",
+                "No hay una agrupación de posiciones y razones respaldada; esto no es una evaluación de la capacidad.",
+            )
         ],
     }
 
@@ -368,25 +377,36 @@ def finalize(raw: dict, reports: list[CentralReport], language: str) -> dict:
     limitations = list(output.limitations)
     if nonparticipants:
         limitations.append(
-            f"{nonparticipants} nonparticipant(s) submitted no responses and are excluded from counts."
-            if language == "en"
-            else f"{nonparticipants} 位學生未提交回答,不計入分母。"
+            _localized(
+                language,
+                f"{nonparticipants} 位學生未提交回答,不計入分母。",
+                f"{nonparticipants} nonparticipant(s) submitted no responses and are excluded from counts.",
+                f"{nonparticipants} estudiante(s) no enviaron respuestas y se excluyen del cálculo.",
+            )
         )
     if any(classifiable(r) and label not in seen for label, r in labels.items()):
         limitations.append(
-            "Some classifiable reports remain ungrouped; teacher review is required."
-            if language == "en"
-            else "部分可分類報告尚未分組,請教師檢查。"
+            _localized(
+                language,
+                "部分可分類報告尚未分組,請教師檢查。",
+                "Some classifiable reports remain ungrouped; teacher review is required.",
+                "Algunos informes clasificables aún no están agrupados; el docente debe revisarlos.",
+            )
         )
     if unassigned:
         groups.append(
             {
                 "id": "still_exploring",
                 "kind": "still_exploring",
-                "label": "Still exploring" if language == "en" else "尚在探索",
-                "description": "Insufficient evidence, interruption, or unassigned grouping."
-                if language == "en"
-                else "證據不足、對話中斷或尚未形成可靠分組。",
+                "label": _localized(
+                    language, "尚在探索", "Still exploring", "Aún explorando"
+                ),
+                "description": _localized(
+                    language,
+                    "證據不足、對話中斷或尚未形成可靠分組。",
+                    "Insufficient evidence, interruption, or unassigned grouping.",
+                    "Evidencia insuficiente, interrupción o agrupación sin asignar.",
+                ),
                 "reportIds": unassigned,
                 "commonReasons": [],
                 "values": [],

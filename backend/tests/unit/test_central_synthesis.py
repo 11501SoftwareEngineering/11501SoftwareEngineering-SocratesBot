@@ -185,6 +185,12 @@ def test_all_inconclusive_yields_honest_result():
     assert result["native_synthesis"]["groups"][0]["kind"] == "still_exploring"
 
 
+def test_spanish_messages_are_not_chinese():
+    assert no_evidence_output("es")["overview"].startswith("No hay evidencia")
+    result = finalize(no_evidence_output("es"), [report(False, "inconclusive")], "es")
+    assert "Aún explorando" in str(result["native_synthesis"]["groups"])
+
+
 @pytest.mark.parametrize("failure", ["digest", "future", "missing", "no_turns"])
 def test_invalid_frozen_source_rejected(failure):
     value = metadata()
