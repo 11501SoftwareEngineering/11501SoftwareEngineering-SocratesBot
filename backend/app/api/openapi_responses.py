@@ -468,6 +468,7 @@ TOPIC_CREATE_RESPONSES: dict[int | str, dict[str, Any]] = {
         "Course not found",
     ),
     422: _TOPIC_CREATE_INVALID_422,
+    429: TEACHER_AI_RATE_LIMITED_RESPONSE,
     502: json_detail_example(
         "Inquiry generation failed",
         "Inquiry generation failed",

@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from fastapi.routing import APIRoute
 
 from app.api.deps import limit_teacher_ai
-from app.api.v1.routes import inquiry, student_sessions, summaries
+from app.api.v1.routes import inquiry, student_sessions, summaries, topics
 from app.core.config import settings
 from app.core.teacher_ai_rate_limit import (
     TEACHER_AI_RATE_LIMITED_DETAIL,
@@ -118,15 +118,16 @@ def test_redis_failure_allows_the_call() -> None:
     asyncio.run(enforce_teacher_ai_limit(_BrokenRedis(), user_id=uuid4()))
 
 
-def test_only_the_four_teacher_ai_routes_are_limited() -> None:
+def test_only_the_five_teacher_ai_routes_are_limited() -> None:
     limited = {
         route.path
-        for module in (inquiry, summaries, student_sessions)
+        for module in (inquiry, summaries, student_sessions, topics)
         for route in module.router.routes
         if isinstance(route, APIRoute)
         and any(d.call is limit_teacher_ai for d in route.dependant.dependencies)
     }
     assert limited == {
+        "/courses/{courseId}/topics",
         "/topics/{topicId}/setup/generate",
         "/topics/{topicId}/setup/refine",
         "/topics/{topicId}/setup/opening-message",
