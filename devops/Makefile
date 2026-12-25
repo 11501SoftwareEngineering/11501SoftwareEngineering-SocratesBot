@@ -6,9 +6,7 @@ SHELL := /bin/bash
 export COMPOSE_IGNORE_ORPHANS := 1
 
 .PHONY: deploy
-# 完整部署稍後會重建 nginx，避免舊容器在尚未掛載新設定檔時先 reload。
-deploy: RECREATE_NGINX := 1
-deploy: prod-check db-prod frontend-prod-build backend-prod-deploy monitoring-prod nginx-prod prod-status
+deploy: prod-check db-prod frontend-prod-build backend-prod-deploy nginx-prod monitoring-prod prod-status
 
 .PHONY: prod-check
 prod-check: prod/db_default_user_password.txt ../backend/.env prod/monitoring.env
@@ -67,9 +65,7 @@ db-dev-down:
 backend-prod-deploy: prod-check
 	docker compose -f prod/docker-compose.backend.yml run --rm --build --no-deps -T backend uv run --frozen python scripts/run_alembic.py upgrade head
 	docker compose -f prod/docker-compose.backend.yml up -d --force-recreate --wait --wait-timeout 180
-	@if [ "$(RECREATE_NGINX)" != 1 ] && [ "$$(docker inspect -f '{{.State.Running}}' socrates-nginx 2>/dev/null)" = true ]; then \
-	  docker exec socrates-nginx nginx -s reload; \
-	fi
+	@@if [ "$$(docker inspect -f '{{.State.Running}}' socrates-nginx 2>/dev/null)" = true ]; then docker exec socrates-nginx nginx -s reload; fi
 
 .PHONY: backend-prod-build
 backend-prod-build:
