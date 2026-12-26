@@ -4,7 +4,6 @@ on:
   pull_request:
     paths:
       - "frontend/**"
-      - "devops/prod/nginx.conf"
       - ".github/workflows/frontend-quality.yml"
   workflow_call:
   workflow_dispatch:
