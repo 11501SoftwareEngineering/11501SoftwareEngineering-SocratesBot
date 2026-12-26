@@ -73,7 +73,13 @@ function handleSubmit() {
         :hint="t('auth.accountNameHint')"
         :error="errors.account"
       >
-        <Input v-model="form.account" v-bind="field" :id="field.id" autocomplete="username" />
+        <Input
+          v-model="form.account"
+          v-bind="field"
+          :id="field.id"
+          autocomplete="username"
+          autocapitalize="none"
+        />
       </FormField>
       <FormField
         v-slot="field"
