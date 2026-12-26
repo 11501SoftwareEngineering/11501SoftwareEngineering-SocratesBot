@@ -6,7 +6,7 @@ const env = { CF_ACCOUNT_ID: "account", CF_API_TOKEN: "token" };
 const respond = (response: Response) => mock.method(globalThis, "fetch", async () => response).mock;
 afterEach(() => mock.restoreAll());
 
-test("只改 ACTIVE_VM，保留其他變數並記錄操作者", async () => {
+test("changes only ACTIVE_VM, keeps the other variables, and records the operator", async () => {
 	const request = respond(Response.json({ success: true }));
 	await setRoute(env, "NEW_VM", "alice");
 	const [url, init] = request.calls[0].arguments as unknown as [string, RequestInit];
@@ -21,7 +21,7 @@ test("只改 ACTIVE_VM，保留其他變數並記錄操作者", async () => {
 	assert.equal(sent.annotations["workers/message"], "NEW_VM by alice");
 });
 
-test("HTTP 錯誤與 success: false 都算失敗", async () => {
+test("treats HTTP errors and success: false as failures", async () => {
 	respond(new Response("", { status: 403 }));
 	await assert.rejects(setRoute(env, "NEW_VM", "alice"), /403/);
 	mock.restoreAll();

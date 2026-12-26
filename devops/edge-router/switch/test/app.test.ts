@@ -72,7 +72,7 @@ async function member(ownerToken: string): Promise<{ token: string; jti: string 
 	return (await response.json()) as { token: string; jti: string };
 }
 
-test("成員可以看狀態、切換、取消，紀錄使用 PAT 的名稱", async () => {
+test("members can view, switch, and cancel, recorded under their token name", async () => {
 	const { token } = await member(await owner());
 	const page = await (await get("/admin/", token)).text();
 	assert.match(page, /舊 VM/);
@@ -83,14 +83,14 @@ test("成員可以看狀態、切換、取消，紀錄使用 PAT 的名稱", asy
 	assert.deepEqual(calls, [["begin", "組員", false], ["begin", "組員", true], ["cancel"]]);
 });
 
-test("成員不能管理 PAT，也不能改自動切換", async () => {
+test("members cannot manage tokens or change automatic failover", async () => {
 	const { token } = await member(await owner());
 	assert.equal((await get("/admin/manage/tokens", token)).status, 403);
 	assert.equal((await post("/admin/auto", token, { mode: "on" })).status, 403);
 	assert.deepEqual(calls, []);
 });
 
-test("擁有者可以改自動切換，不接受不認得的模式", async () => {
+test("owners can change automatic failover, and unknown modes are rejected", async () => {
 	const token = await owner();
 	assert.match(await (await get("/admin/", token)).text(), /管理 PAT/);
 	assert.equal((await post("/admin/auto", token, { mode: "on" })).status, 303);
@@ -98,7 +98,7 @@ test("擁有者可以改自動切換，不接受不認得的模式", async () =>
 	assert.deepEqual(calls, [["setAuto", "on"]]);
 });
 
-test("沒有 PAT、已撤銷、跨站請求、代理程式的 token 都不能切換", async () => {
+test("missing or revoked tokens, cross-site requests, and agent tokens cannot switch", async () => {
 	const ownerToken = await owner();
 	const { token, jti } = await member(ownerToken);
 	assert.equal((await post("/admin/switch", token, {}, "https://evil.example")).status, 403);
@@ -112,14 +112,14 @@ test("沒有 PAT、已撤銷、跨站請求、代理程式的 token 都不能切
 	assert.deepEqual(calls, []);
 });
 
-test("不能切換時顯示原因", async () => {
+test("shows why a switch is not possible", async () => {
 	env.controller.begin = async () => "正在切換中";
 	const response = await post("/admin/switch", await owner());
 	assert.equal(response.status, 409);
 	assert.match(await response.text(), /正在切換中/);
 });
 
-test("取消卡住時仍可以切換，匯入時只能取消", async () => {
+test("a stuck cancel still offers a switch, and an import offers only cancel", async () => {
 	const token = await owner();
 	const change = { id: "1", from: "OLD_VM", to: "NEW_VM", by: "a", lossy: false, confirmed: false, startedAt: 0 } as const;
 	const page = async (phase: "reverting" | "restoring") => {
@@ -137,7 +137,7 @@ test("取消卡住時仍可以切換，匯入時只能取消", async () => {
 	assert.match(restoring, /取消切換/);
 });
 
-test("PAT 名稱會跳脫，不能注入 HTML", async () => {
+test("escapes token names so they cannot inject HTML", async () => {
 	const response = await send("/admin/bootstrap", {
 		method: "POST",
 		headers: { "X-Pattern-Secret": SECRET, "Content-Type": "application/json" },
@@ -147,7 +147,7 @@ test("PAT 名稱會跳脫，不能注入 HTML", async () => {
 	assert.doesNotMatch(await (await get("/admin/", token)).text(), /<img/);
 });
 
-test("代理程式由 token 判斷身分，格式不對就拒絕", async () => {
+test("identifies agents by token and rejects malformed reports", async () => {
 	const report = (token: string, body: unknown) =>
 		send("/agent/report", {
 			method: "POST",

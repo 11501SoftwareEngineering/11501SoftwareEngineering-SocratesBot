@@ -14,6 +14,7 @@ export class Machine {
 	diskPercent = 50;
 	error = "";
 	restoreSteps = 0;
+	drainSteps = 0;
 	drained: Report["drained"] = null;
 	taken: string | null = null;
 	#stoppedByAgent = false;
@@ -38,7 +39,7 @@ export class Machine {
 		return { backend, fence, received, drained, taken, diskPercent, error };
 	}
 
-	obey(command: Command, backup: () => string): boolean {
+	obey(command: Command, backup: () => string | null): boolean {
 		if (this.#restoring) return false;
 		if (command.action === "serve" && this.#stoppedByAgent) {
 			this.backend = true;
@@ -47,7 +48,8 @@ export class Machine {
 		if (command.action === "standby" && this.backend) this.#stop();
 		if (command.action === "drain" && this.drained?.id !== command.id) {
 			this.#stop();
-			this.drained = { id: command.id, sha: backup() };
+			const sha = this.drainSteps-- > 0 ? null : backup();
+			if (sha) this.drained = { id: command.id, sha };
 		}
 		if (command.action === "take_over" && this.taken !== command.id) {
 			this.#restoring = { id: command.id, left: this.restoreSteps };

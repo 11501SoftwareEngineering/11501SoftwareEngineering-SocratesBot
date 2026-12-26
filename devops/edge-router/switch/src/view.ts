@@ -1,4 +1,4 @@
-import { backupAge, blocker, online } from "./conditions.ts";
+import { backupAge, blocker, online, ownDatabaseIsNewer } from "./conditions.ts";
 import { AUTO_MODES, FAILURES_TO_ACT, other, type State, VM_NAMES, type Vm } from "./model.ts";
 
 export type VmView = {
@@ -17,6 +17,7 @@ export type View = {
 	health: { label: string; failing: boolean };
 	blocked: string;
 	forceBlocked: string;
+	forceLoss: string;
 	auto: keyof typeof AUTO_MODES;
 	last: string;
 };
@@ -51,6 +52,12 @@ function vmView(state: State, now: number, vm: Vm): VmView {
 	};
 }
 
+function forceLoss(state: State, target: Vm): string {
+	if (state.last && ownDatabaseIsNewer(state, target))
+		return `會使用${VM_NAMES[target]} 自己的資料庫，${taipei(state.last.at)} 切換之後的資料會遺失`;
+	return `會使用${VM_NAMES[target]} 收到的最新備份，之後的資料會遺失`;
+}
+
 export function viewOf(state: State, now: number): View {
 	const { active, phase, change, last, failures, auto } = state;
 	const canCancel = phase === "draining" || phase === "restoring";
@@ -69,6 +76,7 @@ export function viewOf(state: State, now: number): View {
 		},
 		blocked: blocker(state, now, false),
 		forceBlocked: blocker(state, now, true),
+		forceLoss: forceLoss(state, other(active)),
 		auto,
 		last: last
 			? `${taipei(last.at)}由 ${last.by} 切換到${VM_NAMES[last.to]}，花費 ${last.seconds} 秒`

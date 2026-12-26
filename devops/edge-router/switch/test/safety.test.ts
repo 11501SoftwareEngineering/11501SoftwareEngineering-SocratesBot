@@ -13,11 +13,11 @@ async function switching(prepare: (sim: Simulation) => void = () => {}) {
 }
 async function until(sim: Simulation, done: () => boolean, limit = 100) {
 	for (let step = 0; step < limit && !done(); step++) await sim.run(1);
-	assert.ok(done(), "沒有在時限內達成");
+	assert.ok(done(), "not reached in time");
 }
 const phase = (sim: Simulation) => sim.controller.state.phase;
 
-test("匯入途中取消：等匯入結束並停止後，舊主機才啟動", async () => {
+test("cancelling during an import starts the old VM only after the new one stopped", async () => {
 	for (const restoreSteps of [0, 1, 5]) {
 		for (let cancelAfter = 0; cancelAfter <= restoreSteps; cancelAfter++) {
 			const sim = await switching((s) => (s.vms.NEW_VM.restoreSteps = restoreSteps));
@@ -32,7 +32,7 @@ test("匯入途中取消：等匯入結束並停止後，舊主機才啟動", as
 	}
 });
 
-test("接手後失聯的新主機會自行停止，舊主機才恢復", async () => {
+test("a new VM that lost contact stops itself before the old VM resumes", async () => {
 	const sim = await switching((s) => (s.vms.NEW_VM.tunnel = false));
 	await until(sim, () => sim.vms.NEW_VM.backend);
 	sim.vms.NEW_VM.connected = false;
@@ -41,7 +41,7 @@ test("接手後失聯的新主機會自行停止，舊主機才恢復", async ()
 	assert.equal(sim.bothRunning, 0);
 });
 
-test("匯入時新主機離線或一直失敗，自動恢復舊主機", async () => {
+test("returns to the old VM when the new one goes offline or keeps failing to import", async () => {
 	const lost = await switching((s) => (s.vms.NEW_VM.restoreSteps = 5));
 	await until(lost, () => phase(lost) === "restoring");
 	await lost.run(1);
@@ -58,12 +58,12 @@ test("匯入時新主機離線或一直失敗，自動恢復舊主機", async ()
 	assert.equal(failing.bothRunning, 0);
 });
 
-test("沒開自動切換時，主機失聯不代表已停止", async () => {
+test("a silent VM does not count as stopped when failover is off", async () => {
 	const sim = new Simulation();
 	await sim.run(4);
 	sim.vms.OLD_VM.connected = false;
 	await sim.run(20);
-	assert.equal(sim.vms.OLD_VM.backend, true, "切換頁連不上不該讓網站停止");
+	assert.equal(sim.vms.OLD_VM.backend, true, "losing the switch page must not stop the site");
 	await sim.controller.setAuto("on");
 	sim.vms.OLD_VM.tunnel = false;
 	await sim.run(40);
@@ -74,7 +74,7 @@ test("沒開自動切換時，主機失聯不代表已停止", async () => {
 	await until(sim, () => sim.route === "NEW_VM");
 });
 
-test("主機還沒回報會自行停止就失聯時，自動切換不接手", async () => {
+test("does not fail over from a VM that never confirmed it shuts itself down", async () => {
 	const sim = new Simulation();
 	await sim.run(4);
 	sim.vms.OLD_VM.tunnel = false;
@@ -87,10 +87,10 @@ test("主機還沒回報會自行停止就失聯時，自動切換不接手", as
 	assert.equal(sim.route, "OLD_VM");
 	assert.equal(sim.vms.OLD_VM.backend, true);
 	const { state } = sim.controller;
-	assert.equal(stopped(state, sim.now, "OLD_VM"), false, "失聯不等於已停止");
+	assert.equal(stopped(state, sim.now, "OLD_VM"), false, "silence is not proof of a stop");
 });
 
-test("自動切換時待命機短暫離線，恢復後繼續接手", async () => {
+test("failover continues after the standby was offline for a short time", async () => {
 	const sim = new Simulation();
 	await sim.run(4);
 	await sim.controller.setAuto("on");
@@ -104,7 +104,7 @@ test("自動切換時待命機短暫離線，恢復後繼續接手", async () =>
 	assert.equal(sim.bothRunning, 0);
 });
 
-test("取消後舊主機無法恢復：可以再切換；開啟自動切換時會自動再試", async () => {
+test("a cancel with a dead old VM allows another switch, and failover retries by itself", async () => {
 	for (const auto of ["off", "on"] as const) {
 		const sim = await switching((s) => (s.vms.NEW_VM.restoreSteps = 5));
 		await until(sim, () => phase(sim) === "restoring");
@@ -121,7 +121,7 @@ test("取消後舊主機無法恢復：可以再切換；開啟自動切換時�
 	}
 });
 
-test("備份過舊或沒有備份時的拒絕原因", async () => {
+test("explains the refusal when the backup is stale or missing", async () => {
 	const sim = new Simulation();
 	await sim.run(4);
 	const { received } = sim.vms.NEW_VM;
@@ -137,7 +137,7 @@ test("備份過舊或沒有備份時的拒絕原因", async () => {
 	assert.match(await sim.controller.begin("a", true), /還在執行/);
 });
 
-test("磁碟、代理程式錯誤、備援失效、切換卡住都會通知", async () => {
+test("notifies about disk usage, agent errors, a broken standby, and a stuck switch", async () => {
 	const sim = new Simulation();
 	await sim.run(4);
 	Object.assign(sim.vms.NEW_VM, { diskPercent: 90, error: "migrate 失敗" });

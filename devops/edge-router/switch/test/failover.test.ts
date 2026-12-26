@@ -11,13 +11,13 @@ async function serving(auto: "off" | "observe" | "on") {
 	return sim;
 }
 
-test("主機整台故障：等到確定停止寫入後自動接手", async () => {
+test("takes over a dead VM only after it must have stopped writing", async () => {
 	const sim = await serving("on");
 	sim.vms.OLD_VM.alive = false;
 	const died = sim.vms.OLD_VM.lastContact;
 	for (let step = 0; step < 20 && sim.restored.length === 0; step++) await sim.run(1);
 	assert.equal(sim.restored.length, 1);
-	assert.ok(sim.now - died > FENCED_MS, "不能在保護時間內接手");
+	assert.ok(sim.now - died > FENCED_MS, "must not take over inside the fencing window");
 	await sim.run(2);
 	assert.equal(sim.route, "NEW_VM");
 	assert.ok(sim.now - died < 4 * 60_000);
@@ -25,7 +25,7 @@ test("主機整台故障：等到確定停止寫入後自動接手", async () =>
 	assert.match(mail?.text ?? "", /操作者：auto[\s\S]*可能遺失/);
 });
 
-test("只有 tunnel 故障：取得最後一份備份，不遺失資料", async () => {
+test("loses no data when only the tunnel fails", async () => {
 	const sim = await serving("on");
 	sim.vms.OLD_VM.tunnel = false;
 	await sim.run(8);
@@ -35,7 +35,7 @@ test("只有 tunnel 故障：取得最後一份備份，不遺失資料", async 
 	assert.match(sim.mails.at(-1)?.text ?? "", /沒有遺失資料/);
 });
 
-test("舊主機恢復後維持待命，不會搶回流量", async () => {
+test("a recovered old VM stays on standby", async () => {
 	const sim = await serving("on");
 	sim.vms.OLD_VM.alive = false;
 	await sim.run(15);
@@ -46,7 +46,7 @@ test("舊主機恢復後維持待命，不會搶回流量", async () => {
 });
 
 for (const auto of ["off", "observe"] as const) {
-	test(`自動切換 ${auto} 時只通知`, async () => {
+	test(`only notifies when automatic failover is ${auto}`, async () => {
 		const sim = await serving(auto);
 		sim.vms.OLD_VM.tunnel = false;
 		await sim.run(10);
@@ -56,7 +56,7 @@ for (const auto of ["off", "observe"] as const) {
 	});
 }
 
-test("短暫失敗、兩台都故障、剛切換完，都不自動切換", async () => {
+test("does not fail over on a short failure, when both VMs are down, or right after a switch", async () => {
 	const brief = await serving("on");
 	brief.vms.OLD_VM.tunnel = false;
 	await brief.run(2);
@@ -71,7 +71,7 @@ test("短暫失敗、兩台都故障、剛切換完，都不自動切換", async
 	assert.deepEqual(both.restored, []);
 	both.vms.OLD_VM.alive = true;
 	await both.run(4);
-	assert.equal(both.route, "OLD_VM", "舊主機恢復後網站要跟著恢復");
+	assert.equal(both.route, "OLD_VM", "the site must recover with the old VM");
 
 	const cooldown = await serving("on");
 	await cooldown.controller.begin("alice", false);
@@ -83,7 +83,7 @@ test("短暫失敗、兩台都故障、剛切換完，都不自動切換", async
 	assert.equal(cooldown.controller.state.active, "OLD_VM");
 });
 
-test("同一個故障每小時只寄一封，恢復時寄一封", async () => {
+test("sends one email per hour for the same failure and one on recovery", async () => {
 	const sim = await serving("off");
 	sim.vms.OLD_VM.tunnel = false;
 	await sim.run(4 * 60 * 2 + 4);
@@ -94,7 +94,7 @@ test("同一個故障每小時只寄一封，恢復時寄一封", async () => {
 	assert.equal(count("已恢復：主機故障"), 1);
 });
 
-test("寄信失敗不影響切換，恢復後補寄", async () => {
+test("a failed email does not block the switch and is sent later", async () => {
 	const sim = await serving("off");
 	sim.mailFails = true;
 	await sim.controller.begin("alice", false);

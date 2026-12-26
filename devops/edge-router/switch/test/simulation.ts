@@ -9,6 +9,7 @@ export class Simulation {
 	route = "OLD_VM";
 	routeFails = false;
 	mailFails = false;
+	linkFails = false;
 	mails: Mail[] = [];
 	bothRunning = 0;
 	savedWhenRouting: State["phase"][] = [];
@@ -44,7 +45,8 @@ export class Simulation {
 		return this.controller;
 	}
 
-	#backup(from: Vm): string {
+	#backup(from: Vm): string | null {
+		if (this.linkFails) return null;
 		const sha = `${from}-${this.now}`;
 		this.vms[other(from)].receive({ stamp: stampOf(this.now), sha });
 		return sha;

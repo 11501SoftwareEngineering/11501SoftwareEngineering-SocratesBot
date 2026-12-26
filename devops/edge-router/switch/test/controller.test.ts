@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Simulation } from "./simulation.ts";
 
-test("手動切換：先關流量、取得最後一份備份，再開放新主機", async () => {
+test("manual switch closes the site and takes the final backup before it opens the new VM", async () => {
 	const sim = new Simulation();
 	await sim.run(4);
 	assert.equal(await sim.controller.begin("alice", false), "");
@@ -14,12 +14,12 @@ test("手動切換：先關流量、取得最後一份備份，再開放新主�
 	assert.deepEqual(sim.restored, [sim.vms.OLD_VM.drained?.sha]);
 	assert.equal(sim.vms.OLD_VM.backend, false);
 	assert.equal(sim.bothRunning, 0);
-	assert.deepEqual(sim.savedWhenRouting, ["draining", "opening"], "改流量方向前要先存檔");
+	assert.deepEqual(sim.savedWhenRouting, ["draining", "opening"], "state must be saved before the route changes");
 	assert.deepEqual(sim.subjects(), ["已切換到新 VM"]);
 	assert.match(sim.mails[0].text, /操作者：alice[\s\S]*沒有遺失資料/);
 });
 
-test("切過去之後可以再切回來", async () => {
+test("can switch back after a switch", async () => {
 	const sim = new Simulation();
 	await sim.run(4);
 	await sim.controller.begin("alice", false);
@@ -30,7 +30,7 @@ test("切過去之後可以再切回來", async () => {
 	assert.equal(sim.bothRunning, 0);
 });
 
-test("最後一份備份沒送到新主機時不會繼續，可以取消", async () => {
+test("waits for the final backup to reach the new VM, and can be cancelled", async () => {
 	const sim = new Simulation();
 	await sim.run(4);
 	await sim.controller.begin("alice", false);
@@ -50,7 +50,7 @@ test("最後一份備份沒送到新主機時不會繼續，可以取消", async
 	assert.equal(sim.bothRunning, 0);
 });
 
-test("新主機已啟動後取消：先停新主機，舊主機才恢復", async () => {
+test("cancelling after the new VM started stops it before the old VM resumes", async () => {
 	const sim = new Simulation();
 	await sim.run(4);
 	await sim.controller.begin("alice", false);
@@ -65,7 +65,7 @@ test("新主機已啟動後取消：先停新主機，舊主機才恢復", async
 	assert.equal(sim.bothRunning, 0);
 });
 
-test("Cloudflare API 失敗時不停機，恢復後繼續", async () => {
+test("keeps serving while the Cloudflare API fails, then continues", async () => {
 	const sim = new Simulation();
 	await sim.run(4);
 	sim.routeFails = true;
@@ -78,7 +78,7 @@ test("Cloudflare API 失敗時不停機，恢復後繼續", async () => {
 	assert.equal(sim.route, "NEW_VM");
 });
 
-test("改成維護中時逾時但已生效，取消後仍會恢復流量", async () => {
+test("cancelling restores the route when a timed-out maintenance change took effect", async () => {
 	const sim = new Simulation();
 	await sim.run(4);
 	sim.routeFails = true;
@@ -90,7 +90,7 @@ test("改成維護中時逾時但已生效，取消後仍會恢復流量", async
 	assert.equal(sim.controller.state.phase, "serving");
 });
 
-test("Durable Object 在任何一步重新啟動都能接著做完", async () => {
+test("finishes the switch after a Durable Object restart at any step", async () => {
 	for (let restartAt = 0; restartAt < 5; restartAt++) {
 		const sim = new Simulation();
 		await sim.run(4);
@@ -104,7 +104,7 @@ test("Durable Object 在任何一步重新啟動都能接著做完", async () =>
 	}
 });
 
-test("不能切換的情況", async () => {
+test("refuses to switch when it is not possible", async () => {
 	const sim = new Simulation();
 	assert.match(await sim.controller.begin("a", true), /新 VM 的代理程式離線/);
 	await sim.run(4);

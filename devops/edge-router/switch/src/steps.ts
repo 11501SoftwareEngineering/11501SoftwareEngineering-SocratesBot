@@ -2,6 +2,7 @@ import {
 	backupIsFresh,
 	blocker,
 	online,
+	ownDatabaseIsNewer,
 	restoreFailed,
 	revertFailed,
 	sourceStopped,
@@ -10,9 +11,11 @@ import {
 import {
 	COOLDOWN_MS,
 	type Deps,
+	DRAIN_LIMIT_MS,
 	FAILURES_TO_ACT,
 	FENCED_MS,
 	other,
+	OWN_DATABASE,
 	SECOND,
 	type State,
 	type Switch,
@@ -91,14 +94,20 @@ export class Steps {
 			state.closed = true;
 		}
 		const drained = state.reports[change.from]?.drained;
-		if (drained?.id === change.id) {
-			if (state.reports[change.to]?.received?.sha !== drained.sha) return;
+		if (drained?.id === change.id && state.reports[change.to]?.received?.sha === drained.sha) {
 			state.sha = drained.sha;
 			this.enter("restoring");
 			return;
 		}
-		const waited = now - change.startedAt > FENCED_MS;
-		if (change.lossy && waited && sourceStopped(state, now, change)) this.enter("restoring");
+		const elapsed = now - state.since;
+		const handingOver = online(state, now, change.from);
+		const limit = change.lossy && !handingOver ? FENCED_MS : DRAIN_LIMIT_MS;
+		if (elapsed > limit && change.lossy && sourceStopped(state, now, change)) {
+			state.sha = ownDatabaseIsNewer(state, change.to) ? OWN_DATABASE : null;
+			this.enter("restoring");
+		} else if (elapsed > DRAIN_LIMIT_MS) {
+			this.enter("reverting");
+		}
 	}
 
 	async #restore(change: Switch): Promise<void> {
@@ -122,10 +131,10 @@ export class Steps {
 		const seconds = Math.round((at - change.startedAt) / SECOND);
 		state.active = to;
 		state.last = { from, to, by, at, seconds };
-		const stamp = state.reports[to]?.received?.stamp;
-		const loss = state.sha
-			? "舊主機已交出最後一份備份，沒有遺失資料。"
-			: `舊主機沒有交出最後一份備份，${stamp} 之後的資料可能遺失。`;
+		const loss = {
+			[OWN_DATABASE]: `使用${VM_NAMES[to]} 自己的資料庫，上次切換之後的資料可能遺失。`,
+			none: `舊主機沒有交出最後一份備份，${state.reports[to]?.received?.stamp} 之後的資料可能遺失。`,
+		}[state.sha ?? "none"] ?? "舊主機已交出最後一份備份，沒有遺失資料。";
 		this.#finish();
 		this.#notifier.mail(`已切換到${VM_NAMES[to]}`, `操作者：${by}\n花費 ${seconds} 秒。\n${loss}`);
 	}

@@ -17,7 +17,9 @@ export const FENCED_MS = 90 * SECOND;
 export const BACKUP_MAX_AGE_MS = 3 * MINUTE;
 export const COOLDOWN_MS = 10 * MINUTE;
 export const STUCK_MS = 5 * MINUTE;
+export const DRAIN_LIMIT_MS = 5 * MINUTE;
 export const RESTORE_LIMIT_MS = 15 * MINUTE;
+export const OWN_DATABASE = "own";
 export const FAILURES_TO_ACT = 3;
 export const DISK_LIMIT_PERCENT = 85;
 

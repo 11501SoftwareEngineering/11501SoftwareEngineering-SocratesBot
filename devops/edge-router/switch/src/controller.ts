@@ -51,6 +51,7 @@ export class Controller {
 		this.state.reports[vm] = { ...report, at, ordered: "standby" };
 		const command = commandFor(this.state, at, vm);
 		this.state.reports[vm].ordered = command.action;
+		this.state.reports[vm].fence = report.fence && command.fence;
 		await this.#deps.save(this.state);
 		return command;
 	}

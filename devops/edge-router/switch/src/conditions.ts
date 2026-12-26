@@ -50,6 +50,12 @@ export function revertFailed(state: State, now: number, { from }: Switch): boole
 	return !online(state, now, from) || now - state.since > STUCK_MS;
 }
 
+export function ownDatabaseIsNewer(state: State, vm: Vm): boolean {
+	if (state.last?.from !== vm) return false;
+	const stamp = state.reports[vm]?.received?.stamp;
+	return !stamp || backupTime(stamp) < state.last.at;
+}
+
 export function blocker(state: State, now: number, force: boolean): string {
 	const { phase, active } = state;
 	if (phase !== "serving" && phase !== "reverting") return "正在切換中";
@@ -57,7 +63,8 @@ export function blocker(state: State, now: number, force: boolean): string {
 	const report = state.reports[target];
 	if (!report || !online(state, now, target)) return `${VM_NAMES[target]} 的代理程式離線`;
 	if (report.backend) return `${VM_NAMES[target]} 的 backend 還在執行`;
-	if (!report.received) return `${VM_NAMES[target]} 沒有任何備份`;
+	if (!report.received && !ownDatabaseIsNewer(state, target))
+		return `${VM_NAMES[target]} 沒有任何備份`;
 	if (force) return "";
 	if (!online(state, now, active)) return `${VM_NAMES[active]} 的代理程式離線，無法取得最後一份備份`;
 	if (!backupIsFresh(state, now, target)) return "超過 3 分鐘沒有新備份";

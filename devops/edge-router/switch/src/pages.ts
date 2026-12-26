@@ -114,10 +114,10 @@ export function confirmPage(view: View, viewer: Viewer): Content {
 			<form class="stack" method="post" action="/admin/switch">
 				${
 					force
-						? html`<p role="alert"><strong>無法保證資料完整：</strong>${view.blocked}。</p>
+						? html`<p role="alert"><strong>無法保證資料完整：</strong>${view.blocked}。${view.forceLoss}。</p>
 							<label class="row">
 								<input type="checkbox" name="force" value="yes" required />
-								我確認原本的主機已經停止，並接受遺失最後一份備份之後的資料
+								我確認原本的主機已經停止，並接受遺失上述資料
 							</label>`
 						: html`<p>會先取得最後一份備份，不會遺失資料。</p>`
 				}
