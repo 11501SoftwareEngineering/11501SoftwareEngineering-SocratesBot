@@ -98,6 +98,7 @@ export default {
     notFound: '找不到頁面',
   },
   errors: {
+    maxChars: '請將內容縮短至 {max} 字以內',
     generic: '發生錯誤，請稍後再試',
     network: '無法連線到伺服器，請確認網路後再試',
     timeout: '伺服器回應太久，請稍後再試。',

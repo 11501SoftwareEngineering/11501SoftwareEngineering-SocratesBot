@@ -94,6 +94,7 @@ export default {
     notFound: 'Página no encontrada',
   },
   errors: {
+    maxChars: 'Reduce el texto a {max} caracteres como máximo.',
     generic: 'Algo salió mal. Inténtalo más tarde.',
     network:
       'No se puede conectar con el servidor. Revisa tu conexión de red e inténtalo de nuevo.',

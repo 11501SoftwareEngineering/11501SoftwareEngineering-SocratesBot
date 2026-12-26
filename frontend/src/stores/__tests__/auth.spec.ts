@@ -63,6 +63,37 @@ describe('session cleanup', () => {
     vi.restoreAllMocks()
   })
 
+  it('keeps credentials and the profile out of localStorage after login', async () => {
+    await authStore.logout()
+    const user: User = { ...student, role: 'TEACHER', roles: ['TEACHER'] }
+    vi.spyOn(authApi, 'login').mockResolvedValue({ token: 'login-token', user })
+    await authStore.login({ account_id: user.account_id, password: 'test-password' })
+    await nextTick()
+    expect(authStore.token).toBe('login-token')
+    expect(authStore.user).toEqual(user)
+    expect(localStorage.getItem('session:active')).toBe('1')
+    expect(localStorage.getItem('access_token')).toBeNull()
+    expect(localStorage.getItem('auth')).toBeNull()
+    expect(JSON.stringify(localStorage)).not.toMatch(/login-token|student-1|test-password/)
+  })
+
+  it('restores from a cookie without trusting legacy credentials', async () => {
+    await authStore.logout()
+    localStorage.setItem('access_token', 'obsolete')
+    localStorage.setItem('auth', JSON.stringify({ token: 'obsolete', user: student }))
+    const restore = vi
+      .spyOn(authApi, 'restore')
+      .mockResolvedValue({ token: 'fresh', user: { ...student, role: 'TEACHER' } })
+    await authStore.restoreSession()
+    expect(restore).toHaveBeenCalledWith(null)
+    expect(authStore.token).toBe('fresh')
+    expect(localStorage.getItem('access_token')).toBeNull()
+    expect(localStorage.getItem('auth')).toBeNull()
+    await authStore.logout()
+    await authStore.restoreSession()
+    expect(restore).toHaveBeenCalledTimes(1)
+  })
+
   const endSession = {
     'manual logout': () => authStore.logout(),
     'API 401': async () => {
@@ -78,7 +109,10 @@ describe('session cleanup', () => {
       queryClient.setQueryData(['student', 'course', 'course-1'], { name: 'Private course' })
       queryClient.setQueryData(['teacher', 'courses'], [student])
       queryClient.getMutationCache().build(queryClient, { mutationKey: ['student', 'join-course'] })
-      expect(localStorage.getItem('auth')).toContain('expired-token')
+      expect(localStorage.getItem('auth')).toBeNull()
+      expect(localStorage.getItem('access_token')).toBeNull()
+      localStorage.setItem('chat:consent-declined:s1', '1')
+      localStorage.setItem('ui:language', 'en')
 
       await endSession[trigger]()
       await nextTick()
@@ -93,7 +127,9 @@ describe('session cleanup', () => {
       expect(router.currentRoute.value.path).toBe('/login')
 
       // A page reload must not restore the expired session from persisted Pinia state.
-      authStore.$hydrate()
+      expect(localStorage.getItem('chat:consent-declined:s1')).toBeNull()
+      expect(localStorage.getItem('ui:language')).toBe('en')
+      await authStore.restoreSession()
       expect(authStore.token).toBeNull()
       expect(authStore.user).toBeNull()
       const { adapter, error } = errorResponse(403)
@@ -142,7 +178,7 @@ describe('session cleanup', () => {
 
     expect(authStore.token).toBe('expired-token')
     expect(authStore.user).toEqual(student)
-    expect(localStorage.getItem('access_token')).toBe('expired-token')
+    expect(localStorage.getItem('access_token')).toBeNull()
     expect(queryClient.getQueryData(['student', 'course', 'course-1'])).toBe('Private course')
     expect(router.currentRoute.value.path).toBe('/student/courses')
   })

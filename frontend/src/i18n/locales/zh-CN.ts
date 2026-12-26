@@ -93,6 +93,7 @@ export default {
     notFound: '找不到页面',
   },
   errors: {
+    maxChars: '请将内容缩短至 {max} 字以内',
     generic: '发生错误，请稍后再试',
     network: '无法连接到服务器，请确认网络后再试',
     timeout: '服务器响应太久，请稍后再试。',

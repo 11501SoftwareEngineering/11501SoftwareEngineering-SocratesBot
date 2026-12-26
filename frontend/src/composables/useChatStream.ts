@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/stores/auth'
 import { ref } from 'vue'
 import { fetchEventSource } from '@microsoft/fetch-event-source'
 import { API_BASE_URL, apiClient } from '@/api/client'
@@ -91,7 +92,7 @@ async function openStream(
   requestId: string,
   handlers: { onChunk: (chunk: string) => void; onDone?: (done: StreamDone) => void },
 ) {
-  const token = localStorage.getItem('access_token')
+  const token = useAuthStore().token
   const controller = new AbortController()
   let timedOut = false
   let idleTimer: ReturnType<typeof setTimeout> | undefined

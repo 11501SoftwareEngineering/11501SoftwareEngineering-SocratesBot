@@ -22,7 +22,7 @@ export const apiClient = axios.create({
 })
 
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('access_token')
+  const token = useAuthStore().token
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -44,9 +44,15 @@ type RetryableConfig = AxiosRequestConfig & { _renewed?: boolean }
 apiClient.interceptors.response.use(
   (response) => {
     const header = String(response.headers.authorization ?? '')
-    const renewed = header.replace(/^Bearer\s+/i, '')
-    if (renewed && renewed !== localStorage.getItem('access_token')) {
-      useAuthStore().setToken(renewed)
+    const renewed = /^Bearer +([^ ]+)$/i.exec(header)?.[1]
+    const auth = useAuthStore()
+    if (
+      renewed &&
+      auth.token &&
+      response.config.headers.Authorization === 'Bearer ' + auth.token &&
+      renewed !== auth.token
+    ) {
+      auth.setToken(renewed)
     }
     return response
   },
@@ -70,7 +76,7 @@ apiClient.interceptors.response.use(
           return Promise.reject(error)
         }
       }
-      void useAuthStore().logout({ expired: true })
+      if (useAuthStore().token) void useAuthStore().logout({ expired: true })
     }
     // 老師帳號第一次登入要先改密碼，其他 API 會回 403
     if (status === 403 && error.response?.data?.detail === 'Password change required') {

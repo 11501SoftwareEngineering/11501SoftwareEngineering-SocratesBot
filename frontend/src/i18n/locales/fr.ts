@@ -94,6 +94,7 @@ export default {
     notFound: 'Page introuvable',
   },
   errors: {
+    maxChars: 'Limitez le texte à {max} caractères.',
     generic: 'Une erreur est survenue. Réessayez plus tard.',
     network: 'Impossible de se connecter au serveur. Vérifiez votre connexion réseau et réessayez.',
     timeout: 'Le serveur met trop de temps à répondre. Réessayez plus tard.',
