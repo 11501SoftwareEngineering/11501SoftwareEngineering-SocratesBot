@@ -179,6 +179,10 @@ export default {
       turnCapReached: 'Ya usaste todos los turnos',
       dialogueEnded: 'Este diálogo ya terminó',
       finishTooEarly: 'Responde al menos 3 veces antes de terminar antes de tiempo',
+      inquiryMilestonesNotMet:
+        'Los cuatro hitos de indagación necesitan evidencia antes de finalizar.',
+      inquiryCoreNotReady:
+        'La pregunta central o su desafío aún necesita una respuesta fundamentada. Continúa el diálogo.',
       dialogueChanged: 'El diálogo acaba de cambiar. Recarga la página.',
       lookupClosed: 'El diálogo terminó; ya no puedes hacer consultas',
       lookupLimit: 'Ya usaste todas las consultas de este diálogo',
@@ -766,6 +770,8 @@ export default {
     exportPdf: 'Exportar PDF',
     pdfFileName: 'Informe de indagación_{name}_{date}',
     pdfHeading: 'Informe de indagación de {name} · Exportado el {date}',
+    argumentOrganized: 'Postura resumida',
+    argumentLimitations: 'Limitaciones concretas y cuestiones pendientes',
     evidenceTagPartial: 'Evidencia parcial',
     evidenceTagInsufficient: 'Evidencia insuficiente',
     title: 'Informe de indagación',

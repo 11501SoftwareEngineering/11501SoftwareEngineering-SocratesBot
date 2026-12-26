@@ -129,13 +129,14 @@ def output(ids=None):
     [
         ("complete", True),
         ("partial", True),
-        ("interrupted", False),
-        ("inconclusive", False),
+        ("interrupted", True),
+        ("inconclusive", True),
     ],
 )
 def test_native_eligibility_preserves_partial_uncertainty(outcome, eligible):
     row = report(outcome=outcome)
     assert classifiable(row) is eligible
+    assert row.outcome == "partial"
     assert row.reasonedUncertainty
 
 
@@ -261,3 +262,28 @@ def test_previous_groups_use_temporary_ids_of_classifiable_reports_only():
         },
         {"label": "", "description": "", "reportIds": []},
     ]
+
+
+def test_ready_personal_report_and_class_synthesis_agree_despite_model_outcome():
+    from tests.unit.test_report_adapter import _completed_source
+
+    snapshot = _completed_source()
+    raw = {
+        **summary(),
+        "outcome": "inconclusive",
+        "workingPosition": "",
+        "strongestReason": "",
+        "challengeExamined": "",
+        "revisionOrDefence": "",
+    }
+    converted = from_native(
+        "report",
+        {
+            "report_source": snapshot,
+            "source_digest": source_digest(snapshot),
+            "native_summary": raw,
+        },
+    )
+    assert converted.outcome == "complete"
+    assert classifiable(converted)
+    assert converted.challenge and converted.revisionOrDefence

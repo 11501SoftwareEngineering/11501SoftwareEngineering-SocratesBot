@@ -12,7 +12,7 @@ const enc = encodeURIComponent
  * 對話本身的狀態（對話相關 API：建立、訊息、結束 都回這個，小寫）：
  *   open 進行中
  *   completed 達成目標後學生選「結束」
- *   ended 回合用完（後端自動結束）或學生回答 3 次後提早結束
+ *   ended 回合用完（後端自動結束）或四項與核心問題皆通過證據檢核後提早結束
  *   abandoned 放棄（沒有報告）
  *   closed_by_summary 老師產生摘要時被關閉
  * completed、ended 都會自動開始產生報告（report_eligible）。
@@ -29,7 +29,7 @@ export interface LifecycleFields {
   /** 可以看報告了（completed 或 ended） */
   report_eligible?: boolean
   ending_reason?: EndingReason | null
-  /** 學生已經回答 3 次以上、對話還開著：可以提早結束（action: finish） */
+  /** 四項與核心問題都已通過本輪證據檢核、對話還開著：可以提早結束（action: finish） */
   can_finish_early?: boolean
 }
 
@@ -53,7 +53,7 @@ export interface SessionMessages extends LifecycleFields {
 }
 
 /**
- * complete：達成目標後選結束｜continue：達成目標後選繼續｜finish：回答 3 次後提早結束｜abandon：放棄
+ * complete：達成目標後選結束｜continue：達成目標後選繼續｜finish：四項與核心問題皆通過證據檢核後提早結束｜abandon：放棄
  */
 export type EndAction = 'complete' | 'continue' | 'finish' | 'abandon'
 

@@ -174,6 +174,10 @@ export default {
       turnCapReached: '답변 횟수를 모두 사용했습니다',
       dialogueEnded: '이 대화는 이미 끝났습니다',
       finishTooEarly: '일찍 마치려면 3번 이상 답해야 합니다',
+      inquiryMilestonesNotMet:
+        '탐구의 네 항목 모두에 유효한 근거가 필요합니다. 대화를 계속해 주세요.',
+      inquiryCoreNotReady:
+        '핵심 질문이나 관련 도전에 근거 있는 응답이 아직 필요합니다. 대화를 계속해 주세요.',
       dialogueChanged: '대화가 방금 바뀌었습니다. 새로고침해 주세요',
       lookupClosed: '대화가 끝나 더 이상 찾아볼 수 없습니다',
       lookupLimit: '이 대화에서 찾아볼 수 있는 횟수를 모두 사용했습니다',
@@ -759,6 +763,8 @@ export default {
     exportPdf: 'PDF로 내보내기',
     pdfFileName: '탐구 결과 보고서_{name}_{date}',
     pdfHeading: '{name}의 탐구 결과 보고서 · 내보낸 날짜 {date}',
+    argumentOrganized: '논점 정리 완료',
+    argumentLimitations: '구체적인 한계와 확인할 사항',
     evidenceTagPartial: '일부 근거',
     evidenceTagInsufficient: '근거 부족',
     title: '탐구 보고서',

@@ -156,13 +156,14 @@ async def build_bounded_context(
     prompts: DialogueContextPrompts,
     api_key: str | None = None,
     language: str | None = None,
+    planning_reserve: int = 0,
 ) -> BoundedDialogueContext:
     """Compact complete older turns until the request, schema, and output reserve fit.
 
     ``api_key`` is the course teacher's key; None uses the single server key.
     ``language`` is the student's preferred language; None uses the topic's.
     """
-    budget = settings.DIALOGUE_CONTEXT_TOKEN_BUDGET
+    budget = settings.DIALOGUE_CONTEXT_TOKEN_BUDGET - planning_reserve
     if (
         checkpoint.summarized_message_count < 0
         or checkpoint.summarized_message_count > len(messages)

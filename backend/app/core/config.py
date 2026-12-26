@@ -90,7 +90,7 @@ class Settings(BaseSettings):
     # Empty: the bot's OPENAI_MODEL.
     INCIDENT_ANALYSIS_MODEL: str = ""
     INCIDENT_ANALYSIS_MAX_CONCURRENT: int = Field(default=2, ge=1)
-    DIALOGUE_CONTEXT_TOKEN_BUDGET: int = Field(default=12_000, ge=1_024)
+    DIALOGUE_CONTEXT_TOKEN_BUDGET: int = Field(default=18_000, ge=1_024)
     REPORT_CONTEXT_TOKEN_BUDGET: int = Field(default=32_000, ge=1_024)
     # Raw AI request/response bodies kept for the admin console, then deleted.
     AI_PAYLOAD_RETENTION_DAYS: int = Field(default=30, ge=1)

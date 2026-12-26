@@ -120,7 +120,7 @@ async def end_dialogue(
     current_user: ActiveUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> EndDialogueResponse:
-    """Complete after goal achievement, finish after three answers, continue or abandon.
+    """Complete or finish only with four evidenced milestones; continue or abandon.
 
     Continue clears consent but retains goal achievement. Complete and finish
     atomically enqueue a report; GET report polls and POST report retries/reuses.

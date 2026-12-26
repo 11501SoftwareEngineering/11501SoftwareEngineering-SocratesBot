@@ -106,3 +106,36 @@ async def test_larger_output_reserve_is_checked_before_dispatch(monkeypatch):
             max_tokens=prompt.max_output_tokens,
         )
     client.complete_object.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_status_retry_has_headroom_for_long_material(monkeypatch):
+    from app.core.config import settings
+    from app.services.dialogue_turn import _status_object
+
+    budget = type(settings).model_fields["DIALOGUE_CONTEXT_TOKEN_BUDGET"].default
+    monkeypatch.setattr(settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", budget)
+    material = json.dumps(
+        {
+            "answer": "A student considers a different reason and responds to the challenge. "
+            * 220
+        }
+    )
+    completion = AsyncMock(
+        side_effect=[
+            ModelCallError(200, reason="output_truncated"),
+            {"status": "ready"},
+        ]
+    )
+    await _status_object(
+        type("Client", (), {"complete_object": completion})(),
+        prompt=prompt_for(PromptStage.STATUS),
+        material=material,
+        model_id="openai/gpt-6-luna",
+        api_key=None,
+    )
+    assert completion.await_count == 2
+    assert (
+        completion.await_args.kwargs["max_tokens"]
+        == limits_for("dialogue_status").max_tokens
+    )
