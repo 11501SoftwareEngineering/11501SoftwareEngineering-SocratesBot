@@ -469,7 +469,7 @@ class OpenAIChatClient:
                     await asyncio.sleep(delay)
                 continue
             break
-        assert response is not None
+        assert response is not None  # noqa: S101 - narrows the type
         return response
 
     async def _send_one(
@@ -526,7 +526,7 @@ class OpenAIChatClient:
                     secret=headers["Authorization"].removeprefix("Bearer "),
                 )
             )
-        assert current_response is not None
+        assert current_response is not None  # noqa: S101 - narrows the type
         return current_response
 
     async def _send_pool(self, payload, timeout_s, usage_key, usage_task, pool):
