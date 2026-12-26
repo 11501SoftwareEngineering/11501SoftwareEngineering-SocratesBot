@@ -6,6 +6,7 @@
 .env.backend
 monitoring.env
 backup.env
+agent.env
 !.env.example
 *.log
 *.tmp

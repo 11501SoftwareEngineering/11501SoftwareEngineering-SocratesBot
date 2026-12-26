@@ -56,7 +56,7 @@ systemctl list-timers 'squicrates-backup*'
 journalctl -u squicrates-backup -u squicrates-backup-check --since '10 min ago'
 ```
 
-目前失敗時只會記錄在 journal，不會主動通知。
+安裝切換頁與代理程式後，待命機超過 3 分鐘沒收到備份會寄 email（見 `devops/edge-router/README.md`）。每小時試還原的失敗只記錄在 journal。
 
 還原到新的資料庫，不會覆寫現有資料庫：
 

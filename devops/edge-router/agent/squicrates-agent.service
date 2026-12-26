@@ -1,0 +1,16 @@
+[Unit]
+Description=Report to the Squicrates switch page and carry out its actions
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+EnvironmentFile=@REPO@/devops/prod/agent.env
+EnvironmentFile=@REPO@/devops/prod/backup.env
+StateDirectory=squicrates-agent
+ExecStart=/usr/bin/python3 -B @REPO@/devops/edge-router/agent/agent.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

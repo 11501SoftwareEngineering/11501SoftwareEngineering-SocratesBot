@@ -6,6 +6,7 @@
 | --- | --- |
 | `proxy/` | `squicrates-edge-proxy`：依變數 `ACTIVE_VM` 把流量送到 `OLD_VM` 或 `NEW_VM`。其他值都回維護中 |
 | `switch/` | `squicrates-edge-switch`：切換頁、健康檢查、自動切換與通知 |
+| `agent/` | 每台 VM 執行的代理程式：回報狀態、停止或啟動 backend、匯入備份 |
 
 ## 開發
 
@@ -62,3 +63,64 @@ Route 不在設定檔裡，由 `tsou.me` 的擁有者設定一次：`squicrates.
 5. 登入後到「管理 PAT」，為每位組員各發一個，名稱填本人。
 
 擁有者的 PAT 90 天到期，到期後它發出的 PAT 也會失效。
+
+## VM 代理程式
+
+代理程式每 15 秒主動連到切換頁，VM 不用開放任何 port。它只會執行固定的動作，不接受任意指令。
+
+安裝（兩台都要做，先完成 `devops/prod/README.md` 的備份設定）：
+
+1. 複製 `devops/prod/agent.env.example` 為 `devops/prod/agent.env`，填入這台 VM 的 token，權限設為 `600`。
+2. `sudo make -C devops agent-install BACKUP_USER=<執行帳號>`
+3. 切換頁顯示兩台都在線上。
+
+查看紀錄：`journalctl -u squicrates-agent -f`
+
+接手時，原本的資料庫會改名為 `production_before_<時間>` 保留，最多留 3 個。舊主機故障前沒傳出去的資料可以從那裡找回。
+
+`git pull` 更新 `agent.py` 後要執行 `sudo systemctl restart squicrates-agent`。
+
+### 部署新版本
+
+1. 切換頁的自動切換改成「關閉」，避免部署時的短暫停機觸發切換。
+2. 使用中的 VM：`git pull && make -C devops deploy`
+3. 待命的 VM：`git pull && make -C devops deploy-standby`
+4. 自動切換改回原本的模式。
+
+待命的 VM 不要執行 `deploy`，它會啟動 backend，隨後被代理程式停止。
+
+### 切換頁無法使用時
+
+- 自動切換是「開啟」時，主機連不上切換頁 45 秒會停止 backend。要讓網站恢復，在主機上停止代理程式再啟動 backend：
+
+	```
+	sudo systemctl stop squicrates-agent
+	devops/edge-router/agent/host.sh start
+	```
+
+	**切換頁恢復後，要照順序收尾。** 代理程式停止時，切換頁仍記得這台「失聯會自行停止」。直接放著，只要健康檢查連續失敗，就會讓另一台接手，造成兩台同時執行。
+
+	1. 到切換頁把自動切換改成「關閉」。
+	2. 在主機上執行 `sudo systemctl start squicrates-agent`。
+	3. 確認頁面顯示這台在線，而且 backend 是「執行中」。
+	4. 把自動切換改回原本的模式。
+
+- 停用或移除代理程式（`agent-uninstall`）前，也要先把自動切換改成「關閉」。
+
+- 流量方向錯誤時，由 `tsou.me` 的擁有者在 dashboard 修改 proxy 的 `ACTIVE_VM`。
+
+## 兩台必須相同的設定
+
+- `backend/.env` 的 `JWT_SECRET_KEY`：不同時，切換後所有人都會被登出。
+- `backend/.env` 的 `TEACHER_API_KEY_SECRET`：不同時，無法解密老師存的 AI key。
+- `backend/config.yaml`、PostgreSQL 主版本，以及部署的程式版本。
+
+## 測試
+
+CI（`.github/workflows/devops-quality.yml`）會執行以下測試。
+
+| 指令 | 內容 |
+| --- | --- |
+| `pnpm test` | proxy、切換流程模擬、權限 |
+| `make -C devops agent-test` | 代理程式與接手腳本（需要 Docker） |
+| `make -C devops backup-test` | 備份與還原（需要 Docker） |
