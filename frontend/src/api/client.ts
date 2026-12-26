@@ -76,7 +76,12 @@ apiClient.interceptors.response.use(
           return Promise.reject(error)
         }
       }
-      if (useAuthStore().token) void useAuthStore().logout({ expired: true })
+      const token = useAuthStore().token
+      // 送出後 token 已經換過（例如剛改完密碼）：這個 401 是舊 token 的，用新的重送一次
+      if (token && !config._renewed && config.headers?.Authorization !== `Bearer ${token}`) {
+        return apiClient({ ...config, _renewed: true } as RetryableConfig)
+      }
+      if (token) void useAuthStore().logout({ expired: true })
     }
     // 老師帳號第一次登入要先改密碼，其他 API 會回 403
     if (status === 403 && error.response?.data?.detail === 'Password change required') {

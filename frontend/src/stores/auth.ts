@@ -123,14 +123,15 @@ export const useAuthStore = defineStore(
       return userData
     }
 
-    function clearAuth() {
+    /** keepMarker：保留所有分頁共用的登入標記（見 logout） */
+    function clearAuth(keepMarker = false) {
       token.value = null
       user.value = null
       initialPassword.value = null
       hasTaAssignments.value = false
       withStorage(() => {
         if (mock) sessionStorage.removeItem(sessionKey)
-        else localStorage.removeItem(sessionKey)
+        else if (!keepMarker) localStorage.removeItem(sessionKey)
         clearConsent()
       })
       // 換帳號前把快取清掉，避免看到上一個人的資料
@@ -143,7 +144,9 @@ export const useAuthStore = defineStore(
         await authApi.logout().catch(() => undefined)
       }
       const wasLoggedIn = !!token.value
-      clearAuth()
+      // 過期的可能只有這個分頁：別的分頁也許已經換帳號登入，清掉標記會讓它重新整理後被登出。
+      // cookie 真的失效時，下次載入 restoreSession 收到 401 就會清掉。
+      clearAuth(options.expired)
       sessionExpired.value = !!options.expired && wasLoggedIn
       const current = router.currentRoute.value
       const redirect = options.expired && current.name !== 'Login' ? current.fullPath : undefined

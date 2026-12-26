@@ -129,6 +129,10 @@ describe('session cleanup', () => {
       // A page reload must not restore the expired session from persisted Pinia state.
       expect(localStorage.getItem('chat:consent-declined:s1')).toBeNull()
       expect(localStorage.getItem('ui:language')).toBe('en')
+      const expired = errorResponse(401)
+      vi.spyOn(authApi, 'restore').mockRejectedValue(
+        Object.assign(expired.error, { response: { status: 401 } }),
+      )
       await authStore.restoreSession()
       expect(authStore.token).toBeNull()
       expect(authStore.user).toBeNull()
@@ -169,6 +173,51 @@ describe('session cleanup', () => {
       expect(queryClient.getQueryData(queryKey)).toBe('New account course')
     },
   )
+
+  it('an expired tab keeps the login marker that other tabs share', async () => {
+    await endSession['API 401']()
+    expect(authStore.token).toBeNull()
+    expect(localStorage.getItem('session:active')).toBe('1')
+
+    // 別的分頁已經換帳號登入：重新整理後仍是那個帳號
+    const user = { ...student, account_id: 'student-2' }
+    vi.spyOn(authApi, 'restore').mockResolvedValue({ token: 'other-tab', user })
+    await authStore.restoreSession()
+    expect(authStore.user?.account_id).toBe('student-2')
+  })
+
+  it('manual logout clears the shared login marker', async () => {
+    await authStore.logout()
+    expect(localStorage.getItem('session:active')).toBeNull()
+  })
+
+  it('retries once with the new token when a 401 belongs to a replaced one', async () => {
+    const seen: unknown[] = []
+    const adapter: AxiosAdapter = async (config) => {
+      seen.push(config.headers.Authorization)
+      if (seen.length === 1) {
+        authStore.setToken('new-token') // 改密碼的回應先到
+        return errorResponse(401).adapter(config)
+      }
+      return { config, data: 'ok', headers: {}, status: 200, statusText: '' }
+    }
+    const response = await apiClient.get(coursePath, { adapter })
+    expect(response.data).toBe('ok')
+    expect(seen).toEqual(['Bearer expired-token', 'Bearer new-token'])
+    expect(authStore.token).toBe('new-token')
+  })
+
+  it('signs out when the retry with the new token is also refused', async () => {
+    let calls = 0
+    const adapter: AxiosAdapter = async (config) => {
+      if (++calls === 1) authStore.setToken('new-token')
+      return errorResponse(401).adapter(config)
+    }
+    await expect(apiClient.get(coursePath, { adapter })).rejects.toBeInstanceOf(AxiosError)
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/login'))
+    expect(calls).toBe(2)
+    expect(authStore.token).toBeNull()
+  })
 
   it.each([403, 500])('preserves the session and cache for HTTP %s', async (status) => {
     const { adapter, error } = errorResponse(status)
