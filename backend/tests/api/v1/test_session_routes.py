@@ -229,6 +229,7 @@ def test_expired_token_cannot_create_session(
     expired_token = create_access_token(
         subject=student.id,
         role=UserRole.USER,
+        session_id=uuid4(),
         expires_delta=timedelta(minutes=-1),
     )
 

@@ -53,6 +53,19 @@ class FakeStore:
         self.users_by_account: dict[str, FakeUser] = {}
         self.users_by_id: dict[uuid.UUID, FakeUser] = {}
         self.refresh_by_raw: dict[str, uuid.UUID] = {}
+        # Refresh row id (``sid`` of access tokens) -> user id.
+        self.sessions: dict[uuid.UUID, uuid.UUID] = {}
+
+    def start_session(self, user_id: uuid.UUID) -> uuid.UUID:
+        session_id = uuid.uuid4()
+        self.sessions[session_id] = user_id
+        return session_id
+
+    def end_sessions(self, user_id: uuid.UUID) -> None:
+        self.refresh_by_raw = {
+            k: v for k, v in self.refresh_by_raw.items() if v != user_id
+        }
+        self.sessions = {k: v for k, v in self.sessions.items() if v != user_id}
 
 
 @pytest.fixture
@@ -100,10 +113,10 @@ def auth_client(client: TestClient, store: FakeStore, monkeypatch: pytest.Monkey
             return user.languages[0].language.code
         return "zh-TW"
 
-    async def fake_create_refresh(_db, user_id: uuid.UUID) -> str:
+    async def fake_create_refresh(_db, user_id: uuid.UUID) -> tuple[uuid.UUID, str]:
         raw = f"refresh-{user_id}"
         store.refresh_by_raw[raw] = user_id
-        return raw
+        return store.start_session(user_id), raw
 
     async def fake_get_user_id(_db, raw_refresh: str):
         return store.refresh_by_raw.get(raw_refresh)
@@ -111,14 +124,25 @@ def auth_client(client: TestClient, store: FakeStore, monkeypatch: pytest.Monkey
     async def fake_get_active_user_id(_db, raw_refresh: str):
         return store.refresh_by_raw.get(raw_refresh)
 
-    async def fake_revoke_all(_db, user_id: uuid.UUID) -> None:
-        store.refresh_by_raw = {
-            k: v for k, v in store.refresh_by_raw.items() if v != user_id
-        }
+    async def fake_session_exists(
+        _db, session_id: uuid.UUID, user_id: uuid.UUID
+    ) -> bool:
+        return store.sessions.get(session_id) == user_id
 
-    async def fake_renew(raw_refresh: str) -> RenewResult:
+    async def fake_lock_user(_db, user_id: uuid.UUID) -> None:
+        return None
+
+    async def fake_get_password_hash(_db, user_id: uuid.UUID) -> str | None:
+        return store.users_by_id[user_id].password.password_hash
+
+    async def fake_revoke_all(_db, user_id: uuid.UUID) -> None:
+        store.end_sessions(user_id)
+
+    async def fake_renew(
+        raw_refresh: str, *, expected_user_id: uuid.UUID | None = None
+    ) -> RenewResult:
         user_id = store.refresh_by_raw.get(raw_refresh)
-        if user_id is None:
+        if user_id is None or expected_user_id not in (None, user_id):
             return RenewResult(outcome=RenewOutcome.REJECTED)
         new_raw = f"refresh-{user_id}-rotated"
         store.refresh_by_raw.pop(raw_refresh, None)
@@ -126,6 +150,7 @@ def auth_client(client: TestClient, store: FakeStore, monkeypatch: pytest.Monkey
         return RenewResult(
             outcome=RenewOutcome.ROTATED,
             user_id=user_id,
+            session_id=store.start_session(user_id),
             raw_refresh=new_raw,
             raw_csrf="csrf-rotated",
         )
@@ -136,10 +161,9 @@ def auth_client(client: TestClient, store: FakeStore, monkeypatch: pytest.Monkey
         *,
         new_password: str,
         must_change_password: bool = False,
-    ):
+    ) -> None:
         current_user.password.password_hash = hash_password(new_password)
         current_user.password.must_change_password = must_change_password
-        return current_user
 
     async def fake_update_preferred_language(
         _db,
@@ -155,9 +179,7 @@ def auth_client(client: TestClient, store: FakeStore, monkeypatch: pytest.Monkey
             raise ValueError("elevated admin accounts may not be deleted")
         store.users_by_account.pop(current_user.account_id, None)
         store.users_by_id.pop(current_user.id, None)
-        store.refresh_by_raw = {
-            k: v for k, v in store.refresh_by_raw.items() if v != current_user.id
-        }
+        store.end_sessions(current_user.id)
 
     monkeypatch.setattr("app.crud.user.get_user_by_account", fake_get_user_by_account)
     monkeypatch.setattr("app.crud.user.get_user_by_id", fake_get_user_by_id)
@@ -177,6 +199,9 @@ def auth_client(client: TestClient, store: FakeStore, monkeypatch: pytest.Monkey
     )
     monkeypatch.setattr("app.crud.auth.revoke_all_for_user", fake_revoke_all)
     monkeypatch.setattr("app.crud.auth.renew_with_lock", fake_renew)
+    monkeypatch.setattr("app.crud.auth.session_exists", fake_session_exists)
+    monkeypatch.setattr("app.crud.auth.lock_user", fake_lock_user)
+    monkeypatch.setattr("app.crud.user.get_password_hash", fake_get_password_hash)
 
     class _Db:
         """Fake session; crud calls are patched, so commit/rollback do nothing."""

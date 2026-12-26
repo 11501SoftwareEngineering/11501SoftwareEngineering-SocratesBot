@@ -303,16 +303,15 @@ Cookie: refresh_token={{refreshToken}}; csrf_token={{csrfToken}}
 
 ###
 
-# The access token issued before logout still works until it expires (P6). The
-# spec says the access token cannot be revoked. The PM has not decided whether
-# that should change, so this asserts the current behavior.
+# Logout also ends the access tokens issued before it, without waiting for them
+# to expire.
 # @name oldAccessTokenAfterLogout
 # @ref refreshAfterLogout
 # @no-cookie-jar
 GET {{BASE_URL}}/users/me
 Authorization: {{logoutAccessToken}}
 
-?? status == 200
+?? status == 401
 
 ###
 

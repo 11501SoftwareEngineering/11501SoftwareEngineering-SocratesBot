@@ -10,7 +10,7 @@ version: 0.2
 - Base URL: `/api/v1`
 - 認證機制: Bearer Token (JWT), Request Header: `Authorization: Bearer <access_token>`；登入時 access token 由回應的 `Authorization` 標頭提供
 - Cookie: 登入同時設定 `refresh_token`（HttpOnly）與 `csrf_token` 兩個 cookie
-- 自動續期: `GET` 與 `HEAD` 請求在 Bearer 缺少或失效時，若帶有效的 `refresh_token` cookie，系統自動續期：請求照常處理，回應附新的 `Authorization` 標頭並輪替兩個 cookie。其他方法不續期，Bearer 缺少或失效直接回 401
+- 自動續期: `GET` 與 `HEAD` 請求在 Bearer 缺少或失效時，若帶有效的 `refresh_token` cookie，系統自動續期：請求照常處理，回應附新的 `Authorization` 標頭並輪替兩個 cookie。若 Bearer 屬於另一個使用者（例如同一瀏覽器已換帳號登入），不續期，回 401。其他方法不續期，Bearer 缺少或失效直接回 401
 - CSRF: 登出需帶與 `csrf_token` cookie 相同值的 `X-CSRF-Token` 標頭，否則回 403
 
 ---
@@ -40,7 +40,7 @@ version: 0.2
     - 帳號已停用 (403)
 
 ### 使用者登出
-- 功能說明: 登出並清除登入狀態
+- 功能說明: 登出並清除登入狀態；該帳號所有裝置的 access token 與 refresh token 立即失效
 - 呼叫方式: POST /auth/logout
 - 授權: 已登入（以 refresh cookie 辨識，不需 Bearer）
 - 輸入資料: 無；需帶 `X-CSRF-Token` 標頭（見全域規範）
@@ -56,11 +56,12 @@ version: 0.2
 - 成功回應: `account_id`, `name`, `role`, `preferred_language`, `must_change_password`
 
 ### 修改密碼
-- 功能說明: 使用者修改密碼
+- 功能說明: 使用者修改密碼；其他裝置立即登出，目前這台換發新的登入憑證
 - 呼叫方式: PUT /auth/password
 - 授權: 已登入
 - 輸入資料: `old_password`, `new_password`
-- 成功回應: `message`
+- 成功回應: 回應標頭 `Authorization` 帶新的 access token（舊的已失效）
+    body: `message`
 - 錯誤:
     - 新密碼格式不符 (422)
     - 原密碼輸入錯誤 (400)
