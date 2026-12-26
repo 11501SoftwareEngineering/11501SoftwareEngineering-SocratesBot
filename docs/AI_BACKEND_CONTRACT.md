@@ -786,7 +786,7 @@ Using the supplied synthetic school AI-use topic, `openai/gpt-6-luna`, zh-TW, ag
 
 The original session's stored progress and server logs were unavailable. This establishes and fixes a real reproduced failure path; it does not prove the exact historical failure or eliminate every possible502/provider error. Other teachers' credentials can have different balances/limits.
 
-The regression fixtures in `backend/tests/fixtures/ai_status/` preserve the redacted actual truncated/complete responses from the synthetic replay. `test_status_truncation_regression.py` checks the502 mapping, rejects incomplete JSON, validates the successful response and exchange references, verifies catch-up uses the loaded cap, and ensures the larger reserve is checked before provider dispatch. No paid calls are needed to replay those tests.
+`test_status_truncation_regression.py` builds minimal truncated/complete responses inline and checks the502 mapping, rejects incomplete JSON, validates the successful response and exchange references, verifies catch-up uses the loaded cap, and ensures the larger reserve is checked before provider dispatch. No paid calls are needed to replay those tests.
 
 ### Operational consequences and diagnostics
 
