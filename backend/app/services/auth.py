@@ -94,15 +94,15 @@ async def register_user(db: AsyncSession, payload: RegisterRequest) -> RegisterR
 
 
 async def _start_session(
-    db: AsyncSession, response: Response, current_user: User, *, token_version: int
+    db: AsyncSession, response: Response, current_user: User
 ) -> None:
-    """Issue refresh/CSRF cookies and the Bearer access header."""
+    """Issue refresh/CSRF cookies and the Bearer access header. Commits ``db``."""
+    session_id, refresh_raw = await auth.create_refresh_token(db, current_user.id)
     access_token = create_access_token(
         subject=current_user.id,
         role=UserRole(current_user.role),
-        token_version=token_version,
+        session_id=session_id,
     )
-    refresh_raw = await auth.create_refresh_token(db, current_user.id)
     set_refresh_cookies(
         response,
         refresh_token=refresh_raw,
@@ -161,9 +161,15 @@ async def login_user(
         account=payload.account_id,
     )
 
-    await _start_session(
-        db, response, current_user, token_version=current_user.token_version
-    )
+    # The password may have changed while it was being verified.
+    await auth.lock_user(db, current_user.id)
+    if await user.get_password_hash(db, current_user.id) != stored_hash:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid account or password",
+        )
+
+    await _start_session(db, response, current_user)
     return LoginResponse(
         account_id=current_user.account_id,
         name=current_user.name,
@@ -188,6 +194,7 @@ async def logout_user(
         user_id = await auth.get_user_id_for_refresh(db, raw)
         if user_id is not None:
             await auth.revoke_all_for_user(db, user_id)
+            await db.commit()
             forget_presence(user_id)
     clear_auth_cookies(response)
 
@@ -262,12 +269,13 @@ async def change_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=NEW_PASSWORD_SAME_AS_CURRENT_DETAIL,
         )
+    # One transaction: create_refresh_token in _start_session commits it.
+    await auth.revoke_all_for_user(db, current_user.id)
     await user.update_password(
         db,
         current_user,
         new_password=payload.new_password,
         must_change_password=False,
     )
-    token_version = await auth.revoke_all_for_user(db, current_user.id)
-    await _start_session(db, response, current_user, token_version=token_version)
+    await _start_session(db, response, current_user)
     return PasswordChangeResponse()

@@ -50,12 +50,20 @@ def _bearer_token(request: Request) -> str | None:
     return value.strip() or None
 
 
-def _claims_from_access(access: str) -> tuple[UUID, int] | None:
-    """Return ``(user id, token version)``; tokens without ``ver`` are invalid."""
+def _claims_from_access(access: str) -> tuple[UUID, UUID | None] | None:
+    """Return ``(user id, session id)`` of a validly signed access token.
+
+    An expired token has no session id: it grants no access, but still tells
+    whose refresh cookie may renew it. Tokens without ``sid`` are invalid.
+    """
     try:
-        payload = decode_access_token(access)
-        return UUID(str(payload["sub"])), int(payload["ver"])
-    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
+        try:
+            payload = decode_access_token(access)
+        except jwt.ExpiredSignatureError:
+            payload = decode_access_token(access, allow_expired=True)
+            return UUID(str(payload["sub"])), None
+        return UUID(str(payload["sub"])), UUID(str(payload["sid"]))
+    except (jwt.PyJWTError, KeyError, ValueError):
         return None
 
 
@@ -67,20 +75,24 @@ async def get_current_user(
     """Resolve the user from Bearer access; silent-renew on GET/HEAD only.
 
     Writes never renew from the refresh cookie (expired Bearer → 401).
-    A Bearer issued before the user's last revoke is treated like an expired one.
+    An expired or revoked Bearer may renew only from the same user's cookie, and
+    never clears cookies: they may belong to a newer session in this browser.
 
     Raises:
         AuthRequired: if Bearer is missing/invalid and renew is not allowed.
     """
     access = _bearer_token(request)
-    if access:
-        claims = _claims_from_access(access)
-        if claims is not None:
-            user_id, token_version = claims
-            current_user = await user.get_user_by_id(db, user_id)
-            if current_user is not None and current_user.token_version == token_version:
-                touch_presence(current_user)
-                return current_user
+    claims = _claims_from_access(access) if access else None
+    bearer_user_id, session_id = claims or (None, None)
+    if (
+        bearer_user_id is not None
+        and session_id is not None
+        and await auth.session_exists(db, session_id, bearer_user_id)
+    ):
+        current_user = await user.get_user_by_id(db, bearer_user_id)
+        if current_user is not None:
+            touch_presence(current_user)
+            return current_user
 
     if request.method not in SAFE_RENEW_METHODS:
         raise AuthRequired()
@@ -89,9 +101,13 @@ async def get_current_user(
     if not refresh_cookie:
         raise AuthRequired()
 
-    renew_cookie = await auth.renew_with_lock(refresh_cookie)
-    if renew_cookie.outcome is RenewOutcome.REJECTED or renew_cookie.user_id is None:
-        raise AuthRequired(clear_cookies=True)
+    # renew_with_lock takes its own connection; give this one back first.
+    await db.rollback()
+    renew_cookie = await auth.renew_with_lock(
+        refresh_cookie, expected_user_id=bearer_user_id
+    )
+    if renew_cookie.user_id is None or renew_cookie.session_id is None:
+        raise AuthRequired(clear_cookies=bearer_user_id is None)
 
     current_user = await user.get_user_by_id(db, renew_cookie.user_id)
     if current_user is None:
@@ -100,7 +116,7 @@ async def get_current_user(
     access_jwt = create_access_token(
         subject=current_user.id,
         role=UserRole(current_user.role),
-        token_version=current_user.token_version,
+        session_id=renew_cookie.session_id,
     )
     set_access_header(response, access_jwt)
     if (

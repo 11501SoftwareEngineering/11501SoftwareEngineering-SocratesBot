@@ -209,14 +209,21 @@ async def update_preferred_language(
     return loaded
 
 
+async def get_password_hash(db: AsyncSession, user_id: uuid.UUID) -> str | None:
+    """Read the stored hash from the database, not from a loaded ``User``."""
+    return await db.scalar(
+        select(UserPassword.password_hash).where(UserPassword.user_id == user_id)
+    )
+
+
 async def update_password(
     db: AsyncSession,
     user: User,
     *,
     new_password: str,
     must_change_password: bool = False,
-) -> User:
-    """Replace the user's password hash and update the must-change flag.
+) -> None:
+    """Replace the password hash and the must-change flag. The caller commits.
 
     Args:
         db: Async SQLAlchemy session.
@@ -224,21 +231,14 @@ async def update_password(
         new_password: Plaintext password (hashed before storage).
         must_change_password: Value to store after the update.
 
-    Returns:
-        Reloaded ``User`` with password and languages loaded.
-
     Raises:
-        RuntimeError: If the user has no password row or cannot be reloaded.
+        RuntimeError: If the user has no password row.
     """
     if user.password is None:
         raise RuntimeError("user has no password row")
     user.password.password_hash = await run_in_threadpool(hash_password, new_password)
     user.password.must_change_password = must_change_password
-    await db.commit()
-    loaded = await get_user_by_id(db, user.id)
-    if loaded is None:
-        raise RuntimeError("failed to reload user after password update")
-    return loaded
+    await db.flush()
 
 
 async def delete_user(db: AsyncSession, target: User) -> None:

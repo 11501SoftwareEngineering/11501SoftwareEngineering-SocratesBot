@@ -249,7 +249,7 @@ def test_write_method_does_not_silent_renew(
     async def fake_get_user_by_id(_db, user_id: uuid.UUID):
         return store.users_by_id.get(user_id)
 
-    async def fake_renew(raw_refresh: str) -> RenewResult:
+    async def fake_renew(*_args, **_kwargs) -> RenewResult:
         raise AssertionError("renew must not run on POST")
 
     monkeypatch.setattr("app.crud.user.get_user_by_id", fake_get_user_by_id)
@@ -272,7 +272,7 @@ def test_password_hash_roundtrip() -> None:
     assert verify_password("password1", hashed)
     assert not verify_password("nope", hashed)
     token = create_access_token(
-        subject=uuid.uuid4(), role=UserRole.USER, token_version=0
+        subject=uuid.uuid4(), role=UserRole.USER, session_id=uuid.uuid4()
     )
     assert isinstance(token, str) and token
 
@@ -358,10 +358,10 @@ def test_access_token_stops_working_after_revoke(
     assert auth_client.get("/api/v1/users/me", headers=fresh).status_code == 200
 
 
-def test_access_token_without_version_is_rejected(
+def test_access_token_without_session_is_rejected(
     auth_client: TestClient, store: FakeStore
 ) -> None:
-    """Tokens issued before ``ver`` existed must renew instead of being trusted."""
+    """Tokens issued before ``sid`` existed must renew instead of being trusted."""
     user = seed_user(store, account_id="legacy")
     legacy = jwt.encode(
         {"sub": str(user.id), "exp": datetime.now(UTC) + timedelta(minutes=5)},
@@ -370,6 +370,80 @@ def test_access_token_without_version_is_rejected(
     )
     headers = {"Authorization": f"Bearer {legacy}"}
     assert auth_client.get("/api/v1/users/me", headers=headers).status_code == 401
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_old_tab_cannot_renew_from_another_users_cookie(
+    auth_client: TestClient, store: FakeStore, expired: bool
+) -> None:
+    """A signs out and B signs in from another tab: A's tab must not become B."""
+    first = seed_user(store, account_id="tab-a")
+    seed_user(store, account_id="tab-b")
+    login = auth_client.post(
+        "/api/v1/auth/login", json={"account_id": "tab-a", "password": "password1"}
+    )
+    bearer = bearer_from(login)
+    if expired:
+        token = create_access_token(
+            subject=first.id,
+            role=UserRole.USER,
+            session_id=next(iter(store.sessions)),
+            expires_delta=timedelta(minutes=-1),
+        )
+        bearer = f"Bearer {token}"
+    auth_client.post(
+        "/api/v1/auth/logout",
+        headers={"X-CSRF-Token": auth_client.cookies[CSRF_COOKIE]},
+    )
+    auth_client.post(
+        "/api/v1/auth/login", json={"account_id": "tab-b", "password": "password1"}
+    )
+
+    old_tab = auth_client.get("/api/v1/users/me", headers={"Authorization": bearer})
+    assert old_tab.status_code == 401
+    assert "set-cookie" not in old_tab.headers  # B's cookies stay
+
+    current = auth_client.get("/api/v1/users/me")
+    assert current.status_code == 200
+    assert current.json()["account_id"] == "tab-b"
+
+
+def test_expired_bearer_renews_from_own_cookie(
+    auth_client: TestClient, store: FakeStore
+) -> None:
+    user = seed_user(store, account_id="renew-own")
+    auth_client.post(
+        "/api/v1/auth/login",
+        json={"account_id": "renew-own", "password": "password1"},
+    )
+    expired = create_access_token(
+        subject=user.id,
+        role=UserRole.USER,
+        session_id=next(iter(store.sessions)),
+        expires_delta=timedelta(minutes=-1),
+    )
+    me = auth_client.get(
+        "/api/v1/users/me", headers={"Authorization": f"Bearer {expired}"}
+    )
+    assert me.status_code == 200
+    assert bearer_from(me) != f"Bearer {expired}"
+
+
+def test_login_rejected_when_password_changes_during_verify(
+    auth_client: TestClient, store: FakeStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_user(store, account_id="login-race")
+
+    async def changed_hash(_db, _user_id: uuid.UUID) -> str:
+        return hash_password("password2")
+
+    monkeypatch.setattr("app.crud.user.get_password_hash", changed_hash)
+    login = auth_client.post(
+        "/api/v1/auth/login",
+        json={"account_id": "login-race", "password": "password1"},
+    )
+    assert login.status_code == 401
+    assert not store.sessions
 
 
 def test_must_change_password_gate_cleared_after_change(

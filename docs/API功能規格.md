@@ -10,7 +10,7 @@ version: 0.2
 - Base URL: `/api/v1`
 - 認證機制: Bearer Token (JWT), Request Header: `Authorization: Bearer <access_token>`；登入時 access token 由回應的 `Authorization` 標頭提供
 - Cookie: 登入同時設定 `refresh_token`（HttpOnly）與 `csrf_token` 兩個 cookie
-- 自動續期: `GET` 與 `HEAD` 請求在 Bearer 缺少或失效時，若帶有效的 `refresh_token` cookie，系統自動續期：請求照常處理，回應附新的 `Authorization` 標頭並輪替兩個 cookie。其他方法不續期，Bearer 缺少或失效直接回 401
+- 自動續期: `GET` 與 `HEAD` 請求在 Bearer 缺少或失效時，若帶有效的 `refresh_token` cookie，系統自動續期：請求照常處理，回應附新的 `Authorization` 標頭並輪替兩個 cookie。若 Bearer 屬於另一個使用者（例如同一瀏覽器已換帳號登入），不續期，回 401。其他方法不續期，Bearer 缺少或失效直接回 401
 - CSRF: 登出需帶與 `csrf_token` cookie 相同值的 `X-CSRF-Token` 標頭，否則回 403
 
 ---
