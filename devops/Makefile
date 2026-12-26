@@ -65,7 +65,7 @@ db-dev-down:
 backend-prod-deploy: prod-check
 	docker compose -f prod/docker-compose.backend.yml run --rm --build --no-deps -T backend uv run --frozen python scripts/run_alembic.py upgrade head
 	docker compose -f prod/docker-compose.backend.yml up -d --force-recreate --wait --wait-timeout 180
-	@@if [ "$$(docker inspect -f '{{.State.Running}}' socrates-nginx 2>/dev/null)" = true ]; then docker exec socrates-nginx nginx -s reload; fi
+	@if [ "$$(docker inspect -f '{{.State.Running}}' socrates-nginx 2>/dev/null)" = true ]; then docker exec socrates-nginx nginx -s reload; fi
 
 .PHONY: backend-prod-build
 backend-prod-build:

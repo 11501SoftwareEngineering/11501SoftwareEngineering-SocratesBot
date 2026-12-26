@@ -21,8 +21,8 @@ sudo make -C devops deploy
 2. `db-prod`：`db-network-prod` 網段不是 `10.200.200.0/24` 就重建、Redis volume 擁有者改為 999，啟動 PostgreSQL / Redis 並等待 healthy
 3. `frontend-prod-build`：`frontend/dist` 改為 uid 1000 所有，build 並輸出
 4. `backend-prod-deploy`：build 映像 → 容器內 `alembic upgrade head` → 重建並等待 healthy。單獨執行時會 reload 運作中的 nginx，完整部署則由第 6 步重建
-5. `monitoring-prod`：更新監控用的 DB 角色權限（`monitoring-db-roles`），啟動 Grafana、Prometheus、exporters 與 Alloy、Tempo、Loki
-6. `nginx-prod`：重建 nginx（重新解析 backend、套用新的 `nginx.conf`）
+5. `nginx-prod`：重建 nginx（重新解析 backend、套用新的 `nginx.conf`）
+6. `monitoring-prod`：更新監控用的 DB 角色權限（`monitoring-db-roles`），啟動 Grafana、Prometheus、exporters 與 Alloy、Tempo、Loki
 7. `prod-status`：列出容器，檢查首頁與 nginx → backend → PostgreSQL/Redis，且沒有容器在 Restarting
 
 每一步都可以單獨執行，例如只更新前端：`sudo make -C devops frontend-prod-build`。`sudo make -C devops db-prod-down` 會依序停掉 nginx → 監控 → backend → db。
@@ -131,7 +131,7 @@ sudo make -C devops frontend-prod-build
 - 直接開啟或重新整理 `/login`、`/student/courses` 應回 200。`/foo` 應保留原網址並顯示 Vue 的「找不到頁面」，HTTP 狀態為 404。`/cgi-bin/formnow.cgi` 和 `/WEB-INF/lib/` 也應回 404。
 - 前端在 `frontend/src/router/index.ts` 新增頂層路由時，請通知 DevOps 同步更新 `nginx.conf` 的 SPA 白名單與 `test-nginx.sh`。僅 `/admin`、`/teacher`、`/student` 接受子路徑。
 - `/grafana` 應轉址至相對路徑 `/grafana/`，以保留 HTTPS。登入後確認儀表板能查詢資料，Grafana Live 的 WebSocket 能升級至 101。
-- HSTS 由 nginx 根據 Cloudflare 的 `X-Forwarded-Proto: https` 回傳。啟用前確認子網域皆支援 HTTPS，並與 #394 確認只在一處設定。
+- HSTS 只在 Cloudflare 設定，nginx 不送。
 - COEP 使用 `require-corp`。發布前需透過 Cloudflare 驗證登入、學生語音輸入、聊天串流和 Grafana Live。若有跨來源資源受阻，依 #393 測試 `credentialless` 並記錄結果。
 
 ### To check containers

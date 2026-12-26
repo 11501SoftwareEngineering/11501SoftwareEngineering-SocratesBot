@@ -1,5 +1,4 @@
 #!/bin/sh
-# Exercise the production config without publishing ports or using a live backend.
 set -eu
 cd "$(dirname "$0")"
 docker run --rm -i --network none --add-host socrates-backend:127.0.0.1 \
@@ -13,7 +12,6 @@ echo 'static' > favicon.svg
 echo '{}' > version.json
 echo 'export {}' > assets/test.js
 nginx -t
-# The production syslog destination is intentionally unreachable here.
 nginx > /tmp/access.log 2>/tmp/error.log || { cat /tmp/error.log; exit 1; }
 
 host=squicrates.ntnu.cc
@@ -45,7 +43,6 @@ https_request() {
   header Cross-Origin-Resource-Policy same-origin
   header Cross-Origin-Embedder-Policy require-corp
   header Permissions-Policy 'camera=(), microphone=(self), geolocation=()'
-  header Strict-Transport-Security 'max-age=31536000; includeSubDomains'
 }
 
 for page in / /index.html /announcements /login /login/ /register /forbidden \
@@ -55,7 +52,6 @@ for page in / /index.html /announcements /login /login/ /register /forbidden \
   header Cache-Control no-cache
   cmp index.html /tmp/body
 done
-# Unknown URLs must render the same SPA shell without claiming the path exists.
 for page in /cgi-bin/formnow.cgi /WEB-INF/lib/ /foo /ws/test /student-extra /login/unknown; do
   https_request "$page" 404
   header Cache-Control no-cache
@@ -77,18 +73,12 @@ grep -Fxq 'Cache-Control: public, immutable' /tmp/headers
 https_request /grafana 301 -I
 header Location /grafana/
 https_request /metrics 404 -I
-# Expect nginx to reject the request before contacting the absent upstream.
 for route in /api/test /api/v1/auth/login /api/v1/sessions/test/messages/stream; do
   https_request "$route" 413 -X POST -H 'Content-Length: 1048577'
 done
 host=squicrates.ssr.ntnu.cc
 request / 200 -I
-if grep -qi '^Strict-Transport-Security:' /tmp/headers; then
-  echo 'Unexpected HSTS on plain HTTP' >&2
-  exit 1
-fi
 
-# A 444 closes the connection without an HTTP response (curl exit code 52).
 code=0
 curl -s -H 'Host: unknown.invalid' --max-time 5 http://127.0.0.1/ -o /dev/null || code=$?
 [ "$code" = 52 ] || { echo "Unexpected curl exit code for unknown Host: $code"; exit 1; }
