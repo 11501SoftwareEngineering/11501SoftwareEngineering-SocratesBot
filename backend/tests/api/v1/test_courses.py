@@ -2032,3 +2032,34 @@ def test_list_blacklist_invalid_course_id_is_422(
         headers={"Authorization": bearer},
     )
     assert response.status_code == 422
+
+
+def test_course_description_length(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+) -> None:
+    from app.schemas.course import CourseCreateRequest, CourseUpdateRequest
+
+    description = "x" * 2000
+    assert (
+        CourseCreateRequest(name="SE", description=description).description
+        == description
+    )
+    assert (
+        CourseUpdateRequest(name="SE", description=description).description
+        == description
+    )
+
+    bearer, _ = _login_teacher(auth_client, store)
+    headers = {"Authorization": bearer}
+    payload = {"name": "SE", "description": "x" * 2001}
+    create_response = auth_client.post(
+        "/api/v1/courses/", headers=headers, json=payload
+    )
+    update_response = auth_client.put(
+        f"/api/v1/courses/{uuid4()}", headers=headers, json=payload
+    )
+    for response in (create_response, update_response):
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["type"] == "string_too_long"

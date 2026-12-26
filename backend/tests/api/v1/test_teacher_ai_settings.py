@@ -325,3 +325,16 @@ def test_missing_auth_on_writes_is_401(auth_client, monkeypatch) -> None:
     _reject_raw_key(saved.text, secret)
     assert saved.status_code == 401
     assert chosen.status_code == 401
+
+
+def test_api_key_max_length(auth_client, store, monkeypatch) -> None:
+    _install(monkeypatch, _Memory())
+    seed_user(store, account_id="ai-max", role=UserRole.TEACHER)
+    secret = _key(256)
+    response = auth_client.put(
+        "/api/v1/users/me/ai/api-key",
+        headers={"Authorization": _login(auth_client, "ai-max")},
+        json={"api_key": secret},
+    )
+    assert response.status_code == 200
+    _reject_raw_key(response.text, secret)

@@ -717,3 +717,18 @@ def test_ai_event_detail_after_retention(
     ).json()
     assert body["payload_expired"] is True
     assert (body["request_json"], body["response_text"]) == (None, None)
+
+
+def test_admin_page_upper_bound(elevated_client, store) -> None:
+    headers = _admin_headers(elevated_client, store)
+    for path in (
+        "/api/v1/admin/users",
+        "/api/v1/admin/courses",
+        "/api/v1/admin/ai/events",
+    ):
+        accepted = elevated_client.get(
+            "/api/v1/admin/users", params={"page": 10000}, headers=headers
+        )
+        rejected = elevated_client.get(path, params={"page": 10001}, headers=headers)
+        assert accepted.status_code == 200
+        assert rejected.status_code == 422

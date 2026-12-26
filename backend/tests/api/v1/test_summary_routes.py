@@ -493,3 +493,22 @@ def test_teacher_closure_count_and_confirmation_api(auth_client, store, monkeypa
     )
     assert denied.status_code == 403
     assert close.await_count == 2
+
+
+def test_summary_text_length_limits(auth_client, store, course_route_db) -> None:
+    from app.api.v1.routes.summaries import SummaryTextRequest
+
+    payload = {"overview": "x" * 8000, "viewpoint_summary": "y" * 8000}
+    assert SummaryTextRequest(**payload).model_dump() == payload
+    bearer, _ = _login(auth_client, store, "summary-length", UserRole.TEACHER)
+    headers = {"Authorization": bearer}
+    url = f"/api/v1/topics/{uuid4()}/summary"
+    for field in ("overview", "viewpoint_summary"):
+        too_long = {**payload, field: "z" * 8001}
+        assert auth_client.patch(url, headers=headers, json=too_long).status_code == 422
+        assert (
+            auth_client.post(
+                url + "/review", headers=headers, json=too_long
+            ).status_code
+            == 422
+        )
