@@ -55,14 +55,6 @@ jobs:
           uv run --locked --no-build ruff check .
           uv run --locked --no-build ruff format --check .
 
-      # Report only (#398): a finding marks this step, not the job.
-      - name: Audit locked dependencies for known vulnerabilities
-        working-directory: backend
-        continue-on-error: true
-        run: |
-          uv export --frozen --no-emit-project --quiet -o "${RUNNER_TEMP}/requirements.txt"
-          uvx pip-audit@2.10.1 --disable-pip --require-hashes -r "${RUNNER_TEMP}/requirements.txt"
-
       - name: Check Alembic migrations align with main
         working-directory: backend
         run: make db-migration-check

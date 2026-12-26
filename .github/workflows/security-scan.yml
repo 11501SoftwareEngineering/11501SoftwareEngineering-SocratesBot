@@ -1,8 +1,10 @@
-# Report only (#398): findings go to the Security tab and never fail a job.
-# A red job here means the scanner itself broke.
+# Report only (#398): scanner findings go to the Security tab and never fail a job.
+# Dependency review is the exception: it fails when a pull request adds a package
+# with a known high or critical vulnerability.
 #
-# Scanners run from digest-pinned images. Logs of this public repository are
-# public, so the jobs upload SARIF instead of printing findings.
+# The images below are pinned by digest, and Dependabot does not update them.
+# Logs of this public repository are public, so the jobs that use these images
+# upload SARIF instead of printing findings.
 name: Security Scan
 
 on:
@@ -10,6 +12,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # No schedule for now. If the project stays in use after the demo, enable this:
+  # new system package vulnerabilities are published even when nothing is merged.
+  # schedule:
+  #   - cron: "17 1 * * 1"
 
 permissions:
   contents: read
@@ -22,9 +28,21 @@ env:
   SEMGREP_IMAGE: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
   TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
   HADOLINT_IMAGE: hadolint/hadolint:v2.17.0@sha256:fcfb13bca1f605f3eb57d6afe57feb3451d1d4cbdfee1d3bdeeb3e7275b0f569
-  ZIZMOR_IMAGE: ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
 
 jobs:
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check added and upgraded packages
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
   semgrep:
     name: Semgrep
     runs-on: ubuntu-latest
@@ -38,6 +56,8 @@ jobs:
         with:
           persist-credentials: false
 
+      # The JavaScript and TypeScript rules do not run on .vue files. ESLint checks
+      # those for v-html.
       - name: Scan source code
         run: |
           docker run --rm --volume "${PWD}:/src" --workdir /src "${SEMGREP_IMAGE}" \
@@ -66,9 +86,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Scan with Trivy, hadolint and zizmor
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Scan with Trivy and hadolint
         run: |
           mkdir sarif
           docker run --rm --volume "${PWD}:/src" --workdir /src "${TRIVY_IMAGE}" \
@@ -76,8 +94,6 @@ jobs:
           docker run --rm --volume "${PWD}:/src:ro" --workdir /src "${HADOLINT_IMAGE}" \
             hadolint --no-fail --format sarif backend/Dockerfile frontend/Dockerfile \
             > sarif/hadolint.sarif
-          docker run --rm --env GH_TOKEN --volume "${PWD}:/src:ro" --workdir /src \
-            "${ZIZMOR_IMAGE}" --quiet --format sarif .github > sarif/zizmor.sarif
 
       - name: Upload Trivy results
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
@@ -91,11 +107,8 @@ jobs:
           sarif_file: sarif/hadolint.sarif
           category: hadolint
 
-      - name: Upload zizmor results
-        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          sarif_file: sarif/zizmor.sarif
-          category: zizmor
+      - name: Scan workflows with zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
 
   images:
     name: Trivy image
@@ -109,7 +122,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [backend, frontend]
+        # The frontend image only copies dist and exits, so its base packages never run.
+        image: [backend]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,8 +134,7 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
         run: |
-          docker build --build-arg VITE_API_BASE_URL=https://squicrates.ntnu.cc \
-            --tag "scan-${IMAGE}" "${IMAGE}"
+          docker build --tag "scan-${IMAGE}" "${IMAGE}"
           docker save "scan-${IMAGE}" --output image.tar
           docker run --rm --volume "${PWD}:/work" --workdir /work "${TRIVY_IMAGE}" \
             image --quiet --input image.tar --scanners vuln --ignore-unfixed \
