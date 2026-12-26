@@ -178,12 +178,19 @@ describe('useContinuousVoice', () => {
     const tts = mockSpeechSynthesis()
     const { voice, speech, reply } = setup()
     await reply(ai('a2', '為什麼？'))
-    expect(tts.spoken).toEqual(['為什麼？'])
+    expect(tts.spoken).toEqual(['', '為什麼？'])
     expect(speech.start).not.toHaveBeenCalled()
     expect(voice.active.value).toBe(true)
     tts.finish()
     await nextTick()
     expect(speech.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('unlocks speech synthesis inside the mic tap, so iOS can read later replies aloud', () => {
+    const tts = mockSpeechSynthesis()
+    const { voice } = setup({ on: false })
+    voice.toggle()
+    expect(tts.spoken).toEqual([''])
   })
 
   it('導魷在唸時按麥克風：全部停掉，不會再開始聽', async () => {

@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { i18n, localeInfo } from '@/i18n'
 
 /** 目前正在朗讀哪一則（同一時間只會唸一則），所有 useSpeech 共用 */
 const speakingId = ref<string | null>(null)
@@ -13,7 +14,7 @@ const speakingId = ref<string | null>(null)
  *
  * 瀏覽器不支援（supported = false）時，畫面上就不顯示喇叭按鈕。
  */
-export function useSpeech(lang = 'zh-TW') {
+export function useSpeech() {
   const supported = typeof window !== 'undefined' && 'speechSynthesis' in window
 
   function stop() {
@@ -26,12 +27,17 @@ export function useSpeech(lang = 'zh-TW') {
     if (!supported) return
     window.speechSynthesis.cancel()
     const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = lang
+    utterance.lang = localeInfo(i18n.global.locale.value).speech
     utterance.onend = utterance.onerror = () => {
       if (speakingId.value === id) speakingId.value = null
     }
     speakingId.value = id
     window.speechSynthesis.speak(utterance)
+  }
+
+  /** iOS Safari 的第一次朗讀一定要在點擊當下觸發，否則沒聲音也沒有 onend；點擊時先唸空字串解鎖 */
+  function unlock() {
+    if (supported) window.speechSynthesis.speak(new SpeechSynthesisUtterance(''))
   }
 
   function toggle(id: string, text: string) {
@@ -41,5 +47,5 @@ export function useSpeech(lang = 'zh-TW') {
 
   const isSpeaking = (id: string) => speakingId.value === id
 
-  return { supported, isSpeaking, speak, toggle, stop }
+  return { supported, isSpeaking, speak, toggle, stop, unlock }
 }
