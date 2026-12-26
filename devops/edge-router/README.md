@@ -98,6 +98,15 @@ Route 不在設定檔裡，由 `tsou.me` 的擁有者設定一次：`squicrates.
 	devops/edge-router/agent/host.sh start
 	```
 
+	**切換頁恢復後，要照順序收尾。** 代理程式停止時，切換頁仍記得這台「失聯會自行停止」。直接放著，只要健康檢查連續失敗，就會讓另一台接手，造成兩台同時執行。
+
+	1. 到切換頁把自動切換改成「關閉」。
+	2. 在主機上執行 `sudo systemctl start squicrates-agent`。
+	3. 確認頁面顯示這台在線，而且 backend 是「執行中」。
+	4. 把自動切換改回原本的模式。
+
+- 停用或移除代理程式（`agent-uninstall`）前，也要先把自動切換改成「關閉」。
+
 - 流量方向錯誤時，由 `tsou.me` 的擁有者在 dashboard 修改 proxy 的 `ACTIVE_VM`。
 
 ## 兩台必須相同的設定

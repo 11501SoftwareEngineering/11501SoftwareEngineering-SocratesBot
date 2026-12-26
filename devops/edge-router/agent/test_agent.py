@@ -89,6 +89,10 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(self.host.calls, ["drain", f"take_over {'b' * 64}", "start"])
         self.assertEqual(self.reports[-1]["taken"], "s2")
 
+    def test_can_take_over_with_its_own_database(self) -> None:
+        self.step("take_over", "s2", "own")
+        self.assertIn("take_over own", self.host.calls)
+
     def test_failure_is_reported_and_retried(self) -> None:
         self.host.failing = True
         self.step("drain")

@@ -43,15 +43,19 @@ SQL
 	done
 }
 
-[[ "${1:-}" =~ ^([0-9a-f]{64}|latest)$ ]] || fail "用法：take-over.sh <sha256 | latest>"
+[[ "${1:-}" =~ ^([0-9a-f]{64}|latest|own)$ ]] || fail "用法：take-over.sh <sha256 | latest | own>"
 if is_active_host; then fail "backend 正在執行，不能更換資料庫"; fi
-file="$(find_backup "$1")"
-sha="$(sha_of "$file")"
-
-if [[ "$(sql -c "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = '$DB_NAME'")" != "$sha" ]]; then
-	replace_database "$file" "$sha"
+if [[ "$1" = own ]]; then
+	result="使用這台自己的資料庫"
+else
+	file="$(find_backup "$1")"
+	sha="$(sha_of "$file")"
+	if [[ "$(sql -c "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = '$DB_NAME'")" != "$sha" ]]; then
+		replace_database "$file" "$sha"
+	fi
+	result="已匯入備份 $(basename "$file")"
 fi
 
 "$host" migrate
 "$host" roles || echo "[warn] 監控帳號權限沒有更新，請手動執行 make monitoring-db-roles" >&2
-echo "已匯入備份 $(basename "$file")"
+echo "$result"

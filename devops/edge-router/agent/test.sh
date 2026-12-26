@@ -35,29 +35,37 @@ export HOST_CTL="$work/host" BACKUP_SSH="$work/ssh" BACKUP_TARGET=other@vm REMOT
 
 output="$(./drain.sh)"
 sha="${output##*sha256=}"
-[[ "$(cat "$work/actions")" = stop ]] || die "drain 要先停止 backend"
-[[ "$(cut -d' ' -f2 "$BACKUP_DIR/latest")" = "$sha" ]] || die "回報的雜湊和收到的不同"
-echo "ok - 停止 backend 後傳出最後一份備份"
+[[ "$(cat "$work/actions")" = stop ]] || die "drain must stop the backend first"
+[[ "$(cut -d' ' -f2 "$BACKUP_DIR/latest")" = "$sha" ]] || die "the reported hash differs from the received one"
+echo "ok - stops the backend, then sends the final backup"
 
 sql -d production -c "UPDATE users SET name = '新主機原本的資料'"
 docker exec -d "$DB_CONTAINER" psql -U postgres -d production -c 'SELECT pg_sleep(60)'
 rm "$work/actions"
 touch "$work/fail-migrate"
-for _ in 1 2 3 4 5; do ./take-over.sh "$sha" >/dev/null 2>&1 && die "migration 失敗時要回報失敗"; done
-[[ "$(databases)" = 1 ]] || die "重試時重複更換資料庫：$(databases)"
+for _ in 1 2 3 4 5; do ./take-over.sh "$sha" >/dev/null 2>&1 && die "a failed migration must be reported"; done
+[[ "$(databases)" = 1 ]] || die "retries replaced the database more than once: $(databases)"
 rm "$work/fail-migrate"
 touch "$work/fail-roles"
-./take-over.sh "$sha" >/dev/null 2>&1 || die "監控權限失敗不應該擋住接手"
-[[ "$(tail -2 "$work/actions" | tr '\n' ' ')" = "migrate roles " ]] || die "步驟順序不對"
-[[ "$(sql -d production -c 'SELECT name FROM users')" = 備份裡的資料 ]] || die "沒有匯入備份"
+./take-over.sh "$sha" >/dev/null 2>&1 || die "failed monitoring grants must not block the takeover"
+[[ "$(tail -2 "$work/actions" | tr '\n' ' ')" = "migrate roles " ]] || die "wrong step order"
+[[ "$(sql -d production -c 'SELECT name FROM users')" = 備份裡的資料 ]] || die "the backup was not restored"
 previous="$(sql -c "SELECT datname FROM pg_database WHERE starts_with(datname, 'production_before_')")"
-[[ "$(sql -d "$previous" -c 'SELECT name FROM users')" = 新主機原本的資料 ]] || die "沒有保留原本的資料庫"
-echo "ok - 匯入備份並保留原本的資料庫，重試不會重複更換"
+[[ "$(sql -d "$previous" -c 'SELECT name FROM users')" = 新主機原本的資料 ]] || die "the previous database was not kept"
+echo "ok - restores the backup, keeps the previous database, and replaces it only once across retries"
 
-if ./take-over.sh "$(printf 'a%.0s' {1..64})" >/dev/null 2>&1; then die "找不到備份時要失敗"; fi
+sql -d production -c "UPDATE users SET name = '切換前自己的資料'"
+rm "$work/actions"
+./take-over.sh own >/dev/null 2>&1 || die "taking over with its own database must not fail"
+[[ "$(sql -d production -c 'SELECT name FROM users')" = 切換前自己的資料 ]] || die "own must not replace the database"
+[[ "$(tr '\n' ' ' <"$work/actions")" = "migrate roles " ]] || die "own must also run migrations and grants"
+sql -d production -c "UPDATE users SET name = '備份裡的資料'"
+echo "ok - takes over with its own database"
+
+if ./take-over.sh "$(printf 'a%.0s' {1..64})" >/dev/null 2>&1; then die "a missing backup must fail"; fi
 cp "$BACKUP_DIR"/minute/*.dump "$work/good"
 head -c 500 "$work/good" >"$BACKUP_DIR/minute/99990101T000000Z.dump"
-if ./take-over.sh latest >/dev/null 2>&1; then die "備份損壞時要失敗"; fi
-[[ "$(sql -d production -c 'SELECT name FROM users')" = 備份裡的資料 ]] || die "失敗時不能動到現有資料庫"
-echo "ok - 找不到備份或備份損壞時，不影響現有資料庫"
-echo "全部通過"
+if ./take-over.sh latest >/dev/null 2>&1; then die "a damaged backup must fail"; fi
+[[ "$(sql -d production -c 'SELECT name FROM users')" = 備份裡的資料 ]] || die "a failure must not touch the current database"
+echo "ok - a missing or damaged backup leaves the current database alone"
+echo "all passed"
