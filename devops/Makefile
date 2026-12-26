@@ -81,7 +81,9 @@ backend-prod-down:
 
 .PHONY: frontend-dist
 frontend-dist:
-	mkdir -p ../frontend/dist && chown -R 1000:1000 ../frontend/dist
+	mkdir -p ../frontend/dist
+	@if [ "$$(id -u)" = 0 ]; then chown -R 1000:1000 ../frontend/dist; \
+	else docker run --rm -v "$(abspath ../frontend/dist):/dist" alpine chown -R 1000:1000 /dist; fi
 
 .PHONY: frontend-prod-build
 frontend-prod-build: frontend-dist
@@ -105,6 +107,31 @@ prod-status:
 	docker ps --filter network=db-network-prod --format 'table {{.Names}}\t{{.Status}}'
 	for i in 1 2 3 4 5; do docker exec socrates-nginx wget -q -O /dev/null http://127.0.0.1/ && docker exec socrates-nginx wget -q -O /dev/null http://127.0.0.1/api/v1/health && exit 0; sleep 2; done; exit 1
 	@if [ -n "$$(docker ps -q --filter network=db-network-prod --filter status=restarting)" ]; then echo "[error] 有容器在 Restarting，請看 docker logs" >&2; exit 1; fi
+
+# ---------------------------------------------------------------------------
+# Database backup (see devops/prod/README.md)
+BACKUP_USER ?= $(SUDO_USER)
+
+.PHONY: backup-install
+backup-install:
+	@[ "$$(id -u)" = 0 ] || { echo "[error] 請用 sudo 執行" >&2; exit 1; }
+	@id "$(BACKUP_USER)" >/dev/null || { echo "[error] 請指定 BACKUP_USER" >&2; exit 1; }
+	@test -f prod/backup.env || { echo "[error] 請先依 prod/backup.env.example 建立 prod/backup.env" >&2; exit 1; }
+	for unit in backup/systemd/*; do \
+	  sed -e 's|@USER@|$(BACKUP_USER)|' -e 's|@REPO@|$(abspath ..)|' "$$unit" > "/etc/systemd/system/$$(basename "$$unit")"; \
+	done
+	systemctl daemon-reload
+	systemctl enable --now squicrates-backup.timer squicrates-backup-check.timer
+
+.PHONY: backup-uninstall
+backup-uninstall:
+	systemctl disable --now squicrates-backup.timer squicrates-backup-check.timer
+	rm -f /etc/systemd/system/squicrates-backup.* /etc/systemd/system/squicrates-backup-check.*
+	systemctl daemon-reload
+
+.PHONY: backup-test
+backup-test:
+	backup/test.sh
 
 # ---------------------------------------------------------------------------
 # Monitoring: Grafana + Prometheus + exporters, Alloy → Tempo / Loki (see devops/prod/README.md)

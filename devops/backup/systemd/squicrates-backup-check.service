@@ -1,0 +1,9 @@
+[Unit]
+Description=Check that the latest Squicrates backup is fresh and restorable
+After=docker.service
+
+[Service]
+Type=oneshot
+User=@USER@
+ExecStart=@REPO@/devops/backup/restore.sh --check
+TimeoutStartSec=300
