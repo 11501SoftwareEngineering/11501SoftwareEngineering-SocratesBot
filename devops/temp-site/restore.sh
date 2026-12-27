@@ -35,7 +35,8 @@ if [[ -n "${sum:-}" ]]; then
 	"$agent/host.sh" start
 elif [[ "$(sql 'SELECT count(*) FROM users')" = 0 ]]; then
 	echo "==> 沒有備份，建立可以登入的帳號"
+	for account in teacher student-{1..5}; do echo "$account $(openssl rand -hex 8)"; done >"$runtime/accounts.txt"
 	docker compose -f "$here/../prod/docker-compose.backend.yml" exec -T backend \
-		uv run --frozen python - <"$here/accounts.py" >>"$runtime/accounts.txt"
+		uv run --frozen python -c "$(cat "$here/accounts.py")" <"$runtime/accounts.txt"
 	echo "帳號與密碼：$runtime/accounts.txt"
 fi

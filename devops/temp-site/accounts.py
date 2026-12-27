@@ -1,27 +1,25 @@
-"""Create accounts for a site without a backup and print them. Piped into the backend container."""
+"""Create accounts for a site without a backup. Reads "account password" lines from stdin."""
 
 import asyncio
-import secrets
+import sys
 
 from app.core.database import AsyncSessionLocal
 from app.core.enums import UserRole
-from app.crud.user import create_user, get_user_by_account
-
-ACCOUNTS = [("teacher", "老師", UserRole.TEACHER)] + [
-    (f"student-{n}", f"學生 {n}", UserRole.USER) for n in range(1, 6)
-]
+from app.crud.user import create_user
 
 
 async def main() -> None:
     async with AsyncSessionLocal() as db:
-        for account_id, name, role in ACCOUNTS:
-            if await get_user_by_account(db, account_id):
-                continue
-            password = secrets.token_urlsafe(12)
+        for line in sys.stdin:
+            account_id, password = line.split()
+            teacher = account_id == "teacher"
             await create_user(
-                db, account_id=account_id, name=name, password=password, role=role
+                db,
+                account_id=account_id,
+                name="老師" if teacher else account_id.replace("student-", "學生 "),
+                password=password,
+                role=UserRole.TEACHER if teacher else UserRole.USER,
             )
-            print(f"{account_id} {password}")
 
 
 asyncio.run(main())

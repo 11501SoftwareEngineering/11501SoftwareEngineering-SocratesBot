@@ -27,7 +27,7 @@ case "$*" in
 logs*) if [[ "$(cat "$LIVE")" = TEMP_VM ]]; then cat "$LIVE.request"; fi ;;
 *shobj_description*) echo "${LOADED:-}" ;;
 *"count(*)"*) echo "${USERS:-0}" ;;
-*"python -") echo "teacher secret" ;;
+*"python -"*) cat >"$LIVE.accounts" ;;
 esac
 SH
 printf '#!/bin/sh\n' >"$work/bin/caffeinate"
