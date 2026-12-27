@@ -137,6 +137,7 @@ async def list_my_course_rows(db: AsyncSession, user_id: UUID) -> list[MyCourseR
             CourseInstructor.course_id == Course.id,
             CourseInstructor.teacher_id == user_id,
         )
+        .correlate(Course)
         .exists()
     )
     student_count, topic_count = _course_count_subqueries(user_id, is_instructor)

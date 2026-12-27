@@ -83,3 +83,62 @@ def test_student_course_card_skips_setup_topics_but_teacher_and_ta_see_all() -> 
             assert await topic_count_for(student.id) == 2
 
     asyncio.run(_run())
+
+
+@pytest.mark.integration
+def test_instructing_one_course_does_not_widen_topic_count_in_another() -> None:
+    async def _run() -> None:
+        await engine.dispose()
+        await run_migrations()
+
+        async with AsyncSessionLocal() as db:
+            suffix = uuid.uuid4().hex[:10]
+            dual = await user_crud.create_user(
+                db,
+                account_id=f"count-d-{suffix}",
+                name="Count Dual Role",
+                password="password1",
+                role=UserRole.TEACHER,
+            )
+            other = await user_crud.create_user(
+                db,
+                account_id=f"count-o-{suffix}",
+                name="Count Other Teacher",
+                password="password1",
+                role=UserRole.TEACHER,
+            )
+            await course_crud.create_course_with_instructor(
+                db,
+                name="Dual Own Course",
+                description=None,
+                created_by=dual.id,
+                invitation_code=f"D{suffix[:7]}".upper(),
+            )
+            foreign = await course_crud.create_course_with_instructor(
+                db,
+                name="Dual Foreign Course",
+                description=None,
+                created_by=other.id,
+                invitation_code=f"F{suffix[:7]}".upper(),
+            )
+            foreign_id = uuid.UUID(str(foreign.id))
+            await course_crud.add_student_membership(
+                db, course_id=foreign_id, user_id=dual.id
+            )
+            for stage in (TopicStage.SETUP, TopicStage.CONVERSATION):
+                db.add(
+                    Topic(
+                        course_id=foreign_id,
+                        created_by=other.id,
+                        title=stage.value,
+                        stage=stage.value,
+                    )
+                )
+            await db.commit()
+
+            rows = await course_crud.list_my_course_rows(db, dual.id)
+            foreign_row = next(row for row in rows if row[0].id == foreign_id)
+            # As a student of the foreign course, only the conversation topic is visible.
+            assert foreign_row[2] == 1
+
+    asyncio.run(_run())
