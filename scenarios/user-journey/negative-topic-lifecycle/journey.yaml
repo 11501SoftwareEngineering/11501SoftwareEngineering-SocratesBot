@@ -1,0 +1,7 @@
+name: "Negative Topic Lifecycle"
+description: "Negative coverage for a topic after it exists: who may touch its setup, what a publish needs, what happens after publish, and who may enter the session. Creating the topic calls the model, so the backend needs a usable LLM setup."
+cases:
+  - name: "Topic Access Negatives"
+    description: "A TA with edit_topics creates a topic. Students, outsiders and a TA with view_members are refused on the setup, the explanation and the delete. An incomplete publish stays in setup. After publish the setup endpoints, the AI assists and a second entry are refused, while the student enters the session."
+    path: "01-topic-access-negative.http"
+    test: "deleteCourseAfterTopicAccess"

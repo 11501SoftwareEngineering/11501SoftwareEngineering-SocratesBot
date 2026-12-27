@@ -99,7 +99,9 @@ watch(
         !stacked && 'sm:col-start-2',
         layout === 'dialog' ? 'text-header' : 'text-body',
         error ? 'text-destructive' : 'text-muted-foreground',
-        inline && !stacked && 'col-start-2',
+        // 對話框排法（登入、註冊卡片）在手機上只有一欄，這裡不能指定第 2 欄，
+        // 不然有錯誤訊息的欄位會自己多長出一欄，標籤跑到輸入框左邊、訊息被擠到折行
+        inline && !stacked && layout !== 'dialog' && 'col-start-2',
       ]"
     >
       {{ message }}

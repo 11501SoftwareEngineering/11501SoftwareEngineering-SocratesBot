@@ -36,16 +36,15 @@ const modelValue = defineModel<string>()
     :class="
       cn(
         // 版面尺寸與圓角：對齊 Figma 的 --radius/8 (8px)
-        'flex h-[52px] w-full rounded-lg px-4 py-3 text-base',
+        'flex h-[52px] w-full rounded-lg px-4 py-3 text-body',
         // 顏色：背景色 #F7F6F2 = bg-background，外框 #EBE9E1 = border-border
         'bg-background text-foreground border border-border',
         // Figma 的 input 內陰影 -> 對應 tailwind.config.js 的 boxShadow.input（同一個 Figma Effect style）
         'shadow-input',
         'placeholder:text-muted-foreground/70',
-        // hover / Active(focus)：邊框轉為文字主色 #4F595D = border-foreground
-        'transition-[color,background-color,border-color,box-shadow,transform] duration-200 hover:border-foreground focus-visible:border-foreground focus-visible:outline-none',
-        // 打字中微微浮起並出現陰影（useTactile 手感；減少動態時只有陰影）
-        'focus-visible:shadow-lift motion-safe:focus-visible:-translate-y-0.5',
+        // 滑過：邊框轉文字輔色；聚焦：邊框轉文字主色，外面再加一圈跟按鈕、下拉選單一樣的 3px 主色光環。
+        // 輸入框一直是凹下去的（內陰影），聚焦時不浮起來：Foundations 的陰影只用來表示「浮起來、可以點」
+        'transition-[color,background-color,border-color,box-shadow] duration-200 hover:border-muted-foreground focus-visible:border-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
         'disabled:cursor-not-allowed disabled:opacity-50',
         props.class,
       )

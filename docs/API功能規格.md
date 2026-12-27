@@ -308,13 +308,20 @@ version: 0.2
 - 功能說明: 「新增活動」頁送出後，後端以選定模型將課程描述交由 AI 產生八欄設定並建立題目，將 `topic_status` 設為 `setup`
 - 呼叫方式: POST /courses/{courseId}/topics
 - 授權: 老師、助教需 `edit_topics`
-- 輸入資料: `age_band`, `max_turns`, `course_description`（不可空白，最多 6000 字元）
+- 輸入資料: `age_band`, `max_turns`, `course_description`（去除前後空白後 20 至 6000 字元，品質規則見下方）, `model_id`（選填；省略時使用課程老師的預設模型，指定時須在模型目錄內）, `content_language`（選填；省略時使用預設語言）
 - 成功回應: 同「取得題目設定」
 - 錯誤:
     - 欄位未填寫或不符規則、模型代號無效 (422)
+    - 課程描述未通過品質檢查 (422)，見下方
     - 無權限 (403)
     - 查無此課程 (404)
     - AI 服務失敗 (502／503)
+- 課程描述品質檢查：於呼叫模型之前執行。任一條件成立即回 422，且不呼叫模型；`detail` 會說明原因。下列第 2 至 5 項的判定，先將文字轉為小寫、全形轉半形，並去除空白、標點與符號。
+    - 去除前後空白後少於 20 字元，字元數含中間的空白（超過 6000 字元另回 422）
+    - 沒有任何字母，例如只有數字
+    - 整段文字由 1 至 10 個字元的同一片段連續重複 4 次以上，例如 `aaaa`、`abcabcabcabc`
+    - 整段文字完全由鍵盤相鄰字串組成，例如 `qwerty`、`asdf`、`zxcv`、`qazwsx`、`wasd`
+    - 字母至少 12 個，只使用 3 種以內的字母，且其中一種佔全部字母的 70% 以上
 
 ### 刪除題目
 - 功能說明: 老師刪除題目，連帶刪除對話、報告與摘要，沒有封存
@@ -335,7 +342,7 @@ version: 0.2
 ### 取得題目設定
 - 功能說明: 開啟題目設定頁（`setup` 階段可編輯，之後唯讀），null 值的欄位會省略（包含 setup 內的欄位），前端須接受缺少可選 key
 - 呼叫方式: GET /topics/{topicId}/setup
-- 授權: 設定權限（目前程式仍要求全域老師及課程老師；助教支援待 BE-01 修正）
+- 授權: 設定權限（老師，或具 `edit_topics` 的助教）
 - 輸入資料: 無
 - 成功回應: `topic_id`, `course_id`, `topic_status`, `model_id`, `content_language`, `setup`{八欄設定物件，欄位見上表}
 - 錯誤:
@@ -344,7 +351,7 @@ version: 0.2
 
 ### AI 產生題目設定建議
 - 呼叫方式: POST /topics/{topicId}/setup/generate
-- 授權: 目前仍限老師及課程老師檢查；助教設定權限缺口另追蹤
+- 授權: 設定權限（老師，或具 `edit_topics` 的助教）
 - 輸入資料: `age_band`, `max_turns`, `content_language`, `course_description`, `model_id`
 - 成功回應: `topic_id`, `course_id`, `topic_status`, `model_id`, `content_language`, `setup`，以及 `assessments`, `clarification_questions`, `suggestions`, `warnings`
 - 僅回傳建議，不儲存設定、語言或模型；採用建議時，PUT setup 或 POST publish 須明確傳入 model_id／content_language；省略時保留原值
@@ -354,7 +361,7 @@ version: 0.2
 ### AI 依回饋修訂題目設定
 - 功能說明: 「確認活動設定」頁的「重新產生」按鈕按下後呼叫，依老師回饋重新產生八欄設定及回饋；只回傳建議，不自動儲存
 - 呼叫方式: POST /topics/{topicId}/setup/refine
-- 授權: 設定權限（目前程式仍要求全域老師及課程老師；助教支援待 BE-01 修正）
+- 授權: 設定權限（老師，或具 `edit_topics` 的助教）
 - 輸入資料: `setup`, `feedback`
 - 成功回應: 同「取得題目設定」
 - 錯誤:
@@ -368,7 +375,7 @@ version: 0.2
 ### AI 重新產生開場訊息
 - 功能說明: 「確認活動設定」頁開場訊息欄的「重新產生」按鈕按下後呼叫，依目前設定（含手動修改）重新產生並儲存 `opening_message` 與 revision；不一併儲存其他畫面欄位
 - 呼叫方式: POST /topics/{topicId}/setup/opening-message
-- 授權: 設定權限（目前程式仍要求全域老師及課程老師；助教支援待 BE-01 修正）
+- 授權: 設定權限（老師，或具 `edit_topics` 的助教）
 - 輸入資料: `setup`
 - 成功回應: `opening_message`
 - 錯誤:
@@ -383,7 +390,7 @@ version: 0.2
 ### 儲存題目設定
 - 功能說明: 「確認活動設定」頁的「儲存草稿」按鈕按下後呼叫，儲存 `setup` 階段的八欄設定
 - 呼叫方式: PUT /topics/{topicId}/setup
-- 授權: 設定權限（目前程式仍要求全域老師及課程老師；助教支援待 BE-01 修正）
+- 授權: 設定權限（老師，或具 `edit_topics` 的助教）
 - 輸入資料: `setup`
 - 成功回應:「取得題目設定」的回應, `message`
 - 錯誤:
@@ -420,11 +427,11 @@ version: 0.2
 ### 建立對話 Session
 - 功能說明: 首次進入時建立本人 Session；已有 Session 時回傳同一筆及其目前 outcome，不會重開已結束的對話。發布後鎖定題目設定，不代表此 API 另存完整設定快照
 - 呼叫方式: POST /topics/{topicId}/sessions
-- 授權: 已登入且為課程成員（目前並未限定課程學生身分）
+- 授權: 學生
 - 輸入資料: 無
 - 成功回應: `session_id`, `topic_id`, `session_status`（`open` / `completed` / `ended` / `abandoned` / `closed_by_summary`）
 - 錯誤:
-    - 非課程成員 (403)
+    - 非課程學生，包含老師與助教 (403)；曾以學生身分有過對話的助教也不可進入
     - 查無此題目，或題目仍在 `setup` (404)
     - 題目已進入 `summary`，且本人還沒有 Session (400)
     - 摘要工作仍有有效 pending/processing lease，暫停建立新 Session (409)
@@ -468,7 +475,7 @@ version: 0.2
     - 重複相同結束動作為200；已結束後要求不相容動作為409
     - 尚未達成探究目標就要求 `complete`，或其他回覆仍在進行中 (409)
 
-`continue` 清除 consent 但保留已達成的 goal，不增加回合上限。`complete` 與 `finish` 結束交易時自動建立 pending 報告。`finish` 至少三次學生回答，否則409；不要求 goal_reached。最後允許的回合由後端自動設 outcome=ended、ending_reason=turn_limit，並排程報告，不需前端再呼叫 end。finish 的 reason=student_requested_stop。goal 保留原值；證據不足不阻擋報告。此為 Chunk06 分支契約，需審核、migration、部署後採用。
+`continue` 清除 consent 但保留已達成的 goal，不增加回合上限。`complete` 與 `finish` 結束交易時自動建立 pending 報告。`complete` 與 `finish` 都必須四項探究有有效證據，且本輪 coreAssessment 確認核心問題與相關挑戰已被學生實質回應、必要 gaps 為空（至少三次回答，response 證據晚於 examination），否則409；`complete` 另要求 goal_reached，`finish` 不要求 goal_reached。can_finish_early 僅在 open、四項證據有效且通過本輪核心檢核時為 true；歷史 goal 不繞過此檢查。最後允許的回合由後端自動設 outcome=ended、ending_reason=turn_limit，並排程報告，不需前端再呼叫 end。finish 的 reason=student_requested_stop。goal 保留原值；證據不足不阻擋報告。此為 Chunk06 分支契約，需審核、migration、部署後採用。
 
 ### 取得查詢紀錄（#309）
 前端串接細節（範例 JSON、錯誤處理、重送規則、型別）見 [查詢小幫手API.md](./查詢小幫手API.md)。
@@ -886,3 +893,5 @@ status prompt 升版 stage2_status-1.0.1，輸出上限1000→3000，同時套�
 Stage2 相關性修正（PR275）：validity 提示詞 stage2_validity-1.0.2 將相關但未提供理由、表達不確定或質疑問題前提的回答判為 YES；只有離題才為 NO。理由證據與達標條件仍由後續 status 及伺服器檢查。API 欄位不變，更新後須重啟後端。詳見 [AI backend contract](AI_BACKEND_CONTRACT.md#stage2-relevance-gate-correction-pr275)。
 
 伺服器 key rotation：OPENAI_API_KEYS 可設定多組伺服器 key；老師個人 key 優先且不切換到伺服器額度。429/402 冷卻後改用其他健康 key，每次模型呼叫最多3次、保持模型與輸入不變。既有公開 API、欄位及錯誤轉換不變，無 migration。設定、完整順序圖與診斷見 [server key rotation](AI_BACKEND_CONTRACT.md#server-key-rotation)。
+
+核心檢核使用 progress.coreAssessment，記錄 addressed、positionExchange、challengeExchange、responseExchange、summary、gaps 與後端標記的 assessedExchange、statusReady（本輪整體 status 是否 ready）。核心回應必須晚於核心挑戰，有效引用不得超出實際學生回合。本輪未檢核、舊檢核、必要缺口未清、引用不足時，complete/finish 回409；已達成的歷史 goal 不繞過限制。核心缺口優先交給下一輪；回合用完仍 ended/turn_limit 並產生如實記錄不足的報告。unresolvedQuestions 只放真正延伸議題。

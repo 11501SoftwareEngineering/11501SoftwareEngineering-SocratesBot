@@ -17,6 +17,7 @@ from app.core.database import get_db
 from app.core.enums import UserRole
 from app.core.exceptions import AuthRequired
 from app.core.http_methods import SAFE_RENEW_METHODS
+from app.core.presence import touch as touch_presence
 from app.core.redis import get_redis
 from app.core.security import create_access_token, decode_access_token
 from app.crud import auth, user
@@ -75,6 +76,7 @@ async def get_current_user(
         if user_id is not None:
             current_user = await user.get_user_by_id(db, user_id)
             if current_user is not None:
+                touch_presence(current_user)
                 return current_user
 
     if request.method not in SAFE_RENEW_METHODS:
@@ -107,6 +109,7 @@ async def get_current_user(
             csrf_token=renew_cookie.raw_csrf,
         )
 
+    touch_presence(current_user)
     return current_user
 
 

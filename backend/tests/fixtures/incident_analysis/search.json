@@ -1,0 +1,306 @@
+{
+ "traces": [
+  {
+   "traceID": "dfb8fb2f6fedfc7fe976e7fc04c35483",
+   "rootServiceName": "squicrates-backend",
+   "rootTraceName": "POST /api/v1/auth/register",
+   "startTimeUnixNano": "1797056207066188000",
+   "durationMs": 135,
+   "spanSet": {
+    "spans": [
+     {
+      "spanID": "529a3bc7b031c638",
+      "startTimeUnixNano": "1797056207066188000",
+      "durationNanos": "135149000",
+      "attributes": [
+       {
+        "key": "kind",
+        "value": {
+         "stringValue": "server"
+        }
+       },
+       {
+        "key": "http.route",
+        "value": {
+         "stringValue": "/api/v1/auth/register"
+        }
+       },
+       {
+        "key": "service.name",
+        "value": {
+         "stringValue": "squicrates-backend"
+        }
+       },
+       {
+        "key": "http.method",
+        "value": {
+         "stringValue": "POST"
+        }
+       },
+       {
+        "key": "http.status_code",
+        "value": {
+         "intValue": "500"
+        }
+       }
+      ]
+     }
+    ],
+    "matched": 1
+   },
+   "spanSets": [
+    {
+     "spans": [
+      {
+       "spanID": "529a3bc7b031c638",
+       "startTimeUnixNano": "1797056207066188000",
+       "durationNanos": "135149000",
+       "attributes": [
+        {
+         "key": "kind",
+         "value": {
+          "stringValue": "server"
+         }
+        },
+        {
+         "key": "http.route",
+         "value": {
+          "stringValue": "/api/v1/auth/register"
+         }
+        },
+        {
+         "key": "service.name",
+         "value": {
+          "stringValue": "squicrates-backend"
+         }
+        },
+        {
+         "key": "http.method",
+         "value": {
+          "stringValue": "POST"
+         }
+        },
+        {
+         "key": "http.status_code",
+         "value": {
+          "intValue": "500"
+         }
+        }
+       ]
+      }
+     ],
+     "matched": 1
+    }
+   ],
+   "serviceStats": {
+    "squicrates-backend": {
+     "spanCount": 5,
+     "errorCount": 2
+    }
+   }
+  },
+  {
+   "traceID": "5dae57dc72fb7602e5b02b5042cdffc5",
+   "rootServiceName": "squicrates-backend",
+   "rootTraceName": "GET /api/v1/users/me",
+   "startTimeUnixNano": "1797056206019478000",
+   "durationMs": 3,
+   "spanSet": {
+    "spans": [
+     {
+      "spanID": "04702b19219187cc",
+      "startTimeUnixNano": "1797056206019478000",
+      "durationNanos": "3996000",
+      "attributes": [
+       {
+        "key": "service.name",
+        "value": {
+         "stringValue": "squicrates-backend"
+        }
+       },
+       {
+        "key": "kind",
+        "value": {
+         "stringValue": "server"
+        }
+       },
+       {
+        "key": "http.route",
+        "value": {
+         "stringValue": "/api/v1/users/me"
+        }
+       },
+       {
+        "key": "http.status_code",
+        "value": {
+         "intValue": "401"
+        }
+       },
+       {
+        "key": "http.method",
+        "value": {
+         "stringValue": "GET"
+        }
+       }
+      ]
+     }
+    ],
+    "matched": 1
+   },
+   "spanSets": [
+    {
+     "spans": [
+      {
+       "spanID": "04702b19219187cc",
+       "startTimeUnixNano": "1797056206019478000",
+       "durationNanos": "3996000",
+       "attributes": [
+        {
+         "key": "service.name",
+         "value": {
+          "stringValue": "squicrates-backend"
+         }
+        },
+        {
+         "key": "kind",
+         "value": {
+          "stringValue": "server"
+         }
+        },
+        {
+         "key": "http.route",
+         "value": {
+          "stringValue": "/api/v1/users/me"
+         }
+        },
+        {
+         "key": "http.status_code",
+         "value": {
+          "intValue": "401"
+         }
+        },
+        {
+         "key": "http.method",
+         "value": {
+          "stringValue": "GET"
+         }
+        }
+       ]
+      }
+     ],
+     "matched": 1
+    }
+   ],
+   "serviceStats": {
+    "squicrates-backend": {
+     "spanCount": 1
+    }
+   }
+  },
+  {
+   "traceID": "71a334fb89cf27c2a200e914e675a868",
+   "rootServiceName": "squicrates-backend",
+   "rootTraceName": "POST /api/v1/auth/login",
+   "startTimeUnixNano": "1797056205807111000",
+   "durationMs": 198,
+   "spanSet": {
+    "spans": [
+     {
+      "spanID": "8fb7dd697a6ddd25",
+      "startTimeUnixNano": "1797056205807111000",
+      "durationNanos": "198994000",
+      "attributes": [
+       {
+        "key": "service.name",
+        "value": {
+         "stringValue": "squicrates-backend"
+        }
+       },
+       {
+        "key": "http.method",
+        "value": {
+         "stringValue": "POST"
+        }
+       },
+       {
+        "key": "http.route",
+        "value": {
+         "stringValue": "/api/v1/auth/login"
+        }
+       },
+       {
+        "key": "http.status_code",
+        "value": {
+         "intValue": "200"
+        }
+       },
+       {
+        "key": "kind",
+        "value": {
+         "stringValue": "server"
+        }
+       }
+      ]
+     }
+    ],
+    "matched": 1
+   },
+   "spanSets": [
+    {
+     "spans": [
+      {
+       "spanID": "8fb7dd697a6ddd25",
+       "startTimeUnixNano": "1797056205807111000",
+       "durationNanos": "198994000",
+       "attributes": [
+        {
+         "key": "service.name",
+         "value": {
+          "stringValue": "squicrates-backend"
+         }
+        },
+        {
+         "key": "http.method",
+         "value": {
+          "stringValue": "POST"
+         }
+        },
+        {
+         "key": "http.route",
+         "value": {
+          "stringValue": "/api/v1/auth/login"
+         }
+        },
+        {
+         "key": "http.status_code",
+         "value": {
+          "intValue": "200"
+         }
+        },
+        {
+         "key": "kind",
+         "value": {
+          "stringValue": "server"
+         }
+        }
+       ]
+      }
+     ],
+     "matched": 1
+    }
+   ],
+   "serviceStats": {
+    "squicrates-backend": {
+     "spanCount": 11
+    }
+   }
+  }
+ ],
+ "metrics": {
+  "inspectedBytes": "69365",
+  "totalBlocks": 1,
+  "completedJobs": 1,
+  "totalJobs": 1,
+  "totalBlockBytes": "148869"
+ }
+}

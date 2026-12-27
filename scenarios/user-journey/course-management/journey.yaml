@@ -1,0 +1,7 @@
+name: "Course Management"
+description: "The teacher renames a course and reads it back. Each role sees the course list and the topic list with the fields its role allows, a non-member gets 404, and deleting a course is idempotent. No model calls, so it runs without an LLM."
+cases:
+  - name: "Course Rename And Views"
+    description: "Rename a course and refuse an empty name. Check what the teacher, a TA with view_members and a student see in the course list and the topic list of an empty course. A non-member gets 404, a student cannot delete, and deleting a missing course answers 204."
+    path: "01-course-management.http"
+    test: "courseGoneAfterDelete"

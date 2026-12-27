@@ -92,6 +92,12 @@ const routes: RouteRecordRaw[] = [
         () => import('@/views/admin/CourseDetailView.vue'),
       ),
       page('ai', 'AdminAi', 'adminAi', () => import('@/views/admin/AiUsageView.vue')),
+      page(
+        'incidents',
+        'AdminIncidents',
+        'adminIncidents',
+        () => import('@/views/admin/IncidentAnalysisView.vue'),
+      ),
       // 舊網址：老師管理已併入帳號管理的「老師」分頁；總覽頁改成左側選單
       { path: 'teachers', redirect: { name: 'AdminUsers', query: { role: 'TEACHER' } } },
       { path: 'overview', redirect: { name: 'AdminUsers' } },

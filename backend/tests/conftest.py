@@ -1,6 +1,7 @@
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -29,6 +30,22 @@ if not (Path(__file__).resolve().parents[1] / ".env").is_file():
         "ANTHROPIC_API_KEY": "",
     }.items():
         os.environ.setdefault(key, value)
+os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = ""
+
+
+def messages_and_fields(caplog: pytest.LogCaptureFixture) -> str:
+    return "\n".join(f"{r.getMessage()} {vars(r)}" for r in caplog.records)
+
+
+@pytest.fixture(autouse=True)
+def no_presence_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep test users out of the real Redis presence sets.
+
+    ``.env`` may point at the dev Redis, where test users would show up as
+    online in Grafana. tests/unit/test_presence.py tests presence directly.
+    """
+    monkeypatch.setattr("app.api.deps.touch_presence", lambda user: None)
+    monkeypatch.setattr("app.services.auth.forget_presence", lambda user_id: None)
 
 
 @pytest.fixture
@@ -47,6 +64,8 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     # This client has no migrated schema. A real start still scans.
     monkeypatch.setattr("app.main.reclaim_open_attempts", skip_reclaim)
     monkeypatch.setattr("app.main.watch_leases", skip_watch)
+    monkeypatch.setattr("app.main.watch_presence", skip_watch)
+    monkeypatch.setattr("app.main.watch_payload_retention", skip_watch)
     previous_overrides = app.dependency_overrides.copy()
 
     try:
@@ -55,3 +74,26 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     finally:
         app.dependency_overrides.clear()
         app.dependency_overrides.update(previous_overrides)
+
+
+@pytest.fixture
+def telemetry() -> Iterator[SimpleNamespace]:
+    from opentelemetry import trace
+    from opentelemetry.logs import get_logger_provider
+    from opentelemetry.sdk.logs.export import (
+        InMemoryLogRecordExporter,
+        SimpleLogRecordProcessor,
+    )
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+        InMemorySpanExporter,
+    )
+
+    import app.main  # noqa: F401
+
+    spans, logs = InMemorySpanExporter(), InMemoryLogRecordExporter()
+    trace.get_tracer_provider().add_span_processor(SimpleSpanProcessor(spans))
+    get_logger_provider().add_log_record_processor(SimpleLogRecordProcessor(logs))
+    yield SimpleNamespace(spans=spans, logs=logs)
+    spans.shutdown()
+    logs.shutdown()

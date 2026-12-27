@@ -8,7 +8,8 @@
 --
 -- grafana_ro        Grafana's PostgreSQL datasource. Column-level SELECT on the
 --                   statistics it charts; no message text, passwords, tokens,
---                   AI keys or model outputs. Read-only, 30 s statement limit.
+--                   AI keys, model outputs or AI cost (cost stays in the admin
+--                   console, system key only). Read-only, 30 s statement limit.
 -- postgres_exporter postgres_exporter, built-in pg_monitor only.
 \set ON_ERROR_STOP on
 
@@ -30,7 +31,12 @@ GRANT USAGE ON SCHEMA public TO grafana_ro;
 -- Start from nothing so a column dropped from this list loses its grant.
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM grafana_ro;
 
-GRANT SELECT ON ai_usage_events TO grafana_ro;
+GRANT SELECT (
+  id, teacher_id, course_id, stage, task, model_id, credential_source,
+  started_at, finished_at, status, error_reason, http_status, latency_ms,
+  input_tokens, output_tokens, total_tokens, reasoning_tokens, cached_tokens,
+  actual_model, provider_name, finish_reason
+) ON ai_usage_events TO grafana_ro;
 GRANT SELECT (id, account_id, name, role, created_at) ON users TO grafana_ro;
 GRANT SELECT (id, name, created_by, created_at) ON courses TO grafana_ro;
 GRANT SELECT (id, course_id, title, stage, created_at) ON topics TO grafana_ro;

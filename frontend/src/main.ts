@@ -6,6 +6,7 @@ import './assets/main.css'
 
 import App from './App.vue'
 import router from './router'
+import { useAuthStore } from './stores/auth'
 import { i18n } from './i18n'
 import { queryClient } from './queryClient'
 import { listenPreloadError } from './composables/useAppVersion'
@@ -43,6 +44,7 @@ async function bootstrap() {
   pinia.use(piniaPluginPersistedstate)
   app.use(pinia)
   app.use(i18n)
+  await useAuthStore(pinia).restoreSession()
   app.use(router)
   app.use(VueQueryPlugin, { queryClient })
   app.mount('#app')

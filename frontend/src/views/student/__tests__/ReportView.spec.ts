@@ -166,11 +166,14 @@ describe('student ReportView（P08）', () => {
   it('標題是這次對話的題目，麵包屑連回課程', async () => {
     const view = await open('/student/courses/course-1/sessions/s1/result/chat')
     expect(view.find('h2').text()).toBe('善意的謊言')
-    const links = view.findAll('nav[aria-label="目前位置"] a')
+    const links = view.findAll('nav[aria-label="目前位置"] ol a')
     expect(links.map((a) => a.attributes('href'))).toEqual([
       '/student/courses',
       '/student/courses/course-1',
     ])
+    // 手機上改成一個「‹ 上一層」返回連結，回到課程
+    const back = view.findAll('nav[aria-label="目前位置"] > a')
+    expect(back.map((a) => a.attributes('href'))).toEqual(['/student/courses/course-1'])
   })
 
   it('對話紀錄：每一則訊息都在，AI 訊息可以朗讀', async () => {
@@ -182,12 +185,14 @@ describe('student ReportView（P08）', () => {
     expect(view.get('[aria-current="page"]').text()).toBe('對話紀錄')
   })
 
-  it('個人報告：顯示觀點、時間軸、證據不足的提醒，展開看到學生原話', async () => {
+  it('個人報告：顯示已整理論點、時間軸與具體限制，展開看到學生原話', async () => {
     const view = await open('/student/courses/course-1/sessions/s1/result')
     expect(view.get('[aria-current="page"]').text()).toBe('個人報告')
     expect(view.text()).toContain('要看情況決定')
     expect(view.text()).toContain('觀點變化時間軸')
-    expect(view.text()).toContain('未完成或證據不足')
+    expect(view.text()).toContain('已整理論點')
+    expect(view.text()).toContain('具體限制與待釐清事項')
+    expect(view.text()).not.toContain('未完成或證據不足')
     await view.get('button[aria-expanded="false"]').trigger('click')
     expect(view.text()).toContain('要看情況。')
   })

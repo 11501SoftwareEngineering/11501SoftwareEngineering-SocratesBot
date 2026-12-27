@@ -17,7 +17,7 @@ import type { RouteLocationRaw } from 'vue-router'
 const props = defineProps<{ to?: RouteLocationRaw; inline?: boolean }>()
 
 const linkClass = computed(() => [
-  '-mx-1 rounded-lg px-1 underline decoration-from-font underline-offset-4 outline-none transition-colors hover:bg-border focus-visible:ring-[3px] focus-visible:ring-ring/50',
+  'touch-target -mx-1 rounded-lg px-1 underline decoration-from-font underline-offset-4 outline-none transition-colors hover:bg-border focus-visible:ring-[3px] focus-visible:ring-ring/50',
   props.inline
     ? 'hover:text-muted-foreground'
     : 'text-header text-muted-foreground hover:text-foreground',

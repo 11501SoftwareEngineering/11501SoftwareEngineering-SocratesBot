@@ -148,7 +148,7 @@ describe('假後端（v0.2）', () => {
     expect((await call(path, { token: other.token })).res.status).toBe(404)
   })
 
-  it('結束規則：達成目標問學生、回答 3 次後可以提早結束、回合用完自動結束', async () => {
+  it('結束規則：達成目標問學生、四項有證據後可以提早結束、回合用完自動結束', async () => {
     const { token } = await login('s004')
     const { data: session } = await call('/topics/t-ai/sessions', { method: 'POST', token })
     const id = session.session_id
@@ -165,8 +165,8 @@ describe('假後端（v0.2）', () => {
       call(`/sessions/${id}/end`, { method: 'POST', token, body: JSON.stringify({ action }) })
 
     await send('短')
-    expect((await end('finish')).data.detail).toBe('Finish early requires three student answers')
-    expect((await end('complete')).data.detail).toBe('Inquiry goal is not met')
+    expect((await end('finish')).data.detail).toBe('Inquiry milestones are not met')
+    expect((await end('complete')).data.detail).toBe('Inquiry milestones are not met')
     await send('短')
     const third = await send('我覺得要看情況，因為說謊可能會破壞彼此的信任')
     expect(third).toMatchObject({
@@ -194,13 +194,38 @@ describe('假後端（v0.2）', () => {
     expect(report.report_status).toBe('processing')
   })
 
-  it('提早結束：沒達成目標也有報告，證據標成部分不足', async () => {
+  it('四項已達成且歷史目標為真，核心仍有缺口時拒絕提早結束', async () => {
+    const { token } = await login('s004')
+    const { data: session } = await call('/topics/t-ai/sessions', { method: 'POST', token })
+    const current = db.sessions.find((s) => s.id === session.session_id)!
+    for (let i = 0; i < 3; i += 1) {
+      current.messages.push({ id: `core-${i}`, sender: 'student', content: '回答', created_at: '' })
+    }
+    current.milestones_ready = true
+    current.core_ready = false
+    current.goal_reached = true
+    const history = await call(`/sessions/${current.id}/messages`, { token })
+    expect(history.data.can_finish_early).toBe(false)
+    for (const action of ['finish', 'complete']) {
+      const result = await call(`/sessions/${current.id}/end`, {
+        method: 'POST',
+        token,
+        body: JSON.stringify({ action }),
+      })
+      expect(result.res.status).toBe(409)
+      expect(result.data.detail).toBe('Inquiry core question is not resolved')
+    }
+  })
+
+  it('四項有證據後才可提早結束；未確認目標的報告仍誠實標示部分不足', async () => {
     const { token } = await login('s004')
     const { data: session } = await call('/topics/t-ai/sessions', { method: 'POST', token })
     const dbSession = db.sessions.find((s) => s.id === session.session_id)!
     for (let i = 0; i < 3; i += 1) {
       dbSession.messages.push({ id: `x${i}`, sender: 'student', content: '短', created_at: '' })
     }
+    dbSession.milestones_ready = true
+    dbSession.core_ready = true
     const { data } = await call(`/sessions/${session.session_id}/end`, {
       method: 'POST',
       token,
@@ -570,13 +595,41 @@ describe('假後端：管理員主控台', () => {
       failure_rate: null,
       last_used_at: null,
     })
-    // 林老師只用系統 key
-    expect(byAccount.lin.teacher_cost_usd).toBe(0)
+    // 林老師只用系統 key；老師自有 key 的花費不給管理員看
     expect(byAccount.lin.server_cost_usd).toBeGreaterThan(0)
+    expect(byAccount.lin.total_tokens).toBeGreaterThan(0)
+    expect(byAccount.wang).not.toHaveProperty('teacher_cost_usd')
     // 日期範圍外沒有用量，但老師還是列出來
     const { data: future } = await call('/admin/ai/teachers?start=2030-01-01', { token })
     expect(future).toHaveLength(3)
     expect(future.every((r: { request_count: number }) => r.request_count === 0)).toBe(true)
+  })
+
+  it('AI 事件：列表不帶活動和對話，詳細才顯示活動和原始內容', async () => {
+    const { token } = await login('admin')
+    const { data: all } = await call('/admin/ai/events?page_size=100', { token })
+    expect(
+      all.items.every(
+        (e: object) => !('topic' in e) && !('session_id' in e) && !('has_payload' in e),
+      ),
+    ).toBe(true)
+
+    const linked = db.aiEvents.find((e) => e.topic_id && e.has_payload)!
+    const { res, data: detail } = await call(`/admin/ai/events/${linked.id}`, { token })
+    expect(res.status).toBe(200)
+    expect(detail.topic.title).toBeTruthy()
+    expect(detail).not.toHaveProperty('session_id')
+    expect(detail.payload_expired).toBe(false)
+    expect(detail.request_json.messages.length).toBeGreaterThan(0)
+    const expired = db.aiEvents.find((e) => !e.has_payload)!
+    const { data: old } = await call(`/admin/ai/events/${expired.id}`, { token })
+    expect(old).toMatchObject({ payload_expired: true, request_json: null, response_text: null })
+    // 老師自有 key 的原始回應有 tokens，但不含花費
+    const ownKey = db.aiEvents.find((e) => e.credential_source === 'teacher' && e.has_payload)!
+    const { data: own } = await call(`/admin/ai/events/${ownKey.id}`, { token })
+    expect(own.response_text ?? '').toContain('total_tokens')
+    expect(own.response_text ?? '').not.toContain('cost')
+    expect((await call('/admin/ai/events/nope', { token })).res.status).toBe(404)
   })
 
   it('AI 事件列表：新的在前、可篩選，統計跟著篩選', async () => {
@@ -602,9 +655,19 @@ describe('假後端：管理員主控台', () => {
           e.teacher.id === 'u-lin' && e.stage === 'report',
       ),
     ).toBe(true)
-    expect(lin.stats.teacher_cost_usd).toBe(0)
+    expect(lin.stats).not.toHaveProperty('teacher_cost_usd')
+    // tokens 依 key 分開：林老師只用系統 key
+    expect(lin.stats).not.toHaveProperty('total_tokens')
+    expect(lin.stats.teacher_tokens).toBe(0)
+    expect(lin.stats.server_tokens).toBeGreaterThan(0)
 
     const { data: all } = await call('/admin/ai/events?page_size=100', { token })
+    // 老師自有 key 的呼叫：tokens 照常給，成本不給管理員看
+    type Usage = { credential_source: string; total_tokens: number | null; cost_usd: number | null }
+    const ownKey = all.items.filter((e: Usage) => e.credential_source === 'teacher')
+    expect(ownKey.length).toBeGreaterThan(0)
+    expect(ownKey.every((e: Usage) => e.cost_usd === null)).toBe(true)
+    expect(ownKey.some((e: Usage) => e.total_tokens !== null)).toBe(true)
     const courseId = all.items.find((e: { course: { id: string } | null }) => e.course)!.course.id
     const { data: inCourse } = await call(`/admin/ai/events?course_id=${courseId}`, { token })
     expect(inCourse.total).toBeGreaterThan(0)

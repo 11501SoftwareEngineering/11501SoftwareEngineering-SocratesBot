@@ -80,7 +80,7 @@ defineEmits<{ confirm: [] }>()
     <DialogContent
       :show-close-button="false"
       :bouncy="bouncy"
-      class="w-[calc(100%-2rem)] rounded-2xl border-0 bg-card p-8 shadow-elevated sm:max-w-[404px]"
+      class="w-[calc(100%-2rem)] rounded-2xl border-0 bg-card p-6 shadow-elevated sm:max-w-[404px] sm:p-8"
       :class="centered ? 'gap-6' : 'gap-4'"
     >
       <div v-if="$slots.media" class="flex justify-center">

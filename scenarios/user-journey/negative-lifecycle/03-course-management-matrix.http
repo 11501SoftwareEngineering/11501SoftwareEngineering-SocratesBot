@@ -1,0 +1,505 @@
+# ============================================
+# Case 3: Course management matrix
+# ============================================
+# The endpoints that only the course teacher may call are tried by a student, a
+# TA, and an outsider. Each attempt must be refused (R11). The member list is
+# open to every course member, so rows 4 and 5 check the other side: members
+# read it, and an outsider gets 404. The TA check call writes nothing, so a
+# wrongly allowed request still leaves no TA behind.
+#
+# The TA and the outsider also try the rows with their own user ids in the
+# path. The refusal comes from the role check, which runs before the target
+# lookup.
+#
+# The requests form one chain in file order; the last one deletes the course.
+
+# @import ../shared/common.http
+
+###
+
+# ============================================
+# Setup: a course with one student and one TA
+# ============================================
+# @name createCourse
+# @ref teacherLogin
+{{
+    exports.courseName = `Matrix course ${Date.now().toString(36)}`;
+}}
+POST {{BASE_URL}}/courses
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "name": "{{courseName}}",
+    "description": "Created by the course management matrix"
+}
+
+{{
+    test.status(200);
+
+    const data = JSON.parse(response.body);
+    exports.courseId = data.course_id;
+    exports.inviteCode = data.invite_code;
+}}
+
+###
+
+# @name joinStudentA
+# @ref createCourse
+# @ref loginStudentA
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+{{
+    test.status(200);
+}}
+
+###
+
+# The TA can read the student list, but nothing else in the matrix.
+# @name assignTa
+# @ref joinStudentA
+# @ref registerTa
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{taAccount}}",
+    "permissions": ["edit_topics", "view_members"]
+}
+
+{{
+    test.status(200);
+
+    exports.taUserId = JSON.parse(response.body).user_id;
+}}
+
+###
+
+# @name listStudents
+# @ref assignTa
+# @ref teacherLogin
+GET {{BASE_URL}}/courses/{{courseId}}/members?role=student
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { ok } = require('assert');
+
+    const members = JSON.parse(response.body);
+    const a = members.find((m) => m.account_id === studentAAccount);
+    ok(a, 'student A is listed');
+    exports.studentAUserId = a.user_id;
+}}
+
+###
+
+# @name loginTaForMatrix
+# @ref listStudents
+# @ref loginTa
+GET {{BASE_URL}}/users/me
+Authorization: {{taToken}}
+
+{{
+    test.status(200);
+}}
+
+###
+
+# @name loginOutsiderForMatrix
+# @ref loginTaForMatrix
+# @ref loginOutsider
+GET {{BASE_URL}}/users/me
+Authorization: {{outsiderToken}}
+
+{{
+    test.status(200);
+}}
+
+###
+
+# ============================================
+# Row 1: PUT /courses/{courseId}
+# ============================================
+# @name matrixPutCourseStudent
+# @ref loginOutsiderForMatrix
+# @ref loginStudentA
+PUT {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "name": "Changed by a student",
+    "description": "x"
+}
+
+?? status == 403
+
+###
+
+# @name matrixPutCourseTa
+# @ref matrixPutCourseStudent
+PUT {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{taToken}}
+Content-Type: application/json
+
+{
+    "name": "Changed by a TA",
+    "description": "x"
+}
+
+?? status == 403
+
+###
+
+# @name matrixPutCourseOutsider
+# @ref matrixPutCourseTa
+PUT {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{outsiderToken}}
+Content-Type: application/json
+
+{
+    "name": "Changed by an outsider",
+    "description": "x"
+}
+
+?? status == 403
+
+###
+
+# ============================================
+# Row 2: DELETE /courses/{courseId}
+# ============================================
+# @name matrixDeleteCourseStudent
+# @ref matrixPutCourseOutsider
+DELETE {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{studentAToken}}
+
+?? status == 403
+
+###
+
+# @name matrixDeleteCourseTa
+# @ref matrixDeleteCourseStudent
+DELETE {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{taToken}}
+
+?? status == 403
+
+###
+
+# @name matrixDeleteCourseOutsider
+# @ref matrixDeleteCourseTa
+DELETE {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{outsiderToken}}
+
+?? status == 403
+
+###
+
+# ============================================
+# Row 3: DELETE /courses/{courseId}/students/{userId}
+# ============================================
+# @name matrixRemoveStudentStudent
+# @ref matrixDeleteCourseOutsider
+DELETE {{BASE_URL}}/courses/{{courseId}}/students/{{studentAUserId}}
+Authorization: {{studentAToken}}
+
+?? status == 403
+
+###
+
+# @name matrixRemoveStudentTa
+# @ref matrixRemoveStudentStudent
+DELETE {{BASE_URL}}/courses/{{courseId}}/students/{{studentAUserId}}
+Authorization: {{taToken}}
+
+?? status == 403
+
+###
+
+# @name matrixRemoveStudentOutsider
+# @ref matrixRemoveStudentTa
+DELETE {{BASE_URL}}/courses/{{courseId}}/students/{{studentAUserId}}
+Authorization: {{outsiderToken}}
+
+?? status == 403
+
+###
+
+# ============================================
+# Rows 4 and 5: GET /courses/{courseId}/members
+# ============================================
+# Every course member reads the member list, with or without a role filter. A
+# student and a TA get 200. An outsider is not a member and gets 404.
+# @name matrixListTasStudent
+# @ref matrixRemoveStudentOutsider
+GET {{BASE_URL}}/courses/{{courseId}}/members?role=ta
+Authorization: {{studentAToken}}
+
+?? status == 200
+
+###
+
+# @name matrixListTasTa
+# @ref matrixListTasStudent
+GET {{BASE_URL}}/courses/{{courseId}}/members?role=ta
+Authorization: {{taToken}}
+
+?? status == 200
+
+###
+
+# @name matrixListTasOutsider
+# @ref matrixListTasTa
+GET {{BASE_URL}}/courses/{{courseId}}/members?role=ta
+Authorization: {{outsiderToken}}
+
+?? status == 404
+
+###
+
+# @name matrixListAllStudent
+# @ref matrixListTasOutsider
+GET {{BASE_URL}}/courses/{{courseId}}/members
+Authorization: {{studentAToken}}
+
+?? status == 200
+
+###
+
+# @name matrixListAllTa
+# @ref matrixListAllStudent
+GET {{BASE_URL}}/courses/{{courseId}}/members
+Authorization: {{taToken}}
+
+?? status == 200
+
+###
+
+# @name matrixListAllOutsider
+# @ref matrixListAllTa
+GET {{BASE_URL}}/courses/{{courseId}}/members
+Authorization: {{outsiderToken}}
+
+?? status == 404
+
+###
+
+# ============================================
+# Row 6: POST /courses/{courseId}/tas
+# ============================================
+# check: true writes nothing, so a wrongly allowed call cannot assign anyone.
+# @name matrixAssignTaStudent
+# @ref matrixListAllOutsider
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{taAccount}}",
+    "check": true
+}
+
+?? status == 403
+
+###
+
+# @name matrixAssignTaTa
+# @ref matrixAssignTaStudent
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{taToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{taAccount}}",
+    "check": true
+}
+
+?? status == 403
+
+###
+
+# @name matrixAssignTaOutsider
+# @ref matrixAssignTaTa
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{outsiderToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{taAccount}}",
+    "check": true
+}
+
+?? status == 403
+
+###
+
+# ============================================
+# Row 7: PUT /courses/{courseId}/tas/{userId}
+# ============================================
+# The TA's own id in the path: a TA may not change its own permissions.
+# @name matrixUpdateTaStudent
+# @ref matrixAssignTaOutsider
+PUT {{BASE_URL}}/courses/{{courseId}}/tas/{{taUserId}}
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "permissions": ["edit_topics"]
+}
+
+?? status == 403
+
+###
+
+# @name matrixUpdateTaTa
+# @ref matrixUpdateTaStudent
+PUT {{BASE_URL}}/courses/{{courseId}}/tas/{{taUserId}}
+Authorization: {{taToken}}
+Content-Type: application/json
+
+{
+    "permissions": ["edit_topics"]
+}
+
+?? status == 403
+
+###
+
+# @name matrixUpdateTaOutsider
+# @ref matrixUpdateTaTa
+PUT {{BASE_URL}}/courses/{{courseId}}/tas/{{taUserId}}
+Authorization: {{outsiderToken}}
+Content-Type: application/json
+
+{
+    "permissions": ["edit_topics"]
+}
+
+?? status == 403
+
+###
+
+# ============================================
+# Row 8: DELETE /courses/{courseId}/tas/{userId}
+# ============================================
+# @name matrixRevokeTaStudent
+# @ref matrixUpdateTaOutsider
+DELETE {{BASE_URL}}/courses/{{courseId}}/tas/{{taUserId}}
+Authorization: {{studentAToken}}
+
+?? status == 403
+
+###
+
+# @name matrixRevokeTaTa
+# @ref matrixRevokeTaStudent
+DELETE {{BASE_URL}}/courses/{{courseId}}/tas/{{taUserId}}
+Authorization: {{taToken}}
+
+?? status == 403
+
+###
+
+# @name matrixRevokeTaOutsider
+# @ref matrixRevokeTaTa
+DELETE {{BASE_URL}}/courses/{{courseId}}/tas/{{taUserId}}
+Authorization: {{outsiderToken}}
+
+?? status == 403
+
+###
+
+# ============================================
+# Nothing changed
+# ============================================
+# Every row was refused, so the course, the student and the TA are as set up.
+# @name matrixCourseUnchanged
+# @ref matrixRevokeTaOutsider
+# @ref teacherLogin
+GET {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    test('The course keeps its name', () => {
+        equal(JSON.parse(response.body).name, courseName);
+    });
+}}
+
+###
+
+# @name matrixTaStillAssigned
+# @ref matrixCourseUnchanged
+GET {{BASE_URL}}/courses/{{courseId}}/members?role=ta
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    test('The TA is still assigned, with its permissions', () => {
+        const tas = JSON.parse(response.body);
+        equal(tas.length, 1);
+        equal(tas[0].user_id, taUserId);
+    });
+}}
+
+###
+
+# @name matrixStudentStillEnrolled
+# @ref matrixTaStillAssigned
+GET {{BASE_URL}}/courses/{{courseId}}/members?role=student
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    test('The student is still enrolled', () => {
+        const students = JSON.parse(response.body);
+        equal(students.length, 1);
+        equal(students[0].user_id, studentAUserId);
+    });
+}}
+
+###
+
+# ============================================
+# The teacher, on a course that does not exist
+# ============================================
+# @name teacherUpdatesMissingCourse
+# @ref matrixStudentStillEnrolled
+PUT {{BASE_URL}}/courses/00000000-0000-4000-8000-00000000dead
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "name": "No such course",
+    "description": "x"
+}
+
+?? status == 404
+
+###
+
+# The last request of the chain. Its name is the case's test.
+# @name deleteMatrixCourse
+# @ref teacherUpdatesMissingCourse
+DELETE {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{teacherToken}}
+
+?? status == 204

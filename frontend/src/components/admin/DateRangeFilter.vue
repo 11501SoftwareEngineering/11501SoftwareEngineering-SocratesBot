@@ -18,8 +18,9 @@ const to = defineModel<string>('to', { required: true })
 const fromId = useId()
 const toId = useId()
 
+// 手機上兩個日期欄位平分寬度（日期欄位原本的最小寬度會撐出畫面），高 44px 好點；sm 以上照原本
 const inputClass =
-  'h-10 rounded-lg border border-border bg-background px-3 text-body text-foreground shadow-input outline-none hover:border-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50'
+  'h-11 min-w-0 flex-1 sm:h-10 sm:flex-none rounded-lg border border-border bg-background px-3 text-body text-foreground shadow-input outline-none hover:border-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
 watch(
   [from, to],
@@ -39,7 +40,11 @@ function clear() {
 </script>
 
 <template>
-  <div class="flex items-center gap-2" role="group" :aria-label="t('adminConsole.ai.dateRange')">
+  <div
+    class="flex w-full items-center gap-2 sm:w-auto"
+    role="group"
+    :aria-label="t('adminConsole.ai.dateRange')"
+  >
     <label :for="fromId" class="sr-only">{{ t('adminConsole.ai.dateFrom') }}</label>
     <input
       :id="fromId"

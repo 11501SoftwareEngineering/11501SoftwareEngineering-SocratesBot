@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { authApi, type LoginPayload, type User, type UserRole } from '@/api/auth'
@@ -26,6 +27,24 @@ export const useAuthStore = defineStore(
   'auth',
   () => {
     const token = ref<string | null>(null)
+    const mock = import.meta.env.VITE_USE_MOCK === 'true'
+    const sessionKey = mock ? 'mock:session' : 'session:active'
+
+    // 瀏覽器若禁用儲存，仍允許在本頁使用記憶體中的登入狀態。
+    function withStorage<T>(action: () => T) {
+      try {
+        return action()
+      } catch {
+        return undefined
+      }
+    }
+
+    function clearConsent() {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i)
+        if (key?.startsWith('chat:consent-declined:')) localStorage.removeItem(key)
+      }
+    }
     const user = ref<User | null>(null)
     /** 登入過期被踢回登入頁時，登入頁要顯示提示 */
     const sessionExpired = ref(false)
@@ -77,14 +96,16 @@ export const useAuthStore = defineStore(
       token.value = newToken
       user.value = userData
       sessionExpired.value = false
-      localStorage.setItem('access_token', newToken)
+      withStorage(() => {
+        if (mock) sessionStorage.setItem(sessionKey, newToken)
+        else localStorage.setItem(sessionKey, '1')
+      })
     }
 
     /** 後端自動續期後換上新的 token（api/client.ts 呼叫） */
     function setToken(newToken: string) {
       if (!token.value) return
       token.value = newToken
-      localStorage.setItem('access_token', newToken)
     }
 
     function hasRole(role: UserRole) {
@@ -94,6 +115,7 @@ export const useAuthStore = defineStore(
     async function login(payload: LoginPayload) {
       const { token: newToken, user: userData } = await authApi.login(payload)
       queryClient.clear()
+      withStorage(clearConsent)
       setAuth(newToken, userData)
       initialPassword.value = userData.must_change_password ? payload.password : null
       hasTaAssignments.value = false
@@ -106,7 +128,11 @@ export const useAuthStore = defineStore(
       user.value = null
       initialPassword.value = null
       hasTaAssignments.value = false
-      localStorage.removeItem('access_token')
+      withStorage(() => {
+        if (mock) sessionStorage.removeItem(sessionKey)
+        else localStorage.removeItem(sessionKey)
+        clearConsent()
+      })
       // 換帳號前把快取清掉，避免看到上一個人的資料
       queryClient.clear()
     }
@@ -124,13 +150,27 @@ export const useAuthStore = defineStore(
       return router.replace({ name: 'Login', query: redirect ? { redirect } : undefined })
     }
 
-    async function fetchCurrentUser() {
-      if (!token.value) return
+    // 啟動時只信任後端確認的身分，舊版儲存的 token 和個資直接移除。
+    async function restoreSession() {
+      const marker = withStorage(() => {
+        const legacy = localStorage.getItem('access_token') !== null
+        localStorage.removeItem('auth')
+        localStorage.removeItem('access_token')
+        if (legacy) clearConsent()
+        if (mock) return sessionStorage.getItem(sessionKey)
+        if (legacy) localStorage.setItem(sessionKey, '1')
+        return localStorage.getItem(sessionKey)
+      })
+      if (!marker) return
+      const mockToken = mock ? marker : null
       try {
-        user.value = await authApi.getMe()
-        await refreshTaAssignments()
-      } catch {
-        // 401 會由 api/client.ts 統一處理
+        const session = await authApi.restore(mockToken)
+        if (!session.token) return clearAuth()
+        setAuth(session.token, session.user)
+        if (!mustChangePassword.value) await refreshTaAssignments()
+      } catch (error) {
+        // 暫時離線時保持未登入，待下次載入再試。
+        if (isAxiosError(error) && error.response?.status === 401) clearAuth()
       }
     }
 
@@ -165,12 +205,12 @@ export const useAuthStore = defineStore(
       refreshTaAssignments,
       login,
       logout,
-      fetchCurrentUser,
+      restoreSession,
       requirePasswordChange,
       markPasswordChanged,
     }
   },
   {
-    persist: { pick: ['token', 'user', 'hasTaAssignments'] },
+    persist: false,
   },
 )

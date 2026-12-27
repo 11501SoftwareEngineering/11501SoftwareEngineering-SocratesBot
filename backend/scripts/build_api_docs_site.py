@@ -25,7 +25,7 @@ _ASSET_NAMES = (
 )
 
 
-def build_site(out: Path, *, title: str = "SocratesBot API") -> Path:
+def build_site(out: Path, *, title: str = "Squicrates API") -> Path:
     """Write Swagger UI + ``openapi.json`` directly into ``out``.
 
     Default Make target uses ``../docs/openapi`` so repo markdown under
@@ -84,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--title",
-        default="SocratesBot API",
+        default="Squicrates API",
         help="HTML title for the Swagger UI page",
     )
     args = parser.parse_args(argv)

@@ -1,12 +1,20 @@
 [project]
 name = "backend"
-version = "0.0.0"
+version = "0.2.0"
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.20.0",
     "asyncpg>=0.31.0",
     "cryptography>=46.0.0",
     "fastapi[standard]>=0.141.1",
+    "opentelemetry-api>=1.46.1",
+    "opentelemetry-exporter-otlp-proto-http>=1.46.1",
+    "opentelemetry-instrumentation-fastapi>=0.67b1",
+    "opentelemetry-instrumentation-httpx>=0.67b1",
+    "opentelemetry-instrumentation-logging>=0.67b1",
+    "opentelemetry-instrumentation-redis>=0.67b1",
+    "opentelemetry-instrumentation-sqlalchemy>=0.67b1",
+    "opentelemetry-sdk>=1.46.1",
     "prometheus-fastapi-instrumentator>=8.1.0",
     "pwdlib[argon2]>=0.3.1",
     "pydantic-settings>=2.15.0",
@@ -57,6 +65,8 @@ select = [
 ignore = [
     "E501",  # Ruff formatter handles line wrapping.
 ]
+# Full-width punctuation is correct in Traditional Chinese strings.
+allowed-confusables = ["：", "，", "（", "）"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -67,4 +77,6 @@ pythonpath = ["."]
 markers = ["integration: requires disposable PostgreSQL and Redis services"]
 filterwarnings = [
     'ignore:The anyio\.abc\.BlockingPortal alias is deprecated, use anyio\.from_thread\.BlockingPortal instead\.:DeprecationWarning',
+    # opentelemetry-instrumentation-logging 0.67b1 still imports the old module.
+    'ignore:The opentelemetry\._logs module is deprecated:DeprecationWarning',
 ]

@@ -8,8 +8,13 @@ vi.mock('@/lib/grafana', () => ({ grafanaUrl: '/grafana/' }))
 
 describe('AdminLayout 的 Grafana 連結', () => {
   it('有設定網址時，選單最後是另開分頁的監控儀表板', async () => {
-    // 選單只連到這三頁，其他子頁面用不到
-    const pages = { users: 'AdminUsers', courses: 'AdminCourses', ai: 'AdminAi' }
+    // 選單只連到這四頁，其他子頁面用不到
+    const pages = {
+      users: 'AdminUsers',
+      courses: 'AdminCourses',
+      ai: 'AdminAi',
+      incidents: 'AdminIncidents',
+    }
     const children = Object.entries(pages).map(([path, name]) => ({
       path,
       name,

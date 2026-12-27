@@ -21,7 +21,7 @@ class AiSettingsResponse(BaseModel):
 
 
 class ApiKeyRequest(BaseModel):
-    api_key: str
+    api_key: str = Field(max_length=_MAX_KEY)
 
     @field_validator("api_key")
     @classmethod

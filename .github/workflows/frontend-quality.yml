@@ -5,11 +5,7 @@ on:
     paths:
       - "frontend/**"
       - ".github/workflows/frontend-quality.yml"
-  push:
-    branches: [main]
-    paths:
-      - "frontend/**"
-      - ".github/workflows/frontend-quality.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -80,3 +76,26 @@ jobs:
 
       - name: Build
         run: pnpm run build-only
+
+  docker:
+    name: Frontend image build
+    needs: frontend
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build frontend image without pushing
+        uses: ./.github/actions/docker-image
+        with:
+          image: socrates-frontend
+          context: frontend
+          build-args: |
+            VITE_API_BASE_URL=https://squicrates.ntnu.cc
+            VITE_USE_MOCK=false
+            VITE_GRAFANA_URL=/grafana/
+          push: "false"

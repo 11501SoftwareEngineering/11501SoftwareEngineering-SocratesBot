@@ -1,0 +1,411 @@
+# ============================================
+# Case 4: Topics refused before any model call
+# ============================================
+# Topic creation is refused before the model is called, so this case runs
+# without an LLM (AE2, AE4). Every request here is refused by the role check,
+# the request schema, the description quality check, the model catalog, or a
+# missing topic. None of those reaches the model.
+#
+# The description rules (P11) are in docs/API功能規格.md under 建立題目. The
+# requests form one chain in file order; the last one deletes the course.
+
+# @import ../shared/common.http
+
+###
+
+# ============================================
+# Setup: a course, a student, and a TA with view_members only
+# ============================================
+# @name createCourse
+# @ref teacherLogin
+{{
+    exports.courseName = `Topic refusal course ${Date.now().toString(36)}`;
+}}
+POST {{BASE_URL}}/courses
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "name": "{{courseName}}",
+    "description": "Created by the topic-before-model case"
+}
+
+{{
+    test.status(200);
+
+    const data = JSON.parse(response.body);
+    exports.courseId = data.course_id;
+    exports.inviteCode = data.invite_code;
+}}
+
+###
+
+# @name joinStudentA
+# @ref createCourse
+# @ref loginStudentA
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+{{
+    test.status(200);
+}}
+
+###
+
+# A TA who can see students but may not set up topics.
+# @name assignViewOnlyTa
+# @ref joinStudentA
+# @ref registerTa
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{taAccount}}",
+    "permissions": ["view_members"]
+}
+
+{{
+    test.status(200);
+}}
+
+###
+
+# @name loginViewOnlyTa
+# @ref assignViewOnlyTa
+# @ref loginTa
+GET {{BASE_URL}}/users/me
+Authorization: {{taToken}}
+
+{{
+    test.status(200);
+}}
+
+###
+
+# ============================================
+# Who may create a topic
+# ============================================
+# @name createTopicAsStudent
+# @ref loginViewOnlyTa
+# @ref loginStudentA
+POST {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "age_band": "university_plus",
+    "max_turns": 5,
+    "course_description": "How cities pay for and maintain shared public spaces such as parks and plazas."
+}
+
+?? status == 403
+
+###
+
+# @name createTopicAsViewOnlyTa
+# @ref createTopicAsStudent
+POST {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{taToken}}
+Content-Type: application/json
+
+{
+    "age_band": "university_plus",
+    "max_turns": 5,
+    "course_description": "How cities pay for and maintain shared public spaces such as parks and plazas."
+}
+
+?? status == 403
+
+###
+
+# ============================================
+# The description rules (P11)
+# ============================================
+# Each request below has the teacher's token and a valid age band and turn cap,
+# so only the description decides the result.
+# @name createTopicShortDescription
+# @ref createTopicAsViewOnlyTa
+# @ref teacherLogin
+POST {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "age_band": "university_plus",
+    "max_turns": 5,
+    "course_description": "Coastal erosion stu"
+}
+
+?? status == 422
+?? body contains Enter at least 20 characters
+
+###
+
+# Blank text is also too short once trimmed.
+# @name createTopicBlankDescription
+# @ref createTopicShortDescription
+POST {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "age_band": "university_plus",
+    "max_turns": 5,
+    "course_description": "                    "
+}
+
+?? status == 422
+
+###
+
+# Twenty-four copies of one letter: a repeated block.
+# @name createTopicRepeatedCharacters
+# @ref createTopicBlankDescription
+POST {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "age_band": "university_plus",
+    "max_turns": 5,
+    "course_description": "aaaaaaaaaaaaaaaaaaaaaaaa"
+}
+
+?? status == 422
+?? body contains Describe a recognizable topic
+
+###
+
+# A keyboard row repeated: a keyboard sequence.
+# @name createTopicKeyboardRun
+# @ref createTopicRepeatedCharacters
+POST {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "age_band": "university_plus",
+    "max_turns": 5,
+    "course_description": "qwertyuiopqwertyuiop"
+}
+
+?? status == 422
+?? body contains Describe a recognizable topic
+
+###
+
+# Digits and symbols only: no letters.
+# @name createTopicDigitsOnly
+# @ref createTopicKeyboardRun
+POST {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "age_band": "university_plus",
+    "max_turns": 5,
+    "course_description": "12345678901234567890"
+}
+
+?? status == 422
+?? body contains Describe a recognizable topic
+
+###
+
+# ============================================
+# The eight-field limits and the model catalog
+# ============================================
+# @name createTopicAgeBand
+# @ref createTopicDigitsOnly
+POST {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "age_band": "7-9",
+    "max_turns": 5,
+    "course_description": "How cities pay for and maintain shared public spaces such as parks and plazas."
+}
+
+?? status == 422
+
+###
+
+# @name createTopicMaxTurns
+# @ref createTopicAgeBand
+POST {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "age_band": "university_plus",
+    "max_turns": 7,
+    "course_description": "How cities pay for and maintain shared public spaces such as parks and plazas."
+}
+
+?? status == 422
+
+###
+
+# A model that is not in the catalog. The description is valid, so the refusal
+# is about the model.
+# @name createTopicUnknownModel
+# @ref createTopicMaxTurns
+POST {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "age_band": "university_plus",
+    "max_turns": 5,
+    "course_description": "How cities pay for and maintain shared public spaces such as parks and plazas.",
+    "model_id": "scn-no-such-model"
+}
+
+?? status == 422
+?? body contains Invalid model id
+
+###
+
+# A course that does not exist.
+# @name createTopicUnknownCourse
+# @ref createTopicUnknownModel
+POST {{BASE_URL}}/courses/00000000-0000-4000-8000-00000000dead/topics
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "age_band": "university_plus",
+    "max_turns": 5,
+    "course_description": "How cities pay for and maintain shared public spaces such as parks and plazas."
+}
+
+?? status == 404
+
+###
+
+# The model catalog is open to teachers and TAs, and refused to students.
+# @name catalogAsStudent
+# @ref createTopicUnknownCourse
+# @ref loginStudentA
+GET {{BASE_URL}}/inquiry-models
+Authorization: {{studentAToken}}
+
+?? status == 403
+
+###
+
+# @name catalogAsTeacher
+# @ref catalogAsStudent
+GET {{BASE_URL}}/inquiry-models
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { ok } = require('assert');
+
+    const models = JSON.parse(response.body);
+    ok(models.length > 0 && models.every((m) => m.model_id && 'input_price_usd' in m), 'catalog entries have prices');
+}}
+
+###
+
+# ============================================
+# Topics that do not exist
+# ============================================
+# Every endpoint that takes a topic id answers 404 for an id that matches no
+# topic. The delete is idempotent and answers 204 (P3).
+# @name readMissingSetup
+# @ref catalogAsTeacher
+GET {{BASE_URL}}/topics/00000000-0000-4000-8000-00000000beef/setup
+Authorization: {{teacherToken}}
+
+?? status == 404
+
+###
+
+# @name saveMissingSetup
+# @ref readMissingSetup
+PUT {{BASE_URL}}/topics/00000000-0000-4000-8000-00000000beef/setup
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "setup": {
+        "age_band": "university_plus",
+        "max_turns": 5,
+        "topic": "Coastal erosion",
+        "core_question": "Who pays for the sea walls?"
+    }
+}
+
+?? status == 404
+
+###
+
+# @name publishMissing
+# @ref saveMissingSetup
+POST {{BASE_URL}}/topics/00000000-0000-4000-8000-00000000beef/publish
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "setup": {
+        "age_band": "university_plus",
+        "max_turns": 5,
+        "topic": "Coastal erosion",
+        "core_question": "Who pays for the sea walls?"
+    }
+}
+
+?? status == 404
+
+###
+
+# @name explanationMissing
+# @ref publishMissing
+# @ref loginStudentA
+GET {{BASE_URL}}/topics/00000000-0000-4000-8000-00000000beef/explanation
+Authorization: {{studentAToken}}
+
+?? status == 404
+
+###
+
+# @name sessionMissing
+# @ref explanationMissing
+POST {{BASE_URL}}/topics/00000000-0000-4000-8000-00000000beef/sessions
+Authorization: {{studentAToken}}
+
+?? status == 404
+
+###
+
+# Deleting a topic that is already gone answers 204 (P3, idempotent).
+# @name deleteMissingTopic
+# @ref sessionMissing
+# @ref teacherLogin
+DELETE {{BASE_URL}}/topics/00000000-0000-4000-8000-00000000beef
+Authorization: {{teacherToken}}
+
+?? status == 204
+
+###
+
+# ============================================
+# Cleanup
+# ============================================
+# The last request of the chain. Its name is the case's test.
+# @name deleteCourseAfterTopicNegatives
+# @ref deleteMissingTopic
+DELETE {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{teacherToken}}
+
+?? status == 204

@@ -80,6 +80,7 @@ export type AdminAiKeySource = 'server' | 'teacher'
 
 /**
  * 老師使用狀況的一列。每次呼叫都計入課程建立老師。
+ * tokens 算所有 key；成本只算系統 key（老師自有 key 的花費不給管理員看）。
  * 用量不明時是 null（不是 0）；失敗率是 失敗 ÷ 已結束的呼叫，沒有已結束的呼叫時是 null。
  */
 export interface AdminAiTeacherRow {
@@ -88,7 +89,6 @@ export interface AdminAiTeacherRow {
   request_count: number
   total_tokens: number | null
   server_cost_usd: number | null
-  teacher_cost_usd: number | null
   failed_count: number
   failure_rate: number | null
   last_used_at: string | null
@@ -110,15 +110,36 @@ export interface AdminAiEvent {
   http_status: number | null
   latency_ms: number | null
   total_tokens: number | null
+  /** 老師自有 key 的呼叫一律是 null（花費只有老師本人看得到） */
   cost_usd: number | null
+}
+
+export interface AdminTopicRef {
+  id: string
+  title: string
+}
+
+/** GET /admin/ai/events/{id}：一次 AI 呼叫和送出、收到的原始內容（金鑰已遮蔽） */
+export interface AdminAiEventDetail extends AdminAiEvent {
+  /** 這次呼叫服務的活動（只在詳細裡顯示）；舊資料或活動已刪除時是 null */
+  topic: AdminTopicRef | null
+  /** 送給 AI 的 JSON（model、messages…）；超過保留期限後是 null */
+  request_json: Record<string, unknown> | null
+  /** AI 回傳的原始內容；沒有回應或超過保留期限時是 null */
+  response_text: string | null
+  response_truncated: boolean
+  payload_expired: boolean
+  retention_days: number
 }
 
 /** 符合篩選條件的所有事件的統計（不只目前這一頁） */
 export interface AdminAiEventStats {
   request_count: number
-  total_tokens: number | null
+  /** 老師自有 key 和系統 key 各自的 tokens */
+  teacher_tokens: number | null
+  server_tokens: number | null
+  /** 只算系統 key */
   server_cost_usd: number | null
-  teacher_cost_usd: number | null
   failed_count: number
   failure_rate: number | null
 }
@@ -166,11 +187,72 @@ export const adminConsoleKeys = {
   aiTeachers: (params: AdminAiDateParams) =>
     ['adminConsole', 'aiTeachers', compact(params)] as const,
   aiEvents: (params: AdminAiEventParams) => ['adminConsole', 'aiEvents', compact(params)] as const,
+  aiEvent: (id: string) => ['adminConsole', 'aiEvent', id] as const,
   users: (params: AdminUserListParams) => ['adminConsole', 'users', compact(params)] as const,
   user: (id: string) => ['adminConsole', 'user', id] as const,
   courses: (params: AdminListParams) => ['adminConsole', 'courses', compact(params)] as const,
   course: (id: string) => ['adminConsole', 'course', id] as const,
+  incidentAnalysis: (id: string) => ['adminConsole', 'incidentAnalysis', id] as const,
 }
+
+export type IncidentStatus = 'queued' | 'collecting' | 'analyzing' | 'done' | 'failed'
+export const ACTIVE_INCIDENT_STATUSES: IncidentStatus[] = ['queued', 'collecting', 'analyzing']
+export type IncidentMode =
+  'MODE_CLIENT_CONFIG' | 'MODE_DATABASE_LOGIC' | 'MODE_PERFORMANCE_CONCURRENCY'
+
+interface IncidentEvidence {
+  trigger: { method: string; route: string; status_code: number | null; duration_ms: number }
+}
+interface IncidentTriage {
+  mode: IncidentMode
+  keywords: string[]
+  primary_error: string
+}
+interface IncidentFindings {
+  category: string
+  root_cause: string
+  location: { file: string; function: string; line: number }
+  fix: string
+  expected_signature: { status_code: number; error_fragment: string }
+}
+interface IncidentBase {
+  id: string
+  trace_id: string
+  created_at: string
+  finished_at: string | null
+  error: null
+  evidence: null
+  triage: null
+  analysis: null
+  script: null
+}
+interface IncidentPending extends IncidentBase {
+  status: 'queued' | 'collecting'
+}
+interface IncidentAnalyzing extends Omit<IncidentBase, 'evidence'> {
+  status: 'analyzing'
+  evidence: IncidentEvidence | null
+}
+export interface IncidentDone extends Omit<
+  IncidentBase,
+  'evidence' | 'triage' | 'analysis' | 'script'
+> {
+  status: 'done'
+  evidence: IncidentEvidence
+  triage: IncidentTriage
+  analysis: IncidentFindings
+  script: string
+}
+interface IncidentFailed extends Omit<IncidentBase, 'error' | 'evidence'> {
+  status: 'failed'
+  error: string
+  evidence: IncidentEvidence | null
+}
+/**
+ * Each status carries what the backend guarantees for it (Incident._fields_match_status).
+ * Only the fields the page shows; the downloaded JSON is the whole response.
+ */
+export type IncidentAnalysis = IncidentPending | IncidentAnalyzing | IncidentDone | IncidentFailed
 
 export interface AdminUserCreatePayload {
   account_id: string
@@ -202,6 +284,11 @@ export const adminConsoleApi = {
     const res = await apiClient.get<AdminAiEventPage>('/admin/ai/events', {
       params: compact(params),
     })
+    return res.data
+  },
+  /** 一次 AI 呼叫的原始輸入輸出 */
+  async getAiEvent(eventId: string) {
+    const res = await apiClient.get<AdminAiEventDetail>(`/admin/ai/events/${enc(eventId)}`)
     return res.data
   },
   async getUsers(params: AdminUserListParams) {
@@ -256,5 +343,16 @@ export const adminConsoleApi = {
   /** 將學生或助教退出課程 */
   async removeCourseMember(courseId: string, userId: string) {
     await apiClient.delete(`/admin/courses/${enc(courseId)}/members/${enc(userId)}`)
+  },
+  async startIncidentAnalysis(traceId: string) {
+    const res = await apiClient.post<IncidentAnalysis>('/admin/incident-analyses', {
+      trace_id: traceId,
+    })
+    return res.data
+  },
+  /** 404 an hour after the analysis ends. */
+  async getIncidentAnalysis(id: string) {
+    const res = await apiClient.get<IncidentAnalysis>(`/admin/incident-analyses/${enc(id)}`)
+    return res.data
   },
 }

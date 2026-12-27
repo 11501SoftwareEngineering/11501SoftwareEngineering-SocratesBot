@@ -23,8 +23,8 @@ const props = withDefaults(
   },
 )
 
-// Figma 裡圖示佔外框寬度的 58%（左右各留 22% / 20%）
-const iconWidth = computed(() => (props.iconOnly ? props.size : props.size * 0.58))
+// Figma 裡圖示佔外框寬度的 58%（左右各留 22% / 20%）。用百分比：頁面用 class 改外框大小（例如手機上縮小）時圖示跟著縮
+const iconWidth = computed(() => (props.iconOnly ? '100%' : '58%'))
 </script>
 
 <template>
@@ -35,6 +35,6 @@ const iconWidth = computed(() => (props.iconOnly ? props.size : props.size * 0.5
     :class="!iconOnly && !noBackground && 'rounded-2xl bg-background'"
     :style="{ width: `${size}px`, height: `${size}px` }"
   >
-    <img :src="logoIconUrl" alt="" :style="{ width: `${iconWidth}px` }" class="h-auto" />
+    <img :src="logoIconUrl" alt="" :style="{ width: iconWidth }" class="h-auto" />
   </div>
 </template>

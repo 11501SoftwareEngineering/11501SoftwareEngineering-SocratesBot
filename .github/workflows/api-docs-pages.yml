@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   api-docs:
-    uses: dytsou/fastAPI-docs-pages/.github/workflows/publish.yml@2c7e1419a07a36edcfbdc880ac3f69806fc172c5 # v1.4.0
+    uses: dytsou/fastAPI-docs-pages/.github/workflows/publish.yml@1520aeb036605c547d45f1415f4e039a40a0f1f0 # v1.4.2
     with:
       setup-command: |
         cd backend && uv python install 3.13 && uv sync --locked --no-build
@@ -46,5 +46,5 @@ jobs:
           python "$tree_backend/scripts/export_openapi.py" \
           -o "$tree_backend/openapi.json"
       openapi-path: backend/openapi.json
-      title: SocratesBot API
+      title: Squicrates API
       renderer: both

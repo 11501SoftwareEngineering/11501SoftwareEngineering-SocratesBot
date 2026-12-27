@@ -3,7 +3,8 @@
 The model proposes progress each turn; the server decides readiness. A dialogue
 is ready only when it has at least three student exchanges, all four milestones
 are met with evidence from the dialogue so far, and the response milestone
-follows the examination milestone. The model's own "ready" is advisory only.
+follows the examination milestone. Voluntary ending also requires a fresh, evidenced core-question assessment and
+an explicit current ready status; structure alone never permits ending.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ def empty_progress() -> dict[str, Any]:
         "reason": _empty_milestone(),
         "examination": _empty_milestone(),
         "response": _empty_milestone(),
+        "coreAssessment": None,
         "currentPosition": "",
         "reasonedUncertainty": "",
         "definitions": [],
@@ -57,6 +59,33 @@ def empty_progress() -> dict[str, Any]:
 class ProgressCheck:
     structurally_ready: bool
     issues: list[str]
+
+
+def core_question_ready(progress: dict[str, Any], current_exchange: int) -> bool:
+    """Require a fresh, evidenced answer/challenge/response to the core question."""
+    assessment = progress.get("coreAssessment")
+    if not isinstance(assessment, dict):
+        return False
+    refs = [
+        assessment.get(key)
+        for key in (
+            "positionExchange",
+            "challengeExchange",
+            "responseExchange",
+        )
+    ]
+    assessed = assessment.get("assessedExchange")
+    return bool(
+        type(assessed) is int
+        and 1 <= assessed <= current_exchange
+        and assessment.get("addressed") is True
+        and assessment.get("statusReady") is True
+        and assessment.get("gaps") == []
+        and isinstance(assessment.get("summary"), str)
+        and assessment["summary"].strip()
+        and all(type(ref) is int and 1 <= ref <= assessed for ref in refs)
+        and refs[2] > refs[1]
+    )
 
 
 def sample_progress_evidence(progress: dict[str, Any]) -> dict[str, Any]:

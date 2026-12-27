@@ -107,7 +107,7 @@ prod-status:
 	@if [ -n "$$(docker ps -q --filter network=db-network-prod --filter status=restarting)" ]; then echo "[error] 有容器在 Restarting，請看 docker logs" >&2; exit 1; fi
 
 # ---------------------------------------------------------------------------
-# Monitoring: Grafana + Prometheus + exporters (see devops/prod/README.md)
+# Monitoring: Grafana + Prometheus + exporters, Alloy → Tempo / Loki (see devops/prod/README.md)
 # Passwords: prod/monitoring.env / dev/monitoring.env (copy prod/monitoring.env.example)
 
 MONITORING_PROD := docker compose --env-file prod/monitoring.env -f prod/docker-compose.monitoring.yml

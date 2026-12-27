@@ -116,7 +116,7 @@ async def test_translation_preserves_original_and_caches_by_source_language_and_
         == first
     )
     model.assert_awaited_once()
-    key_lookup.assert_awaited_once_with(db, topic.course_id)
+    key_lookup.assert_awaited_once_with(db, topic.course_id, topic_id=topic.id)
     assert topic.opening_message == "你會如何選擇?"
     assert session.generation_meta["progress"] == {"goal": False}
     await service.translated_opening(db, session, topic, topic.opening_message, "es")

@@ -1,8 +1,11 @@
 """Admin console: accounts (create, rename, reset, delete), courses (view,
-remove members, delete), AI teacher usage and AI events."""
+remove members, delete), AI teacher usage, and AI events with their activity
+and raw payloads."""
 
 from __future__ import annotations
 
+import json
+import re
 from datetime import date, datetime, time, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -12,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.authz import is_reserved_super_admin_account, is_super_admin
+from app.core.config import settings
 from app.core.enums import AiUsageStage, AiUsageStatus, UserRole
 from app.core.security import generate_initial_password
 from app.core.yaml_config import yaml_config
@@ -21,6 +25,7 @@ from app.crud import course as course_crud
 from app.schemas.admin_console import (
     AdminAccountFilter,
     AdminAiEvent,
+    AdminAiEventDetail,
     AdminAiEventPage,
     AdminAiEventStats,
     AdminAiTeacherRow,
@@ -32,6 +37,7 @@ from app.schemas.admin_console import (
     AdminCourseTopic,
     AdminPasswordResetResponse,
     AdminPersonRef,
+    AdminTopicRef,
     AdminUserCounts,
     AdminUserCourse,
     AdminUserCreateRequest,
@@ -72,6 +78,96 @@ def _usd(value) -> float | None:
     return None if value is None else float(value)
 
 
+def _is_server(row: admin_crud.AiEventRow) -> bool:
+    return row.credential_source == "server"
+
+
+def _ai_event(row: admin_crud.AiEventRow) -> AdminAiEvent:
+    return AdminAiEvent(
+        id=row.id,
+        started_at=row.started_at,
+        teacher=AdminPersonRef(
+            id=row.teacher_id,
+            account_id=row.teacher_account_id,
+            name=row.teacher_name,
+        ),
+        course=None
+        if row.course_id is None or row.course_name is None
+        else AdminCourseRef(id=row.course_id, name=row.course_name),
+        stage=AiUsageStage(row.stage),
+        task=row.task,
+        model_id=row.model_id,
+        credential_source=row.credential_source,
+        status=AiUsageStatus(row.status),
+        error_reason=row.error_reason,
+        http_status=row.http_status,
+        latency_ms=row.latency_ms,
+        total_tokens=row.total_tokens,
+        # What a teacher spends on their own key stays private to them.
+        cost_usd=_usd(row.cost_usd) if _is_server(row) else None,
+    )
+
+
+# A JSON field with a number or string value; ``_blank_cost`` keeps the ones
+# whose name does not mention cost. The name is matched in one run of letters
+# (no backtracking around "cost"), so long text stays linear.
+_JSON_FIELD = re.compile(r'"([A-Za-z_]+)"(\s*:\s*)(-?[0-9][0-9.eE+-]*|"[^"]*")')
+
+
+def _blank_cost(match: re.Match[str]) -> str:
+    name, colon, _value = match.groups()
+    return f'"{name}"{colon}null' if "cost" in name else match.group(0)
+
+
+def _without_cost(response_text: str | None) -> str | None:
+    """Drop what an own-key call cost from its raw response; tokens stay.
+
+    OpenRouter reports it in ``usage.cost`` and ``usage.cost_details``. Text
+    that is not JSON (cut off at the size limit, an error page) has every
+    cost-like field blanked instead.
+    """
+    if response_text is None:
+        return None
+    try:
+        body = json.loads(response_text)
+    except ValueError:
+        return _JSON_FIELD.sub(_blank_cost, response_text)
+    usage = body.get("usage") if isinstance(body, dict) else None
+    if not isinstance(usage, dict):
+        return response_text
+    usage.pop("cost", None)
+    usage.pop("cost_details", None)
+    return json.dumps(body, ensure_ascii=False)
+
+
+async def get_ai_event(db: AsyncSession, event_id: UUID) -> AdminAiEventDetail:
+    """One AI call with its raw request and response.
+
+    Raises:
+        HTTPException: 404 if the call does not exist.
+    """
+    found = await admin_crud.get_ai_event(db, event_id)
+    if found is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="AI event not found"
+        )
+    row, payload = found
+    response_text = None if payload is None else payload.response_text
+    return AdminAiEventDetail(
+        **_ai_event(row).model_dump(),
+        topic=None
+        if row.topic_id is None or row.topic_title is None
+        else AdminTopicRef(id=row.topic_id, title=row.topic_title),
+        request_json=None if payload is None else payload.request_json,
+        response_text=response_text
+        if _is_server(row)
+        else _without_cost(response_text),
+        response_truncated=False if payload is None else payload.response_truncated,
+        payload_expired=payload is None,
+        retention_days=settings.AI_PAYLOAD_RETENTION_DAYS,
+    )
+
+
 def _failure_rate(failed: int, completed: int) -> float | None:
     return failed / completed if completed else None
 
@@ -91,7 +187,6 @@ async def list_ai_teachers(
             request_count=row.request_count,
             total_tokens=row.total_tokens,
             server_cost_usd=_usd(row.server_cost_usd),
-            teacher_cost_usd=_usd(row.teacher_cost_usd),
             failed_count=row.failed_count,
             failure_rate=_failure_rate(row.failed_count, row.completed_count),
             last_used_at=row.last_used_at,
@@ -126,39 +221,15 @@ async def list_ai_events(
         limit=page_size,
     )
     return AdminAiEventPage(
-        items=[
-            AdminAiEvent(
-                id=row.id,
-                started_at=row.started_at,
-                teacher=AdminPersonRef(
-                    id=row.teacher_id,
-                    account_id=row.teacher_account_id,
-                    name=row.teacher_name,
-                ),
-                course=None
-                if row.course_id is None or row.course_name is None
-                else AdminCourseRef(id=row.course_id, name=row.course_name),
-                stage=AiUsageStage(row.stage),
-                task=row.task,
-                model_id=row.model_id,
-                credential_source=row.credential_source,
-                status=AiUsageStatus(row.status),
-                error_reason=row.error_reason,
-                http_status=row.http_status,
-                latency_ms=row.latency_ms,
-                total_tokens=row.total_tokens,
-                cost_usd=_usd(row.cost_usd),
-            )
-            for row in rows
-        ],
+        items=[_ai_event(row) for row in rows],
         total=stats.request_count,
         page=page,
         page_size=page_size,
         stats=AdminAiEventStats(
             request_count=stats.request_count,
-            total_tokens=stats.total_tokens,
+            teacher_tokens=stats.teacher_tokens,
+            server_tokens=stats.server_tokens,
             server_cost_usd=_usd(stats.server_cost_usd),
-            teacher_cost_usd=_usd(stats.teacher_cost_usd),
             failed_count=stats.failed_count,
             failure_rate=_failure_rate(stats.failed_count, stats.completed_count),
         ),

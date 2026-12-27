@@ -1,2 +1,4 @@
 # 從外部下載的字型檔，保持原樣，不要重新排版
 src/assets/fonts/
+# PSD2Live 網頁播放器（MIT，從 PSD2Live 匯出），保持原樣
+src/lib/p2l/p2l.js

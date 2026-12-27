@@ -247,4 +247,4 @@ async def _api_key(session_id: UUID) -> str | None:
         topic = await db.get(Topic, session.topic_id)
         if topic is None:
             raise ValueError("Missing report topic")
-        return await course_api_key(db, topic.course_id)
+        return await course_api_key(db, topic.course_id, topic_id=topic.id)

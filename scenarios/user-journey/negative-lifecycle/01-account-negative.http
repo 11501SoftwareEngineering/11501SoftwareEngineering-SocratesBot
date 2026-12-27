@@ -1,0 +1,342 @@
+# ============================================
+# Case 1: Account negatives
+# ============================================
+# Registration, login, password and preference requests that must be refused.
+# None of them reaches a course or a topic, so no model is called.
+#
+# The requests form one chain in file order, so the case's last request runs
+# all of them. The wrong-password login is sent once, to a freshly registered
+# account (AE3). The login lockout counts failures per account and clears on
+# success.
+#
+# A request that sends no credentials carries "# @no-cookie-jar". Otherwise the
+# refresh cookie of an earlier login renews it, because GET renews on a bad or
+# missing Bearer.
+
+# @import ../shared/common.http
+
+###
+
+# ============================================
+# Registration refusals
+# ============================================
+# @name registerDuplicate
+# @ref registerStudentA
+POST {{BASE_URL}}/auth/register
+Content-Type: application/json
+
+{
+    "account_id": "{{studentAAccount}}",
+    "password": "{{password}}",
+    "name": "Scenario Student A again"
+}
+
+?? status == 400
+
+###
+
+# @name registerMissingName
+# @ref registerDuplicate
+POST {{BASE_URL}}/auth/register
+Content-Type: application/json
+
+{
+    "account_id": "scn-neg-no-name",
+    "password": "{{password}}"
+}
+
+?? status == 422
+
+###
+
+# The password must be at least 8 characters, so this one is refused before the
+# account is created. The account name is never stored.
+# @name registerShortPassword
+# @ref registerMissingName
+POST {{BASE_URL}}/auth/register
+Content-Type: application/json
+
+{
+    "account_id": "scn-neg-short-pw",
+    "password": "short",
+    "name": "Scenario Short Password"
+}
+
+?? status == 422
+
+###
+
+# ============================================
+# Login refusals
+# ============================================
+# A single wrong password, on the account registered above.
+# @name loginWrongPassword
+# @ref registerShortPassword
+# @ref registerStudentA
+POST {{BASE_URL}}/auth/login
+Content-Type: application/json
+
+{
+    "account_id": "{{studentAAccount}}",
+    "password": "not-the-password"
+}
+
+?? status == 401
+
+###
+
+# The right password works straight after the one failure.
+# @name loginAfterWrongPassword
+# @ref loginWrongPassword
+POST {{BASE_URL}}/auth/login
+Content-Type: application/json
+
+{
+    "account_id": "{{studentAAccount}}",
+    "password": "{{password}}"
+}
+
+?? status == 200
+
+###
+
+# An empty password is refused by the request schema.
+# @name loginEmptyPassword
+# @ref loginAfterWrongPassword
+POST {{BASE_URL}}/auth/login
+Content-Type: application/json
+
+{
+    "account_id": "{{studentAAccount}}",
+    "password": ""
+}
+
+?? status == 422
+
+###
+
+# ============================================
+# Requests without valid credentials
+# ============================================
+# @name getMeWithoutCredentials
+# @ref loginEmptyPassword
+# @no-cookie-jar
+GET {{BASE_URL}}/users/me
+
+?? status == 401
+?? header www-authenticate == Bearer
+
+###
+
+# @name getMeWithInvalidBearer
+# @ref getMeWithoutCredentials
+# @no-cookie-jar
+GET {{BASE_URL}}/users/me
+Authorization: Bearer not-a-real-token
+
+?? status == 401
+
+###
+
+# @name updatePreferencesWithoutCredentials
+# @ref getMeWithInvalidBearer
+# @no-cookie-jar
+PATCH {{BASE_URL}}/users/me/preferences
+Content-Type: application/json
+
+{
+    "preferred_language": "en"
+}
+
+?? status == 401
+
+###
+
+# ============================================
+# Password change refusals
+# ============================================
+# @name changePasswordWrongOld
+# @ref updatePreferencesWithoutCredentials
+# @ref loginStudentA
+PUT {{BASE_URL}}/auth/password
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "old_password": "not-the-password",
+    "new_password": "brand-new-pass-1"
+}
+
+?? status == 400
+
+###
+
+# @name changePasswordTooShort
+# @ref changePasswordWrongOld
+PUT {{BASE_URL}}/auth/password
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "old_password": "{{password}}",
+    "new_password": "short"
+}
+
+?? status == 422
+
+###
+
+# The new password must differ from the current one.
+# @name changePasswordSameAsOld
+# @ref changePasswordTooShort
+PUT {{BASE_URL}}/auth/password
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "old_password": "{{password}}",
+    "new_password": "{{password}}"
+}
+
+?? status == 400
+
+###
+
+# ============================================
+# Preference refusals
+# ============================================
+# @name updatePreferencesUnknownLanguage
+# @ref changePasswordSameAsOld
+PATCH {{BASE_URL}}/users/me/preferences
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "preferred_language": "fr"
+}
+
+?? status == 400
+
+###
+
+# @name updatePreferencesMissingField
+# @ref updatePreferencesUnknownLanguage
+PATCH {{BASE_URL}}/users/me/preferences
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{}
+
+?? status == 422
+
+###
+
+# ============================================
+# Logout refusals
+# ============================================
+# A fresh login gives a refresh cookie and a CSRF cookie. The requests below
+# carry them explicitly and use @no-cookie-jar, so no other login's cookies join.
+# @name loginForLogout
+# @ref updatePreferencesMissingField
+POST {{BASE_URL}}/auth/login
+Content-Type: application/json
+
+{
+    "account_id": "{{studentAAccount}}",
+    "password": "{{password}}"
+}
+
+{{
+    test.status(200);
+
+    const { ok } = require('assert');
+
+    // httpyac joins the two Set-Cookie headers into one comma-separated string.
+    const cookies = String(response.headers['set-cookie']);
+    const refresh = /refresh_token=([^;,]+)/.exec(cookies);
+    const csrf = /csrf_token=([^;,]+)/.exec(cookies);
+
+    test('Login sets a refresh cookie and a CSRF cookie', () => {
+        ok(refresh, 'refresh_token cookie');
+        ok(csrf, 'csrf_token cookie');
+    });
+
+    exports.refreshToken = refresh[1];
+    exports.csrfToken = csrf[1];
+    exports.logoutAccessToken = response.headers['authorization'];
+}}
+
+###
+
+# Logout needs the CSRF header, so this one is refused (403).
+# @name logoutWithoutCsrf
+# @ref loginForLogout
+# @no-cookie-jar
+POST {{BASE_URL}}/auth/logout
+Cookie: refresh_token={{refreshToken}}; csrf_token={{csrfToken}}
+
+?? status == 403
+
+###
+
+# With the matching CSRF header the logout succeeds.
+# @name logoutWithCsrf
+# @ref logoutWithoutCsrf
+# @no-cookie-jar
+POST {{BASE_URL}}/auth/logout
+Cookie: refresh_token={{refreshToken}}; csrf_token={{csrfToken}}
+X-CSRF-Token: {{csrfToken}}
+
+?? status == 200
+
+###
+
+# The refresh cookie is revoked, so it no longer renews a request without a
+# Bearer.
+# @name refreshAfterLogout
+# @ref logoutWithCsrf
+# @no-cookie-jar
+GET {{BASE_URL}}/users/me
+Cookie: refresh_token={{refreshToken}}; csrf_token={{csrfToken}}
+
+?? status == 401
+
+###
+
+# The access token issued before logout still works until it expires (P6). The
+# spec says the access token cannot be revoked. The PM has not decided whether
+# that should change, so this asserts the current behavior.
+# @name oldAccessTokenAfterLogout
+# @ref refreshAfterLogout
+# @no-cookie-jar
+GET {{BASE_URL}}/users/me
+Authorization: {{logoutAccessToken}}
+
+?? status == 200
+
+###
+
+# ============================================
+# The refused changes changed nothing
+# ============================================
+# Every password change above was refused, so the original password still logs
+# in. This is the last request of the chain, and its name is the case's test.
+# @name confirmPasswordUnchanged
+# @ref oldAccessTokenAfterLogout
+POST {{BASE_URL}}/auth/login
+Content-Type: application/json
+
+{
+    "account_id": "{{studentAAccount}}",
+    "password": "{{password}}"
+}
+
+{{
+    test.status(200);
+
+    const { deepEqual } = require('assert');
+
+    test('The original password still logs the student in', () => {
+        deepEqual(JSON.parse(response.body).role, ['USER']);
+    });
+}}

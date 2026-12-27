@@ -45,10 +45,10 @@ export const TRANSITION_AT_MS = 1800
  *     暫時由前端記住「這段對話按過繼續」（localStorage），之後不再自動跳出；學生要結束就按右上的按鈕。
  *     後端提供對應欄位後改用後端的值，拿掉 consentDeclined。
  *   - 回合用完 → 後端自動結束（session_status: ended、ending_reason: turn_limit），不用學生按
- *   - 學生回答 3 次後（can_finish_early）或已經達成目標時，可以按「提早結束」（showFinishButton）：
+ *   - 四項與核心問題皆通過證據檢核、後端允許時（can_finish_early），可以按「提早結束」（showFinishButton）：
  *     已經達成目標 → 打開同一個「導魷覺得心滿意足」視窗（結束＝complete，結束原因記成達成目標）；
  *     還沒達成 → 先確認（finishOpen）再送 finish
- *   - 不提供「放棄」：沒回答滿 3 次的學生直接離開就好，對話留著之後可以回來（後端的 abandon 不用）
+ *   - 不提供「放棄」：尚未達成四項證據的學生可以直接離開，對話留著之後可以回來（後端的 abandon 不用）
  *   - 對話一結束（三種方式都一樣）：ending 變成 true，畫面顯示 endingText，停一下讓學生看完最後一句，
  *     接著播結束轉場（EndingTransition：導魷帶著泡泡從左下游到右上，斜向色塊蓋住畫面時換到報告頁，再退開）；
  *     減少動態效果時不播轉場，停 3 秒直接跳。報告頁本身會顯示「正在整理」並自動更新；
@@ -132,7 +132,7 @@ export function useDialogueSession(options: {
   const endingReason = ref<EndingReason | null>(null)
   /** AI 判斷達成目標、等學生選擇 */
   const awaitingConsent = ref(false)
-  /** 學生已經回答 3 次以上：可以提早結束 */
+  /** 四項與核心問題都已通過本輪證據檢核：可以提早結束 */
   const canFinishEarly = ref(false)
   /** AI 判斷達成過目標（一旦達成就一直是 true） */
   const goalReached = ref(false)
@@ -343,13 +343,14 @@ export function useDialogueSession(options: {
   const consentOpen = ref(false)
   const consentError = ref('')
   function openConsent() {
+    if (!canFinishEarly.value || finished.value || closed.value) return
     consentError.value = ''
     consentOpen.value = true
   }
   watch(
-    [awaitingConsent, isStreaming, consentDeclined],
-    ([awaiting, streaming, declined]) => {
-      if (awaiting && !streaming && !declined) openConsent()
+    [awaitingConsent, isStreaming, consentDeclined, canFinishEarly],
+    ([awaiting, streaming, declined, eligible]) => {
+      if (awaiting && !streaming && !declined && eligible) openConsent()
     },
     { immediate: true },
   )
@@ -378,7 +379,7 @@ export function useDialogueSession(options: {
   })
   watch(consentOpen, (isOpen) => {
     // 學生沒選「結束」就關掉視窗 → 繼續對話，記下來之後不再自動跳出
-    if (isOpen || endNow.isPending.value || finished.value) return
+    if (isOpen || endNow.isPending.value || finished.value || !canFinishEarly.value) return
     rememberDeclined()
     if (awaitingConsent.value) {
       awaitingConsent.value = false
@@ -386,20 +387,17 @@ export function useDialogueSession(options: {
     }
   })
 
-  // 5. 提早結束：回答滿 3 次後才能用，先確認再送 finish
+  // 5. 提早結束：四項與核心問題皆有有效證據後才能用，先確認再送 finish
   /** 提早結束的確認視窗是否打開 */
   const finishOpen = ref(false)
   const finishError = ref('')
-  /** 顯示「提早結束」按鈕：回答滿 3 次或已經達成目標，而且對話還能繼續 */
+  /** 依後端當前證據判定顯示；曾經達成目標不繞過當前檢查 */
   const showFinishButton = computed(
-    () =>
-      !!sessionId.value &&
-      (canFinishEarly.value || goalReached.value) &&
-      !finished.value &&
-      !closed.value,
+    () => !!sessionId.value && canFinishEarly.value && !finished.value && !closed.value,
   )
   /** 「提早結束」按鈕：已經達成目標 → 打開「導魷覺得心滿意足」；還沒達成 → 提早結束的確認 */
   function onFinishButton() {
+    if (!showFinishButton.value) return
     if (goalReached.value) openConsent()
     else {
       finishError.value = ''
@@ -414,6 +412,13 @@ export function useDialogueSession(options: {
       if (finished.value) markFinished()
     },
     onError: (err) => (finishError.value = getApiErrorMessage(err, t('chat.finishEarlyFailed'))),
+  })
+
+  watch(canFinishEarly, (eligible) => {
+    if (!eligible) {
+      consentOpen.value = false
+      finishOpen.value = false
+    }
   })
 
   return {

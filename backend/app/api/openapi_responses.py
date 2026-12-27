@@ -814,7 +814,8 @@ DIALOGUE_END_RESPONSES = {
         "Cannot apply end action yet",
         {
             "not_ready": "Inquiry goal is not met",
-            "too_early": "Finish early requires three student answers",
+            "milestones_missing": "Inquiry milestones are not met",
+            "core_gap": "Inquiry core question is not resolved",
             "ended": "Dialogue has already ended",
             "busy": "Another reply is in progress",
         },

@@ -16,7 +16,8 @@ defineProps<{
 
 <template>
   <div class="flex items-center gap-2.5">
-    <div class="text-right text-body-lg">
+    <!-- 手機上只留頭像（姓名、身分改在帳號選單最上面顯示），頁首才不會擠 -->
+    <div class="text-right text-body-lg max-sm:hidden">
       <p class="max-w-40 truncate text-foreground" :title="name">{{ name }}</p>
       <p class="text-muted-foreground">{{ roleLabel }}</p>
     </div>

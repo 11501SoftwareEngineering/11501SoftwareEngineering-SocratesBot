@@ -10,7 +10,7 @@ import { courseKeys, coursesApi, type CourseSummary } from '@/api/courses'
 import FormDialog from '@/components/common/FormDialog.vue'
 import FormField from '@/components/common/FormField.vue'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import LongTextField from '@/components/form/LongTextField.vue'
 import { getApiErrorMessage } from '@/lib/utils'
 import { useI18n } from 'vue-i18n'
 
@@ -55,7 +55,7 @@ function handleSubmit() {
       ? t('courses.nameTooLong')
       : ''
   formError.value = ''
-  if (!nameError.value) mutation.mutate()
+  if (!nameError.value && form.description.length <= 2000) mutation.mutate()
 }
 </script>
 
@@ -69,10 +69,18 @@ function handleSubmit() {
     @submit="handleSubmit"
   >
     <FormField v-slot="field" :label="t('courses.courseName')" :error="nameError">
-      <Input v-model="form.name" v-bind="field" :id="field.id" autocomplete="off" />
+      <Input v-model="form.name" v-bind="field" :id="field.id" maxlength="255" autocomplete="off" />
     </FormField>
     <FormField v-slot="field" :label="t('courses.courseDescription')" align-top>
-      <Textarea v-model="form.description" v-bind="field" :id="field.id" :rows="6" />
+      <LongTextField
+        v-model="form.description"
+        :input-id="field.id"
+        :label="t('courses.courseDescription')"
+        hide-label
+        :maxlength="2000"
+        :rows="6"
+        :error="form.description.length > 2000 ? t('errors.maxChars', { max: 2000 }) : ''"
+      />
     </FormField>
   </FormDialog>
 </template>

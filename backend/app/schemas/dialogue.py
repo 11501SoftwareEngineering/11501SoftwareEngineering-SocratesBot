@@ -22,7 +22,10 @@ class DialogueMessageItem(BaseModel):
 class LifecycleFields(BaseModel):
     report_eligible: bool = False
     ending_reason: str | None = None
-    can_finish_early: bool = False
+    can_finish_early: bool = Field(
+        default=False,
+        description="Open dialogue with four valid milestones and a fresh evidenced core-question assessment without blocking gaps",
+    )
 
 
 class DialogueHistoryResponse(LifecycleFields):

@@ -11,12 +11,36 @@ from hashlib import sha256
 from logging.handlers import RotatingFileHandler
 from uuid import uuid4
 
+from opentelemetry import trace
+from opentelemetry.trace import SpanKind
+
 from app.core.config import BACKEND_DIR, settings
+from app.core.telemetry import LOG_RECORD_FIELDS, current_trace_id
 
 logger = logging.getLogger("app.ai")
+_tracer = trace.get_tracer(__name__)
 _context = ContextVar("ai_diagnostic_context", default=None)
 _last_call = ContextVar("ai_last_call", default=None)
 TRACE_DIR = BACKEND_DIR / ".local" / "ai-traces"
+
+FAILURE_EVENTS = frozenset(
+    {
+        "call_failed",
+        "evidence_validation_failed",
+        "job_failed",
+        "job_validation_failed",
+        "server_key_pool_exhausted",
+        "status_truncation_retry_blocked",
+        "validation_failed",
+    }
+)
+
+_RESPONSE_SPAN_ATTRIBUTES = {
+    "actual_model": "gen_ai.response.model",
+    "provider_request_id": "gen_ai.response.id",
+    "prompt_tokens": "gen_ai.usage.input_tokens",
+    "completion_tokens": "gen_ai.usage.output_tokens",
+}
 
 
 @contextmanager
@@ -30,27 +54,45 @@ def scope(**fields):
         _context.reset(token)
 
 
-def call_started(task, model, payload, instructions):
+@contextmanager
+def model_call(task, model, payload, instructions):
     from app.core.prompts import PROMPTS
+    from app.services.model_client import ModelCallError
 
     fields = {"call_id": uuid4().hex, "task": task, "model": model}
-    _last_call.set(fields)
-    version = next(
-        (p.version for p in PROMPTS.values() if p.instructions == instructions),
-        "custom",
-    )
-    emit(
-        "call_started",
-        **fields,
-        max_output_tokens=payload["max_tokens"],
-        prompt_version=version,
-        prompt_sha256=sha256(instructions.encode()).hexdigest(),
-        schema_sha256=sha256(
-            json.dumps(payload["response_format"], sort_keys=True).encode()
-        ).hexdigest(),
-        request_bytes=len(json.dumps(payload, ensure_ascii=False).encode()),
-    )
-    return fields
+    with _tracer.start_as_current_span(
+        f"chat {model}",
+        kind=SpanKind.CLIENT,
+        attributes={
+            "gen_ai.operation.name": "chat",
+            "gen_ai.provider.name": "openrouter",
+            "gen_ai.request.model": model,
+            "gen_ai.request.max_tokens": payload["max_tokens"],
+            "squicrates.ai.task": task,
+            "squicrates.ai.call_id": fields["call_id"],
+        },
+    ) as span:
+        _last_call.set(fields)
+        version = next(
+            (p.version for p in PROMPTS.values() if p.instructions == instructions),
+            "custom",
+        )
+        emit(
+            "call_started",
+            **fields,
+            max_output_tokens=payload["max_tokens"],
+            prompt_version=version,
+            prompt_sha256=sha256(instructions.encode()).hexdigest(),
+            schema_sha256=sha256(
+                json.dumps(payload["response_format"], sort_keys=True).encode()
+            ).hexdigest(),
+            request_bytes=len(json.dumps(payload, ensure_ascii=False).encode()),
+        )
+        try:
+            yield
+        except ModelCallError as exc:
+            span.set_attribute("error.type", exc.reason)
+            raise
 
 
 def emit(event, **fields):
@@ -60,7 +102,14 @@ def emit(event, **fields):
         **(_last_call.get() or {}),
         **fields,
     }
-    logger.info("ai_event %s", json.dumps(record, ensure_ascii=False, default=str))
+    logger.log(
+        logging.WARNING if event in FAILURE_EVENTS else logging.INFO,
+        "ai_event %s",
+        event,
+        extra={
+            f"ai_{k}" if k in LOG_RECORD_FIELDS else k: v for k, v in record.items()
+        },
+    )
 
 
 def validation_failure(schema, exc):
@@ -124,6 +173,18 @@ def response_received(response, *, attempt, elapsed_ms, event_id, secret):
                 if type(value) is int and value >= 0:
                     metadata[name] = value
         metadata["provider_error_present"] = bool(body.get("error"))
+    call_span = trace.get_current_span()
+    call_span.set_attributes(
+        {
+            attribute: metadata[name]
+            for name, attribute in _RESPONSE_SPAN_ATTRIBUTES.items()
+            if metadata.get(name) is not None
+        }
+    )
+    if metadata.get("finish_reason"):
+        call_span.set_attribute(
+            "gen_ai.response.finish_reasons", [metadata["finish_reason"]]
+        )
     from app.services.ai_usage import usage_fields
 
     charge = usage_fields(response).get("cost_usd")
@@ -187,6 +248,7 @@ def write_trace(response, metadata, secret):
 
         record = {
             "event": "raw_provider_response",
+            "trace_id": current_trace_id(),
             **(_context.get() or {}),
             **(_last_call.get() or {}),
             **metadata,
@@ -219,7 +281,16 @@ def job_scope(kind):
     def decorate(function):
         @wraps(function)
         async def wrapped(attempt_id):
-            with scope(job_id=str(attempt_id), job_kind=kind):
+            with (
+                _tracer.start_as_current_span(
+                    f"{kind} job",
+                    attributes={
+                        "squicrates.job.id": str(attempt_id),
+                        "squicrates.job.kind": kind,
+                    },
+                ),
+                scope(job_id=str(attempt_id), job_kind=kind),
+            ):
                 return await function(attempt_id)
 
         return wrapped

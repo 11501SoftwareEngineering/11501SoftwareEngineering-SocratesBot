@@ -1,0 +1,556 @@
+# ============================================
+# Case 1: Topic access negatives, after the topic exists
+# ============================================
+# A topic can only be refused in these ways once it exists, so this case needs a
+# working LLM to create the topic (the first AI step). The steps before and after
+# that are plain requests. The requests form one chain in file order.
+#
+# The setup stage is the topic's first stage. A student does not see it, a TA
+# with only view_members may not touch it, and the publish moves it to
+# conversation, after which the setup endpoints refuse it (400).
+#
+# The setup fields are fixed by a PUT before publish, so the published text does
+# not depend on what the model wrote.
+
+# @import ../shared/common.http
+
+###
+
+# ============================================
+# Setup: a course, a student, and two TAs
+# ============================================
+# @name createCourse
+# @ref teacherLogin
+{{
+    exports.courseName = `Topic access course ${Date.now().toString(36)}`;
+}}
+POST {{BASE_URL}}/courses
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "name": "{{courseName}}",
+    "description": "Created by the topic access case"
+}
+
+{{
+    test.status(200);
+
+    const data = JSON.parse(response.body);
+    exports.courseId = data.course_id;
+    exports.inviteCode = data.invite_code;
+}}
+
+###
+
+# @name joinStudentA
+# @ref createCourse
+# @ref loginStudentA
+POST {{BASE_URL}}/courses/join
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "invite_code": "{{inviteCode}}"
+}
+
+{{
+    test.status(200);
+}}
+
+###
+
+# A second TA, registered here, who can only see the student list.
+# @name registerViewTa
+# @ref joinStudentA
+{{
+    exports.viewTaAccount = `scn-vt-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}}
+POST {{BASE_URL}}/auth/register
+Content-Type: application/json
+
+{
+    "account_id": "{{viewTaAccount}}",
+    "password": "{{password}}",
+    "name": "Scenario View TA"
+}
+
+{{
+    test.status(200);
+}}
+
+###
+
+# @name loginViewTa
+# @ref registerViewTa
+POST {{BASE_URL}}/auth/login
+Content-Type: application/json
+
+{
+    "account_id": "{{viewTaAccount}}",
+    "password": "{{password}}"
+}
+
+{{
+    test.status(200);
+
+    exports.viewTaToken = response.headers['authorization'];
+}}
+
+###
+
+# The TA candidate gets edit_topics, the second TA gets view_members only.
+# @name assignEditTa
+# @ref loginViewTa
+# @ref registerTa
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{taAccount}}",
+    "permissions": ["edit_topics"]
+}
+
+{{
+    test.status(200);
+}}
+
+###
+
+# @name assignViewOnlyTa
+# @ref assignEditTa
+POST {{BASE_URL}}/courses/{{courseId}}/tas
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "account_id": "{{viewTaAccount}}",
+    "permissions": ["view_members"]
+}
+
+{{
+    test.status(200);
+}}
+
+###
+
+# ============================================
+# The topic (needs the LLM)
+# ============================================
+# The TA with edit_topics creates the topic. This is the only step that calls
+# the model.
+# @name createTopicByEditTa
+# @ref assignViewOnlyTa
+# @ref loginTa
+POST {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{taToken}}
+Content-Type: application/json
+
+{
+    "age_band": "university_plus",
+    "max_turns": 5,
+    "course_description": "How cities pay for and maintain shared public spaces such as parks and plazas."
+}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    const data = JSON.parse(response.body);
+    equal(data.topic_status, 'setup');
+    exports.topicId = data.topic_id;
+}}
+
+###
+
+# ============================================
+# Setup stage: who may not touch the topic
+# ============================================
+# Fixed setup values, used by the PUT and the publish below.
+# @name publishByEditTa
+# @ref createTopicByEditTa
+POST {{BASE_URL}}/topics/{{topicId}}/publish
+Authorization: {{taToken}}
+Content-Type: application/json
+
+{
+    "setup": {
+        "age_band": "university_plus",
+        "max_turns": 5,
+        "topic": "Coastal erosion",
+        "core_question": "Who pays for the sea walls?",
+        "inquiry_focus": "Compare what residents and the state each pay.",
+        "background_info": "Several coastal towns have built sea walls over recent decades.",
+        "exclusions": "unspecified",
+        "opening_message": "Where should we start?"
+    }
+}
+
+?? status == 403
+
+###
+
+# @name studentReadsSetup
+# @ref publishByEditTa
+# @ref loginStudentA
+GET {{BASE_URL}}/topics/{{topicId}}/setup
+Authorization: {{studentAToken}}
+
+?? status == 403
+
+###
+
+# @name studentSavesSetup
+# @ref studentReadsSetup
+PUT {{BASE_URL}}/topics/{{topicId}}/setup
+Authorization: {{studentAToken}}
+Content-Type: application/json
+
+{
+    "setup": {
+        "age_band": "university_plus",
+        "max_turns": 5,
+        "topic": "Coastal erosion",
+        "core_question": "Who pays for the sea walls?"
+    }
+}
+
+?? status == 403
+
+###
+
+# A TA who has view_members but not edit_topics.
+# @name viewOnlyTaReadsSetup
+# @ref studentSavesSetup
+# @ref loginViewTa
+GET {{BASE_URL}}/topics/{{topicId}}/setup
+Authorization: {{viewTaToken}}
+
+?? status == 403
+
+###
+
+# @name outsiderReadsSetup
+# @ref viewOnlyTaReadsSetup
+# @ref loginOutsider
+GET {{BASE_URL}}/topics/{{topicId}}/setup
+Authorization: {{outsiderToken}}
+
+?? status == 403
+
+###
+
+# Only the teacher deletes a topic.
+# @name studentDeletesTopic
+# @ref outsiderReadsSetup
+DELETE {{BASE_URL}}/topics/{{topicId}}
+Authorization: {{studentAToken}}
+
+?? status == 403
+
+###
+
+# @name outsiderDeletesTopic
+# @ref studentDeletesTopic
+DELETE {{BASE_URL}}/topics/{{topicId}}
+Authorization: {{outsiderToken}}
+
+?? status == 403
+
+###
+
+# A setup-stage topic is not in the student's list.
+# @name studentListsTopicsDuringSetup
+# @ref outsiderDeletesTopic
+GET {{BASE_URL}}/courses/{{courseId}}/topics
+Authorization: {{studentAToken}}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    test('The setup topic is not in the student list', () => {
+        const ids = JSON.parse(response.body).topics.map((t) => t.topic_id);
+        equal(ids.includes(topicId), false);
+    });
+}}
+
+###
+
+# A student cannot read the explanation or open a session while the topic is in setup.
+# @name studentExplanationDuringSetup
+# @ref studentListsTopicsDuringSetup
+GET {{BASE_URL}}/topics/{{topicId}}/explanation
+Authorization: {{studentAToken}}
+
+?? status == 404
+
+###
+
+# @name studentSessionDuringSetup
+# @ref studentExplanationDuringSetup
+POST {{BASE_URL}}/topics/{{topicId}}/sessions
+Authorization: {{studentAToken}}
+
+?? status == 404
+
+###
+
+# ============================================
+# Setup stage: the teacher's publish is checked
+# ============================================
+# An empty core question leaves the topic in setup.
+# @name teacherPublishIncomplete
+# @ref studentSessionDuringSetup
+# @ref teacherLogin
+POST {{BASE_URL}}/topics/{{topicId}}/publish
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "setup": {
+        "age_band": "university_plus",
+        "max_turns": 5,
+        "topic": "Coastal erosion",
+        "core_question": "",
+        "inquiry_focus": "Compare what residents and the state each pay.",
+        "background_info": "Several coastal towns have built sea walls over recent decades.",
+        "exclusions": "unspecified",
+        "opening_message": "Where should we start?"
+    }
+}
+
+?? status == 422
+
+###
+
+# @name teacherReadsSetupStillSetup
+# @ref teacherPublishIncomplete
+GET {{BASE_URL}}/topics/{{topicId}}/setup
+Authorization: {{teacherToken}}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    test('The topic is still in setup', () => {
+        equal(JSON.parse(response.body).topic_status, 'setup');
+    });
+}}
+
+###
+
+# The complete setup is saved, then published.
+# @name teacherSavesSetup
+# @ref teacherReadsSetupStillSetup
+PUT {{BASE_URL}}/topics/{{topicId}}/setup
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "setup": {
+        "age_band": "university_plus",
+        "max_turns": 5,
+        "topic": "Coastal erosion",
+        "core_question": "Who pays for the sea walls?",
+        "inquiry_focus": "Compare what residents and the state each pay.",
+        "background_info": "Several coastal towns have built sea walls over recent decades.",
+        "exclusions": "unspecified",
+        "opening_message": "Where should we start?"
+    }
+}
+
+{{
+    test.status(200);
+}}
+
+###
+
+# @name teacherPublishes
+# @ref teacherSavesSetup
+POST {{BASE_URL}}/topics/{{topicId}}/publish
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "setup": {
+        "age_band": "university_plus",
+        "max_turns": 5,
+        "topic": "Coastal erosion",
+        "core_question": "Who pays for the sea walls?",
+        "inquiry_focus": "Compare what residents and the state each pay.",
+        "background_info": "Several coastal towns have built sea walls over recent decades.",
+        "exclusions": "unspecified",
+        "opening_message": "Where should we start?"
+    }
+}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    test('The topic moves to conversation', () => {
+        equal(JSON.parse(response.body).topic_status, 'conversation');
+    });
+}}
+
+###
+
+# ============================================
+# After publish: the setup endpoints refuse
+# ============================================
+# @name publishAgain
+# @ref teacherPublishes
+POST {{BASE_URL}}/topics/{{topicId}}/publish
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "setup": {
+        "age_band": "university_plus",
+        "max_turns": 5,
+        "topic": "Coastal erosion",
+        "core_question": "Who pays for the sea walls?",
+        "inquiry_focus": "Compare what residents and the state each pay.",
+        "background_info": "Several coastal towns have built sea walls over recent decades.",
+        "exclusions": "unspecified",
+        "opening_message": "Where should we start?"
+    }
+}
+
+?? status == 400
+
+###
+
+# @name saveAfterPublish
+# @ref publishAgain
+PUT {{BASE_URL}}/topics/{{topicId}}/setup
+Authorization: {{teacherToken}}
+Content-Type: application/json
+
+{
+    "setup": {
+        "age_band": "university_plus",
+        "max_turns": 5,
+        "topic": "Changed after publish",
+        "core_question": "Who pays for the sea walls?"
+    }
+}
+
+?? status == 400
+
+###
+
+# @name refineAfterPublish
+# @ref saveAfterPublish
+POST {{BASE_URL}}/topics/{{topicId}}/setup/refine
+Authorization: {{taToken}}
+Content-Type: application/json
+
+{
+    "setup": {
+        "age_band": "university_plus",
+        "max_turns": 5,
+        "topic": "Coastal erosion",
+        "core_question": "Who pays for the sea walls?"
+    },
+    "feedback": "Make the question narrower."
+}
+
+?? status == 400
+
+###
+
+# @name openingAfterPublish
+# @ref refineAfterPublish
+POST {{BASE_URL}}/topics/{{topicId}}/setup/opening-message
+Authorization: {{taToken}}
+Content-Type: application/json
+
+{
+    "setup": {
+        "age_band": "university_plus",
+        "max_turns": 5,
+        "topic": "Coastal erosion",
+        "core_question": "Who pays for the sea walls?"
+    }
+}
+
+?? status == 400
+
+###
+
+# ============================================
+# After publish: who may enter the session
+# ============================================
+# The student's list and explanation now show the topic.
+# @name studentReadsSetupAfterPublish
+# @ref openingAfterPublish
+GET {{BASE_URL}}/topics/{{topicId}}/setup
+Authorization: {{studentAToken}}
+
+?? status == 403
+
+###
+
+# @name taEntersSession
+# @ref studentReadsSetupAfterPublish
+# @ref loginTa
+POST {{BASE_URL}}/topics/{{topicId}}/sessions
+Authorization: {{taToken}}
+
+?? status == 403
+
+###
+
+# @name teacherEntersSession
+# @ref taEntersSession
+POST {{BASE_URL}}/topics/{{topicId}}/sessions
+Authorization: {{teacherToken}}
+
+?? status == 403
+
+###
+
+# @name outsiderEntersSession
+# @ref teacherEntersSession
+POST {{BASE_URL}}/topics/{{topicId}}/sessions
+Authorization: {{outsiderToken}}
+
+?? status == 403
+
+###
+
+# The student may enter, and entering again returns the same session.
+# @name studentEntersSession
+# @ref outsiderEntersSession
+POST {{BASE_URL}}/topics/{{topicId}}/sessions
+Authorization: {{studentAToken}}
+
+{{
+    test.status(200);
+
+    const { equal } = require('assert');
+
+    test('The student gets an open session', () => {
+        equal(JSON.parse(response.body).session_status, 'open');
+    });
+
+    exports.sessionId = JSON.parse(response.body).session_id;
+}}
+
+###
+
+# The last request of the chain. Its name is the case's test.
+# @name deleteCourseAfterTopicAccess
+# @ref studentEntersSession
+# @ref teacherLogin
+DELETE {{BASE_URL}}/courses/{{courseId}}
+Authorization: {{teacherToken}}
+
+?? status == 204
