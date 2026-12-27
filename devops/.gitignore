@@ -5,6 +5,7 @@
 .env.db
 .env.backend
 monitoring.env
+backup.env
 !.env.example
 *.log
 *.tmp

@@ -15,6 +15,8 @@ git pull
 sudo make -C devops deploy
 ```
 
+帳號在 `docker` 群組時，不需要 `sudo`。
+
 `deploy` 依序執行：
 
 1. `prod-check`：檢查 sudo、`backend/.env`（`APP_ENV`、DB 密碼一致、JWT/Teacher 金鑰），問題一次列出
@@ -32,6 +34,41 @@ sudo make -C devops deploy
 - 所有 compose 檔共用 project `prod`，orphan 警告已關閉，不要加 `--remove-orphans`（會停掉其他服務）
 - 不要用 `down -v`，會刪掉 PostgreSQL 與 Redis 的資料
 - backend 的 env 含 secrets，貼 log 時只 grep 錯誤行
+
+## 資料庫備份（兩台 VM）
+
+正在執行 backend 的 VM 是主機，每分鐘把 `pg_dump` 經 SSH 傳到另一台待命機。兩台都安裝相同的排程，腳本會自己判斷角色：主機只傳送，待命機只接收。切換後不用改設定。
+
+待命機把備份放在 `~/db-backups`，保留最近 60 份每分鐘、24 份每小時、7 份每日的備份，並在每小時 30 分試還原最新一份。
+
+安裝（兩台都要做）：
+
+1. 兩台的執行帳號都要能不用 `sudo` 執行 `docker`，並能免互動 SSH 到對方。
+2. 複製 `prod/backup.env.example` 為 `prod/backup.env`，填入對方的位址。
+3. 執行 `sudo make -C devops backup-install`。用其他帳號安裝時加上 `BACKUP_USER=<執行帳號>`。
+
+更新腳本只要 `git pull`。`backup/systemd/` 有變更時，才要重跑 `backup-install`。
+
+查看狀態：
+
+```
+systemctl list-timers 'squicrates-backup*'
+journalctl -u squicrates-backup -u squicrates-backup-check --since '10 min ago'
+```
+
+目前失敗時只會記錄在 journal，不會主動通知。
+
+還原到新的資料庫，不會覆寫現有資料庫：
+
+```
+devops/backup/restore.sh ~/db-backups/minute/<時間>.dump <新資料庫名稱>
+```
+
+修改腳本後執行 `make -C devops backup-test`（需要 Docker，約 30 秒）。停用備份：`sudo make -C devops backup-uninstall`。
+
+## 只接受本機連線
+
+由 Cloudflare Tunnel 提供服務的 VM 不需要對外開放 80 port。在 `devops/prod/.env` 加上 `NGINX_BIND=127.0.0.1`，再執行 `make -C devops nginx-prod`。沒有設定時維持 `0.0.0.0`。
 
 ## 監控（Grafana）
 
