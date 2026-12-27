@@ -181,6 +181,13 @@ agent-test:
 	edge-router/agent/test.sh
 
 # ---------------------------------------------------------------------------
+# Run the site on this computer when both VMs are down (see devops/temp-site/README.md)
+
+.PHONY: temp-tunnel temp-on temp-off temp-test
+temp-tunnel temp-on temp-off temp-test: temp-%:
+	@temp-site/$*.sh
+
+# ---------------------------------------------------------------------------
 # Monitoring: Grafana + Prometheus + exporters, Alloy → Tempo / Loki (see devops/prod/README.md)
 # Passwords: prod/monitoring.env / dev/monitoring.env (copy prod/monitoring.env.example)
 
