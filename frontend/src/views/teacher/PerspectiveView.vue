@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppBanner from '@/components/common/AppBanner.vue'
 /**
- * 老師／助教：全班觀點。對應 Figma「P13-1_Teacher_Result」（摘要審閱）、「P13-2_Teacher_Result」（學生報告）、
+ * 老師：全班觀點（助教目前不開放，見 showTaNotice）。對應 Figma「P13-1_Teacher_Result」（摘要審閱）、「P13-2_Teacher_Result」（學生報告）、
  * 「P13_StudentReport」（學生報告細節）。
  *   上方：活動標題＋核心問題、「重新整理摘要」、完成人數／可用報告／觀點群組
  *   分頁：摘要審閱｜學生報告（網址 ?tab=reports&group=群組，可以直接分享篩選結果）
@@ -77,14 +77,14 @@ watch(coreQuestion, () => void nextTick(measureQuestion))
 const summary = useQuery({
   queryKey: computed(() => summaryKeys.summary(topicId.value)),
   queryFn: () => summariesApi.get(topicId.value),
-  enabled: () => !!course.value && (can('view_reports') || can('edit_summary')),
+  enabled: () => !!course.value && isTeacher.value,
   // 背景整理中：每 3 秒查一次進度
   refetchInterval: (query) => (isPreparing(query.state.data) ? 3000 : false),
 })
 const reports = useQuery({
   queryKey: computed(() => summaryKeys.reports(topicId.value)),
   queryFn: () => summariesApi.reports(topicId.value),
-  enabled: () => !!course.value && can('view_reports'),
+  enabled: () => !!course.value && isTeacher.value,
   // 結束對話後報告一份份產生：還有產生中的、或摘要還在整理時，每 3 秒更新
   refetchInterval: (query) =>
     (query.state.data?.processing_count ?? 0) > 0 || isPreparing(summary.data.value) ? 3000 : false,
@@ -108,7 +108,7 @@ const group = computed({
 })
 const tabs = computed(() => [
   { key: 'summary' as const, label: t('perspective.reviewTab') },
-  ...(can('view_reports')
+  ...(isTeacher.value
     ? [
         {
           key: 'reports' as const,
@@ -148,6 +148,8 @@ const generateError = ref('')
 /** 還在對話階段：第一次要先結束對話 */
 const isFirstSummary = computed(() => summary.data.value?.topic_status === 'conversation')
 const canGenerate = computed(() => isTeacher.value)
+// 助教不呼叫 summary／reports（後端是老師專用），改顯示說明；course 還沒載入時先不顯示
+const showTaNotice = computed(() => !!course.value && !isTeacher.value)
 
 function refreshAll() {
   void queryClient.invalidateQueries({ queryKey: ['topics', topicId.value, 'summary'] })
@@ -304,7 +306,8 @@ const closeDescription = computed(() =>
 
     <TabNav v-model="tab" class="mt-4" :items="tabs" :label="t('perspective.tabs')" />
 
-    <section class="mt-4">
+    <ComingSoon v-if="showTaNotice" class="mt-4" :title="t('perspective.taNoAccess')" />
+    <section v-else class="mt-4">
       <div
         v-if="tab === 'summary'"
         :class="

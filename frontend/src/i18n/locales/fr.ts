@@ -890,6 +890,8 @@ export default {
     reportsTab: 'Rapports des élèves',
     summaryError: 'Impossible de charger la synthèse de la classe',
     reportsError: 'Impossible de charger les rapports des élèves',
+    taNoAccess:
+      'Les assistants ne peuvent pas consulter la synthèse de la classe ni les rapports des élèves.',
     noSummaryTitle: 'Pas encore de synthèse de la classe',
     searchReports: 'Rechercher un élève ou un point de vue',
     clearTag: 'Effacer l’étiquette',

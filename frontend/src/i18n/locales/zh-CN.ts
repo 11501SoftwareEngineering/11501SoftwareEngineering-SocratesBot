@@ -860,6 +860,7 @@ export default {
     reportsTab: '学生报告',
     summaryError: '无法取得全班摘要',
     reportsError: '无法取得学生报告',
+    taNoAccess: '助教不能查看全班摘要与报告',
     noSummaryTitle: '还没有全班摘要',
     searchReports: '搜索学生或观点',
     clearTag: '清除 tag',

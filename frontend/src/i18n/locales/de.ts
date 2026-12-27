@@ -900,6 +900,8 @@ export default {
     reportsTab: 'Berichte der Schüler/innen',
     summaryError: 'Klassenzusammenfassung konnte nicht geladen werden',
     reportsError: 'Berichte der Schüler/innen konnten nicht geladen werden',
+    taNoAccess:
+      'Assistenzkräfte können die Klassenzusammenfassung und die Schülerberichte nicht einsehen.',
     noSummaryTitle: 'Noch keine Klassenzusammenfassung',
     searchReports: 'Schüler/innen oder Sichtweisen suchen',
     clearTag: 'Tag entfernen',

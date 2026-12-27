@@ -879,6 +879,7 @@ export default {
     reportsTab: '학생 보고서',
     summaryError: '학급 정리를 불러오지 못했습니다',
     reportsError: '학생 보고서를 불러오지 못했습니다',
+    taNoAccess: '조교는 반 전체 요약과 학생 보고서를 볼 수 없습니다.',
     noSummaryTitle: '아직 학급 정리가 없습니다',
     searchReports: '학생 또는 관점 검색',
     clearTag: '태그 지우기',
