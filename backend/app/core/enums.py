@@ -62,6 +62,10 @@ class TopicStage(StrEnum):
     SUMMARY = "summary"
 
 
+# Setup topics are staff-only; students can open these stages.
+STUDENT_VISIBLE_TOPIC_STAGES = frozenset({TopicStage.CONVERSATION, TopicStage.SUMMARY})
+
+
 class GenerationStatus(StrEnum):
     PENDING = "pending"
     PROCESSING = "processing"
