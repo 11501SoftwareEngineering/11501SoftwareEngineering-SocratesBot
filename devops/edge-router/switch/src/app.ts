@@ -2,6 +2,7 @@ import { KvTokenStore } from "@dytsou/pattern";
 import { patternAdmin } from "@dytsou/pattern/hono";
 import { type Context, Hono } from "hono";
 import { type AgentTokens, identify, parseReport } from "./agent-api.ts";
+import { FAVICON } from "./favicon.ts";
 import { type AutoMode, type Command, isAutoMode, type Report, type Vm } from "./model.ts";
 import { confirmPage, messagePage, statusPage, type Viewer } from "./pages.ts";
 import { PATTERN_STYLE } from "./style.ts";
@@ -51,6 +52,10 @@ async function handle(c: Context<Env>, viewer: Viewer): Promise<Response> {
 export const app = new Hono<Env>();
 
 app.get("/", (c) => c.redirect("/admin/"));
+
+app.get("/favicon.ico", (c) =>
+	c.body(FAVICON, 200, { "Content-Type": "image/x-icon", "Cache-Control": "public, max-age=86400" }),
+);
 
 app.post("/agent/report", async (c) => {
 	const vm = await identify(c.req.header("Authorization"), c.env);

@@ -163,3 +163,10 @@ test("identifies agents by token and rejects malformed reports", async () => {
 		["report", "NEW_VM", { backend: true, fence: false, received: null, drained: null, taken: null, diskPercent: 40, error: "" }],
 	]);
 });
+
+test("serves the favicon without a login", async () => {
+	const response = await send("/favicon.ico");
+	assert.equal(response.status, 200);
+	assert.equal(response.headers.get("Content-Type"), "image/x-icon");
+	assert.deepEqual([...new Uint8Array(await response.arrayBuffer()).slice(0, 4)], [0, 0, 1, 0]);
+});
