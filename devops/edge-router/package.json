@@ -1,0 +1,14 @@
+{
+	"name": "squicrates-edge-router",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"typecheck": "tsc --noEmit",
+		"test": "node --test '*/test/*.test.ts'"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "^5.0.0",
+		"@types/node": "^26.0.0",
+		"typescript": "~6.0.0"
+	}
+}
