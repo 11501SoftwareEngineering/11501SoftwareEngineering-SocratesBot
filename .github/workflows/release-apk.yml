@@ -1,0 +1,169 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to package, for example v0.3.0. Run this workflow from that tag.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    name: Verify the release tag
+    if: github.repository == '11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.verify.outputs.tag }}
+      version: ${{ steps.verify.outputs.version }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check that the workflow runs from the tag's commit
+        id: verify
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-$REF_NAME}"
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::${tag} is not a version tag such as v1.2.3" >&2
+            exit 1
+          fi
+          git fetch --force --tags origin
+          if ! git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+            echo "::error::tag ${tag} does not exist" >&2
+            exit 1
+          fi
+          tag_commit="$(git rev-parse "refs/tags/${tag}^{commit}")"
+          if [ "$(git rev-parse HEAD)" != "$tag_commit" ]; then
+            echo "::error::run this workflow from ${tag}; HEAD is not the commit that ${tag} points to" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$tag_commit" origin/main; then
+            echo "::error::${tag} is not on main" >&2
+            exit 1
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  frontend:
+    name: Frontend quality
+    needs: tag
+    uses: ./.github/workflows/frontend-quality.yml
+
+  apk:
+    name: Build the Android APK
+    needs: [tag, frontend]
+    environment: android-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.tag.outputs.tag }}
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.6.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Set up Bubblewrap
+        working-directory: android
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
+          yes | "$sdkmanager" --licenses >/dev/null
+          set -o pipefail
+          "$sdkmanager" --install "build-tools;36.1.0" "platforms;android-36"
+          mkdir -p "$HOME/.bubblewrap"
+          jq -n --arg jdk "$JAVA_HOME_17_X64" --arg sdk "$ANDROID_HOME" \
+            '{jdkPath: $jdk, androidSdkPath: $sdk}' > "$HOME/.bubblewrap/config.json"
+
+      - name: Build and sign the APK
+        working-directory: android
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Set ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD in the repository secrets." >&2
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android.keystore"
+          export BUBBLEWRAP_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" BUBBLEWRAP_KEY_PASSWORD="$KEYSTORE_PASSWORD"
+
+          IFS=. read -r major minor patch <<< "$VERSION"
+          jq --arg v "$VERSION" --argjson c "$((major * 10000 + minor * 100 + patch))" \
+            '.appVersion = $v | .appVersionCode = $c' twa-manifest.json > twa-manifest.tmp
+          mv twa-manifest.tmp twa-manifest.json
+
+          # 圖示和 manifest 用這次 tag 的 frontend/public，正式站部署前不一定有這些檔案
+          live_manifest="$(jq -r .webManifestUrl twa-manifest.json)"
+          local_manifest="http://127.0.0.1:8099/manifest.json"
+          python3 -m http.server 8099 --bind 127.0.0.1 --directory ../frontend/public >/dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 10 --retry-connrefused "$local_manifest" >/dev/null
+          jq --arg m "$local_manifest" \
+            --arg i "http://127.0.0.1:8099/icon-512.png" \
+            --arg k "http://127.0.0.1:8099/icon-maskable-512.png" \
+            '.webManifestUrl = $m | .iconUrl = $i | .maskableIconUrl = $k' twa-manifest.json > twa-manifest.tmp
+          mv twa-manifest.tmp twa-manifest.json
+
+          ./node_modules/.bin/bubblewrap update --skipVersionUpgrade </dev/null
+          # 產生的專案會把 manifest 網址寫進 APK，改回正式站的網址
+          sed -i "s#$local_manifest#$live_manifest#" app/build.gradle
+          if grep -rn "127.0.0.1" app --exclude-dir=build; then
+            echo "::error::local URLs leaked into the generated project" >&2
+            exit 1
+          fi
+
+          ./node_modules/.bin/bubblewrap build --signingKeyPath="$RUNNER_TEMP/android.keystore" </dev/null
+          mv app-release-signed.apk "squicrates-${VERSION}.apk"
+
+      - name: Check the signing key matches assetlinks.json
+        working-directory: android
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          signed="$("$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs "squicrates-${VERSION}.apk" | awk '/SHA-256 digest/ {print $NF}')"
+          expected="$(jq -r '.[0].target.sha256_cert_fingerprints[0]' ../frontend/public/.well-known/assetlinks.json | tr -d ':' | tr 'A-F' 'a-f')"
+          if [ "$signed" != "$expected" ]; then
+            echo "::error::The APK is signed with a key that frontend/public/.well-known/assetlinks.json does not list." >&2
+            exit 1
+          fi
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: squicrates-apk-${{ needs.tag.outputs.version }}
+          path: android/squicrates-${{ needs.tag.outputs.version }}.apk
+          if-no-files-found: error
