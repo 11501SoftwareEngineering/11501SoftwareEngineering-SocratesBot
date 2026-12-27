@@ -29,6 +29,15 @@ export default defineConfigWithVueTs(
   vueTsConfigs.recommended,
 
   {
+    // Semgrep（security-scan.yml）的規則不會檢查 .vue，由 ESLint 擋 v-html，避免 XSS
+    name: 'app/no-v-html',
+    files: ['**/*.vue'],
+    rules: {
+      'vue/no-v-html': 'error',
+    },
+  },
+
+  {
     // shadcn-vue 產生的 UI 基礎元件習慣用單字命名(Button.vue、Input.vue...),
     // 這是官方慣例,不套用「元件名稱要多個字」這條規則。
     name: 'app/ui-primitives',

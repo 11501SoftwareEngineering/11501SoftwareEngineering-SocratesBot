@@ -15,6 +15,7 @@ import { useEventListener } from '@vueuse/core'
 import { RefreshIcon, SpinnerIcon } from '@/components/icons'
 
 const props = defineProps<{
+  inputId?: string
   label: string
   /** 標題只給螢幕閱讀器（畫面上已經有標題時用） */
   hideLabel?: boolean
@@ -32,7 +33,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ action: [] }>()
 const value = defineModel<string>({ default: '' })
-const id = useId()
+const generatedId = useId()
+const id = props.inputId ?? generatedId
 // 防呆：外面傳 null 進來也不會壞
 const count = computed(() => value.value?.length ?? 0)
 const locked = computed(() => props.readonly || props.disabled)

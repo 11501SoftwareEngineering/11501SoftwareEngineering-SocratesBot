@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
+from app.services.dialogue_lifecycle import inquiry_ready
 from app.services.dialogue_progress import validate_progress
 from app.services.dialogue_turn import ProgressOut, brief_of
 
@@ -102,41 +103,116 @@ def source_digest(source: dict) -> str:
     ).hexdigest()
 
 
+def _observed_summary(native: NativeSummary, position: str | None = None) -> str:
+    """Summarize the student's expressed position and supporting reasoning.
+
+    Keep qualifications/uncertainty verbatim. Reflection and legacy challenge/
+    response prose may append assessor caveats. Those sections stay separately
+    readable; they must not contaminate the viewpoint summary. Native texts also
+    use the report language, unlike progress which can use a prior chat language.
+    """
+    parts = [
+        text.strip()
+        for text in (
+            native.workingPosition if position is None else position,
+            native.strongestReason,
+        )
+        if text.strip()
+    ]
+    return "\n\n".join(dict.fromkeys(parts)) or native.reflection
+
+
+def _quote_excerpt(text: str) -> str:
+    text = text.strip()
+    return text if len(text) <= 500 else text[:497] + "…"
+
+
 def project_summary(raw: dict, source: dict) -> tuple[dict, dict]:
     native = NativeSummary.model_validate(raw)
     if any(len(item) > 800 for item in native.unmetElements):
         raise ValueError("Report limitation is too long")
     exchanges = source["exchanges"]
     progress = source["material"]["finalProgress"]
-    structurally_ready = bool(
-        progress and validate_progress(progress, len(exchanges)).structurally_ready
-    )
-    if native.outcome == "inconclusive" and (
-        not native.reflection.strip() or not native.unmetElements
+    structurally_ready = inquiry_ready(progress, len(exchanges))
+    # Preserve the provider result for audit; fill omitted evidenced fields
+    # from the frozen, validated progress or a bounded verbatim excerpt.
+    original = native.model_dump()
+    if structurally_ready:
+        fields = {
+            "workingPosition": "position",
+            "strongestReason": "reason",
+            "challengeExamined": "examination",
+            "revisionOrDefence": "response",
+        }
+        updates = {}
+        for field, key in fields.items():
+            if not getattr(native, field).strip():
+                milestone = progress[key]
+                row = next(
+                    r for r in exchanges if r["turn"] == milestone["evidenceExchange"]
+                )
+                updates[field] = milestone["summary"].strip()[:500] or _quote_excerpt(
+                    row["quote"]
+                )
+        native = native.model_copy(update=updates)
+    position = native.workingPosition.strip() if exchanges else ""
+    if not structurally_ready and not position:
+        # A weak but referenced student claim must not disappear just because
+        # the report model leaves its interpretation blank. Quote, never infer.
+        milestone = (progress or {}).get("position") or {}
+        reference = milestone.get("evidenceExchange")
+        row = next(
+            (
+                row
+                for row in exchanges
+                if type(reference) is int and row["turn"] == reference
+            ),
+            None,
+        )
+        if milestone.get("met") is True and row and row["quote"].strip():
+            language = source["material"].get("interfaceLanguage", "zh-TW")
+            labels = {
+                "zh-TW": f"第 {reference} 回合可辨認的暫定主張 (學生原文)",
+                "en": f"Provisional claim evidenced in turn {reference} (student's words)",
+                "es": f"Postura provisional del turno {reference} (palabras del estudiante)",
+            }
+            position = (
+                f"{labels.get(language, labels['en'])}: {_quote_excerpt(row['quote'])}"
+            )
+    has_argument = bool(exchanges and position)
+    if (
+        not structurally_ready
+        and not has_argument
+        and native.outcome == "inconclusive"
+        and (not native.reflection.strip() or not native.unmetElements)
     ):
         raise ValueError(
             "Inconclusive report must explain observed evidence and limitations"
         )
-    evidence = (
-        "insufficient"
-        if not exchanges or native.outcome == "inconclusive"
-        else "partial"
-    )
-    if (
-        structurally_ready
-        and native.outcome == "complete"
-        and not native.unmetElements
-        and all(
-            value.strip()
-            for value in (
-                native.workingPosition,
-                native.strongestReason,
-                native.challengeExamined,
-                native.revisionOrDefence,
-            )
-        )
-    ):
+    evidence = "partial" if has_argument else "insufficient"
+    if structurally_ready:
         evidence = "sufficient"
+    limitations = list(native.unmetElements)
+    if not structurally_ready and not limitations:
+        language = source["material"].get("interfaceLanguage", "zh-TW")
+        limitations = [
+            {
+                "zh-TW": "尚未有有效且完整的核心問題檢核,不能確認核心問題及相關挑戰已處理完成。",
+                "en": "A complete, evidenced core-question assessment is not available; resolution of the core question and its challenge is unconfirmed.",
+                "es": "No hay una evaluación completa y fundamentada de la pregunta central; no se ha confirmado su resolución ni la del desafío relacionado.",
+            }.get(language, "核心問題及相關挑戰尚未確認處理完成。")
+        ]
+    # Only extensions are follow-ups. A core gap must remain a limitation.
+    open_questions = list(
+        dict.fromkeys(
+            text.strip()
+            for text in [
+                native.remainingQuestion,
+                *(native.unmetElements if structurally_ready else []),
+            ]
+            if text.strip()
+        )
+    )
     challenges = []
     if native.challengeExamined and progress and progress["examination"]["met"]:
         challenges = [
@@ -146,8 +222,11 @@ def project_summary(raw: dict, source: dict) -> tuple[dict, dict]:
             }
         ]
     body = {
-        "viewpoint_summary": native.reflection or native.workingPosition,
-        "final_viewpoint": native.workingPosition,
+        # These fields describe observed student thinking. Free-form reflection
+        # can mix it with an assessor's extensions, even in old complete reports.
+        # Do not strip words such as "uncertain": they may be the student's view.
+        "viewpoint_summary": _observed_summary(native, position),
+        "final_viewpoint": position,
         "viewpoint_status": "",  # Native summary does not classify viewpoint change.
         "reasons": [native.strongestReason] if native.strongestReason else [],
         "strongest_reason": native.strongestReason,
@@ -155,11 +234,9 @@ def project_summary(raw: dict, source: dict) -> tuple[dict, dict]:
         "revision_or_defense": native.revisionOrDefence,
         "focus_connection": native.focalTensionConnection,
         "other_perspectives": "",  # A personal report has no classmate evidence.
-        "open_questions": [native.remainingQuestion]
-        if native.remainingQuestion
-        else [],
+        "open_questions": open_questions,
         "evidence_status": evidence,
-        "limitations": "\n".join(native.unmetElements),
+        "limitations": "" if structurally_ready else "\n".join(limitations),
         "timeline": [
             {
                 "turn": row["turn"],
@@ -176,7 +253,7 @@ def project_summary(raw: dict, source: dict) -> tuple[dict, dict]:
             for row in exchanges
         ],
     }
-    return body, native.model_dump()
+    return body, original
 
 
 def no_responses_summary(language: str) -> dict:

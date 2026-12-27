@@ -94,6 +94,7 @@ export default {
     notFound: 'Seite nicht gefunden',
   },
   errors: {
+    maxChars: 'Bitte auf höchstens {max} Zeichen kürzen.',
     generic: 'Etwas ist schiefgelaufen. Bitte später erneut versuchen.',
     network:
       'Keine Verbindung zum Server. Prüfen Sie Ihre Netzwerkverbindung und versuchen Sie es erneut.',
@@ -182,6 +183,10 @@ export default {
       turnCapReached: 'Sie haben alle Runden verbraucht',
       dialogueEnded: 'Dieser Dialog ist bereits beendet',
       finishTooEarly: 'Vor dem vorzeitigen Beenden mindestens 3-mal antworten',
+      inquiryMilestonesNotMet:
+        'Alle vier Untersuchungsschritte benötigen Belege, bevor du das Gespräch beendest.',
+      inquiryCoreNotReady:
+        'Die Kernfrage oder die zugehörige Herausforderung benötigt noch eine begründete Antwort. Bitte fahre fort.',
       dialogueChanged: 'Der Dialog hat sich gerade geändert. Bitte neu laden.',
       lookupClosed: 'Der Dialog ist beendet, Nachschlagen ist nicht mehr möglich',
       lookupLimit: 'Alle Nachschlage-Anfragen für diesen Dialog sind aufgebraucht',
@@ -632,7 +637,7 @@ export default {
     university_plus: 'Hochschule und älter',
   },
   setupFields: {
-    topic: 'Thema',
+    topic: 'Aktivitätstitel',
     core_question: 'Leitfrage',
     inquiry_focus: 'Forschungsschwerpunkt',
     background_info: 'Hintergrund',
@@ -771,6 +776,8 @@ export default {
     exportPdf: 'Als PDF exportieren',
     pdfFileName: 'Untersuchungsbericht_{name}_{date}',
     pdfHeading: 'Untersuchungsbericht von {name} · Exportiert am {date}',
+    argumentOrganized: 'Standpunkt zusammengefasst',
+    argumentLimitations: 'Konkrete Grenzen und offene Fragen',
     evidenceTagPartial: 'Teilweise Belege',
     evidenceTagInsufficient: 'Unzureichende Belege',
     title: 'Forschungsbericht',
@@ -829,7 +836,7 @@ export default {
     title: 'Aktivität einrichten',
     courseDescription: 'Kursbeschreibung',
     descriptionPlaceholder:
-      'Was sollen die Schüler/innen erforschen? Z. B. Lerneinheit, Niveau, Streitfragen zur Diskussion',
+      'Beschreiben Sie die Situation, die Handlungsoptionen, ihre Folgen und die Leitfrage möglichst genau.\n\nBeispiel: Das Weichenproblem\nEine außer Kontrolle geratene Straßenbahn fährt auf fünf Arbeiter zu. Mit einem Hebel können Sie sie auf ein Gleis mit einem Arbeiter umleiten. Niemand kann rechtzeitig gewarnt werden.\nWürden Sie den Hebel ziehen? Lassen Sie die Lernenden abwägen, ob es gerechtfertigt ist, einen Menschen zu gefährden, um fünf zu retten.',
     descriptionRequired: 'Bitte Kursbeschreibung eingeben',
     generating: 'Die KI erstellt die Einrichtung der Aktivität. Bitte warten…',
     generate: 'Einrichtung erzeugen',

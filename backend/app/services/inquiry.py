@@ -345,7 +345,7 @@ async def create_inquiry_topic(
     if issue is not None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=topic_issue_message(issue, len(payload.course_description.strip())),
+            detail=topic_issue_message(issue),
         )
     language = payload.content_language or settings.DEFAULT_LANGUAGE_CODE
     model_id = payload.model_id or await effective_default_model(db, course.created_by)

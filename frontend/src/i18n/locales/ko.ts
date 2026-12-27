@@ -93,6 +93,7 @@ export default {
     notFound: '페이지를 찾을 수 없음',
   },
   errors: {
+    maxChars: '{max}자 이내로 줄여 주세요.',
     generic: '오류가 발생했습니다. 잠시 후 다시 시도해 주세요.',
     network: '서버에 연결할 수 없습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.',
     timeout: '서버 응답이 너무 오래 걸립니다. 잠시 후 다시 시도해 주세요.',
@@ -174,6 +175,10 @@ export default {
       turnCapReached: '답변 횟수를 모두 사용했습니다',
       dialogueEnded: '이 대화는 이미 끝났습니다',
       finishTooEarly: '일찍 마치려면 3번 이상 답해야 합니다',
+      inquiryMilestonesNotMet:
+        '탐구의 네 항목 모두에 유효한 근거가 필요합니다. 대화를 계속해 주세요.',
+      inquiryCoreNotReady:
+        '핵심 질문이나 관련 도전에 근거 있는 응답이 아직 필요합니다. 대화를 계속해 주세요.',
       dialogueChanged: '대화가 방금 바뀌었습니다. 새로고침해 주세요',
       lookupClosed: '대화가 끝나 더 이상 찾아볼 수 없습니다',
       lookupLimit: '이 대화에서 찾아볼 수 있는 횟수를 모두 사용했습니다',
@@ -623,7 +628,7 @@ export default {
     university_plus: '대학생 이상',
   },
   setupFields: {
-    topic: '주제',
+    topic: '활동 제목',
     core_question: '핵심 질문',
     inquiry_focus: '탐구 초점',
     background_info: '배경 정보',
@@ -759,6 +764,8 @@ export default {
     exportPdf: 'PDF로 내보내기',
     pdfFileName: '탐구 결과 보고서_{name}_{date}',
     pdfHeading: '{name}의 탐구 결과 보고서 · 내보낸 날짜 {date}',
+    argumentOrganized: '논점 정리 완료',
+    argumentLimitations: '구체적인 한계와 확인할 사항',
     evidenceTagPartial: '일부 근거',
     evidenceTagInsufficient: '근거 부족',
     title: '탐구 보고서',
@@ -812,7 +819,7 @@ export default {
     title: '활동 설정',
     courseDescription: '강좌 설명',
     descriptionPlaceholder:
-      '학생들이 무엇을 탐구하길 원하나요? 예: 단원, 학생 수준, 토론하고 싶은 쟁점',
+      '활동 설정을 최대한 자세히 작성하세요. 상황, 선택지, 각 선택의 결과와 학생들이 탐구할 질문을 구체적으로 적어 주세요.\n\n예시: 트롤리 딜레마\n폭주하는 전차가 작업자 다섯 명을 향해 달리고 있습니다. 레버를 당기면 다른 선로로 방향을 바꿀 수 있지만 그곳에는 작업자 한 명이 있습니다. 누구에게도 알릴 시간이 없습니다.\n레버를 당기겠습니까? 다섯 명을 구하기 위해 한 명을 위험에 빠뜨리는 선택이 정당한지 학생들이 근거를 들어 토론하도록 하세요.',
     descriptionRequired: '강좌 설명을 입력해 주세요',
     generating: 'AI가 활동 설정을 만들고 있습니다. 잠시 기다려 주세요…',
     generate: '설정 만들기',

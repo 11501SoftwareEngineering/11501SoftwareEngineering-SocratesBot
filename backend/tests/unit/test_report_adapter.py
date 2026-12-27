@@ -367,3 +367,208 @@ def test_report_completion_timestamp_is_explicit_server_metadata():
         completed_at="2026-11-21T00:00:00+00:00",
     )
     assert result["report"]["completed_at"] == "2026-11-21T00:00:00+00:00"
+
+
+def _completed_source():
+    from tests.unit.test_dialogue_turn import _ready_progress
+
+    session, topic, messages = inputs()
+    for content in (
+        "The equal-share rule may neglect need.",
+        "I would qualify the rule to account for need.",
+    ):
+        messages.append(
+            SimpleNamespace(
+                id=uuid4(), session_id=session.id, sender="student", content=content
+            )
+        )
+    progress = _ready_progress()
+    for key, text in {
+        "position": "",
+        "reason": "Needs differ.",
+        "examination": "The student considered unequal needs.",
+        "response": "The student qualified the equal-share rule.",
+    }.items():
+        progress[key]["summary"] = text
+    return source_snapshot(session, topic, messages, progress)
+
+
+@pytest.mark.parametrize(
+    "outcome", ["complete", "partial", "interrupted", "inconclusive"]
+)
+def test_four_evidenced_milestones_are_complete_despite_extended_questions(outcome):
+    raw = summary()
+    raw.update(
+        outcome=outcome,
+        challengeExamined="Equal shares may neglect need.",
+        revisionOrDefence="Qualify equal shares to account for need.",
+        unmetElements=[
+            "Other resources were not discussed.",
+            "Other resources were not discussed.",
+        ],
+    )
+    original = deepcopy(raw)
+    snapshot = _completed_source()
+    body, native = project_summary(raw, snapshot)
+    assert body["evidence_status"] == "sufficient"
+    assert body["limitations"] == ""
+    assert body["open_questions"] == [
+        raw["remainingQuestion"],
+        "Other resources were not discussed.",
+    ]
+    assert native == raw == original  # Keep the model's raw assessment for audit.
+    assert validate_report(body, source=snapshot)["evidence_status"] == "sufficient"
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["workingPosition", "strongestReason", "challengeExamined", "revisionOrDefence"],
+)
+def test_model_omission_uses_frozen_evidence(field):
+    raw = summary()
+    raw.update(challengeExamined="A challenge", revisionOrDefence="A response")
+    raw[field] = " "
+    body, native = project_summary(raw, _completed_source())
+    assert body["evidence_status"] == "sufficient"
+    assert native[field] == " "
+    assert body["final_viewpoint"] and body["strongest_reason"]
+    assert body["challenges"] and body["revision_or_defense"]
+
+
+@pytest.mark.parametrize("missing", ["position", "reason", "examination", "response"])
+def test_unmet_milestone_is_not_promoted_by_model_claiming_complete(missing):
+    snapshot = _completed_source()
+    snapshot["material"]["finalProgress"][missing] = empty_progress()[missing]
+    raw = summary()
+    raw.update(
+        outcome="complete",
+        challengeExamined="A challenge",
+        revisionOrDefence="A response",
+        unmetElements=["A milestone lacks evidence."],
+    )
+    body, _ = project_summary(raw, snapshot)
+    assert body["evidence_status"] == "partial"
+    assert body["limitations"] == "A milestone lacks evidence."
+    assert body["open_questions"] == [raw["remainingQuestion"]]
+
+
+def test_stored_native_report_reprojects_without_mutation_or_regeneration():
+    from app.services.reports import _report_body
+
+    snapshot = _completed_source()
+    raw = summary()
+    raw.update(
+        outcome="complete",
+        challengeExamined="A challenge",
+        revisionOrDefence="A response",
+        unmetElements=["An extension still invites discussion."],
+    )
+    body, _ = project_summary(raw, snapshot)
+    body.update(
+        evidence_status="partial",
+        limitations="An extension still invites discussion.",
+        open_questions=[raw["remainingQuestion"]],
+    )
+    attempt = SimpleNamespace(
+        result_json=body,
+        generation_meta={
+            "report_source": snapshot,
+            "source_digest": source_digest(snapshot),
+            "native_summary": raw,
+        },
+    )
+    original = deepcopy(attempt.__dict__)
+    corrected = _report_body(attempt)
+    assert corrected["evidence_status"] == "sufficient"
+    assert corrected["limitations"] == ""
+    assert "An extension still invites discussion." in corrected["open_questions"]
+    assert attempt.__dict__ == original
+    assert corrected["timeline"] == body["timeline"]
+    attempt.generation_meta["source_digest"] = "mismatch"
+    assert _report_body(attempt) == body
+    attempt.generation_meta = {}
+    assert _report_body(attempt) == body
+
+
+@pytest.mark.parametrize(
+    "position",
+    [
+        "我仍未釐清談判失敗後是否一定要動武;我擔心會傷及平民。",
+        "I am still uncertain whether force is justified, because civilians could be harmed.",
+        "Aún no tengo claro si la fuerza se justifica, porque podría dañar a civiles.",
+    ],
+)
+def test_observed_summary_preserves_student_uncertainty_without_assessor_extensions(
+    position,
+):
+    snapshot = _completed_source()
+    progress = snapshot["material"]["finalProgress"]
+    progress["reasonedUncertainty"] = "評閱者:威脅證據的可信度仍未釐清。"
+    progress["unresolvedQuestions"] = ["如何判斷威脅的可信度?"]
+    raw = summary()
+    raw.update(
+        workingPosition=position,
+        challengeExamined="學生考量談判仍有進展的情況。",
+        revisionOrDefence="學生補充暫緩動武的條件。",
+        reflection="摘要不表示學生已交代完整標準;威脅證據的可信度仍未釐清。",
+        remainingQuestion="如何衡量傷害是否相稱,並判斷威脅的可信度?",
+        unmetElements=[],
+    )
+    body, native = project_summary(raw, snapshot)
+    assert position in body["viewpoint_summary"]
+    assert raw["strongestReason"] in body["viewpoint_summary"]
+    assert raw["reflection"] not in body["viewpoint_summary"]
+    assert progress["reasonedUncertainty"] not in body["viewpoint_summary"]
+    assert body["open_questions"] == [raw["remainingQuestion"]]
+    assert "可信度" in body["open_questions"][0]
+    assert body["evidence_status"] == "sufficient"
+    assert native == raw
+
+
+def test_existing_observed_summary_is_reprojected_without_deleting_uncertain_position():
+    from app.services.reports import _report_body
+
+    snapshot = _completed_source()
+    raw = summary()
+    raw.update(
+        challengeExamined="The student considered a challenge.",
+        revisionOrDefence="The student qualified the claim.",
+        reflection="The student has not clarified every possible standard.",
+        unmetElements=[],
+    )
+    body, _ = project_summary(raw, snapshot)
+    body["viewpoint_summary"] = raw["reflection"]
+    attempt = SimpleNamespace(
+        result_json=body,
+        generation_meta={
+            "report_source": snapshot,
+            "source_digest": source_digest(snapshot),
+            "native_summary": raw,
+        },
+    )
+    original = deepcopy(attempt.__dict__)
+    corrected = _report_body(attempt)
+    assert raw["workingPosition"] in corrected["viewpoint_summary"]
+    assert "Uncertain" in corrected["viewpoint_summary"]
+    assert raw["reflection"] not in corrected["viewpoint_summary"]
+    assert corrected["open_questions"] == body["open_questions"]
+    assert attempt.__dict__ == original
+
+
+def test_summary_excludes_caveats_in_legacy_challenge_and_response_fields():
+    snapshot = _completed_source()
+    progress = snapshot["material"]["finalProgress"]
+    progress["currentPosition"] = "我還不確定是否支持動武,但談判有進展時可以先放緩。"
+    raw = summary()
+    raw.update(
+        workingPosition="我還不確定是否支持動武,但談判有進展時可以先放緩。",
+        challengeExamined="The student considered negotiation. Student has not explained every cost.",
+        revisionOrDefence="The student added a condition. Credibility remains unclarified.",
+        remainingQuestion="How should credibility and costs be assessed?",
+        unmetElements=[],
+    )
+    body, _ = project_summary(raw, snapshot)
+    assert raw["workingPosition"] in body["viewpoint_summary"]
+    assert "has not explained" not in body["viewpoint_summary"]
+    assert "unclarified" not in body["viewpoint_summary"]
+    assert raw["remainingQuestion"] in body["open_questions"]

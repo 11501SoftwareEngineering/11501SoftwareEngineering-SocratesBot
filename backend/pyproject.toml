@@ -61,12 +61,19 @@ select = [
     "C4",       # flake8-comprehensions
     "SIM",      # flake8-simplify
     "RUF",      # Ruff-specific rules
+    "S",        # flake8-bandit (security)
 ]
 ignore = [
     "E501",  # Ruff formatter handles line wrapping.
 ]
 # Full-width punctuation is correct in Traditional Chinese strings.
 allowed-confusables = ["：", "，", "（", "）"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert, use throwaway passwords and start fixed commands.
+"tests/**" = ["S101", "S105", "S106", "S107", "S603", "S607"]
+# Developer tools: fixed commands (git, script interpreters) and seed passwords.
+"scripts/**" = ["S105", "S603", "S607"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10

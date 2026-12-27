@@ -1,3 +1,4 @@
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EventSourceMessage, FetchEventSourceInit } from '@microsoft/fetch-event-source'
 import { fetchEventSource } from '@microsoft/fetch-event-source'
@@ -28,6 +29,7 @@ function mockStream() {
 
 describe('useChatStream 閒置逾時', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     vi.useFakeTimers()
     mockedFetch.mockReset()
   })

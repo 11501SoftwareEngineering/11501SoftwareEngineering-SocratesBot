@@ -19,7 +19,9 @@ _INVITE_PATTERN = rf"(?i)^[{INVITE_ALPHABET}]{{{INVITE_LENGTH}}}$"
 
 class CourseCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255, examples=["Software Engineering"])
-    description: str | None = Field(default=None, examples=["Fall 2026"])
+    description: str | None = Field(
+        default=None, max_length=2000, examples=["Fall 2026"]
+    )
 
 
 class CourseCreateResponse(BaseModel):
@@ -33,7 +35,9 @@ class CourseCreateResponse(BaseModel):
 
 class CourseUpdateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255, examples=["Software Engineering"])
-    description: str | None = Field(default=None, examples=["Fall 2026"])
+    description: str | None = Field(
+        default=None, max_length=2000, examples=["Fall 2026"]
+    )
 
 
 class CourseUpdateResponse(BaseModel):

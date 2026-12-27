@@ -14,6 +14,7 @@ from app.schemas.inquiry import InquiryFields, InquirySetupResponse
 from app.services import dialogue, inquiry
 from tests.api.v1.test_report_routes import _install, _login, _Memory
 from tests.unit.test_dialogue_contract import decode_events
+from tests.unit.test_dialogue_turn import _ready_progress
 
 
 def test_ready_complete_report_start_poll_and_ready_reuse(
@@ -52,6 +53,28 @@ def test_ready_complete_report_start_poll_and_ready_reuse(
         memory.session.goal_reached is True
         and memory.session.awaiting_end_consent is False
     )
+    # A latched goal and three answers alone cannot bypass current evidence.
+    for action in ("finish", "complete"):
+        rejected = auth_client.post(
+            path + "/end", headers=headers, json={"action": action}
+        )
+        assert rejected.status_code == 409
+        assert rejected.json()["detail"] == "Inquiry milestones are not met"
+        assert memory.session.outcome == "open"
+        assert not memory.reports_scheduled
+    memory.session.generation_meta = {"progress": _ready_progress()}
+    memory.session.generation_meta["progress"]["coreAssessment"].update(
+        addressed=False, gaps=["The actual core challenge has not been answered."]
+    )
+    for action in ("finish", "complete"):
+        rejected = auth_client.post(
+            path + "/end", headers=headers, json={"action": action}
+        )
+        assert rejected.status_code == 409
+        assert rejected.json()["detail"] == "Inquiry core question is not resolved"
+        assert memory.session.outcome == "open"
+        assert not memory.reports_scheduled
+    memory.session.generation_meta = {"progress": _ready_progress()}
     completed = auth_client.post(
         path + "/end", headers=headers, json={"action": "complete"}
     )
@@ -111,7 +134,11 @@ def test_actual_stream_response_and_committed_replay(
     bearer, _owner = _login(auth_client, store, "replay", UserRole.USER)
     session_id, request_id, reply_id = uuid4(), uuid4(), uuid4()
     session = SimpleNamespace(
-        id=session_id, outcome="open", awaiting_end_consent=True, goal_reached=True
+        id=session_id,
+        outcome="open",
+        awaiting_end_consent=True,
+        goal_reached=True,
+        generation_meta={},
     )
     messages = [
         SimpleNamespace(request_id=request_id, sender="student"),
@@ -133,7 +160,13 @@ def test_actual_stream_response_and_committed_replay(
     )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
-    assert decode_events(response.text)[0] == ("message", "first\nlast\n")
+    events = decode_events(response.text)
+    assert events[0] == ("message", "first\nlast\n")
+    import json
+
+    done = json.loads(events[-1][1])
+    assert done["can_finish_early"] is False
+    assert done["awaiting_end_consent"] is False
     inference.assert_not_awaited()
 
 

@@ -20,8 +20,8 @@ CSRF_PROTECTED_PATHS = frozenset(
 )
 
 AUTH_UNAUTHORIZED_DETAIL = "Not authenticated or token expired"
-CURRENT_PASSWORD_INCORRECT_DETAIL = "Current password is incorrect"
+CURRENT_PASSWORD_INCORRECT_DETAIL = "Current password is incorrect"  # noqa: S105
 NEW_PASSWORD_SAME_AS_CURRENT_DETAIL = (
-    "New password must be different from the current password"
+    "New password must be different from the current password"  # noqa: S105
 )
 LOGIN_RATE_LIMITED_DETAIL = "Too many login attempts. Try again later."

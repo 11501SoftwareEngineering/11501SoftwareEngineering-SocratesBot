@@ -122,6 +122,14 @@ export const authApi = {
       headers: csrf ? { 'X-CSRF-Token': csrf } : undefined,
     })
   },
+  async restore(mockToken: string | null) {
+    const res = await apiClient.get<UserResponse>('/users/me', {
+      headers: mockToken ? { Authorization: 'Bearer ' + mockToken } : {},
+    })
+    const header = String(res.headers.authorization ?? '')
+    const token = mockToken ?? /^Bearer +([^ ]+)$/i.exec(header)?.[1]
+    return { token, user: toUser(res.data) }
+  },
   async getMe() {
     const res = await apiClient.get<UserResponse>('/users/me')
     return toUser(res.data)

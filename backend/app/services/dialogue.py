@@ -28,11 +28,13 @@ from app.services.dialogue_context import (
     build_bounded_context,
 )
 from app.services.dialogue_lifecycle import (
-    MIN_FINISH_TURNS,
     REPORT_OUTCOMES,
+    inquiry_ready,
     lifecycle_fields,
+    milestones_ready,
 )
 from app.services.dialogue_turn import (
+    CORE_GUIDANCE_TOKEN_RESERVE,
     TurnPrompts,
     catch_up_progress,
     previous_reason_answers,
@@ -118,19 +120,25 @@ def apply_end(
     status_value: str,
     goal_reached: bool,
     completed_turns: int = 0,
+    progress: dict | None = None,
 ) -> _End:
     """Return outcome, status, goal_reached, awaiting_end_consent, message."""
     if outcome != DialogueOutcome.OPEN.value:
         raise ReplyRejected("Dialogue has already ended")
+    if action in {DialogueAction.COMPLETE, DialogueAction.FINISH} and not inquiry_ready(
+        progress, completed_turns
+    ):
+        detail = (
+            "Inquiry core question is not resolved"
+            if milestones_ready(progress, completed_turns)
+            else "Inquiry milestones are not met"
+        )
+        raise ReplyRejected(detail, status.HTTP_409_CONFLICT)
     if action == DialogueAction.COMPLETE:
         return _complete(goal_reached)
     if action == DialogueAction.CONTINUE:
         return _continue(status_value, goal_reached)
     if action == DialogueAction.FINISH:
-        if completed_turns < MIN_FINISH_TURNS:
-            raise ReplyRejected(
-                "Finish early requires three student answers", status.HTTP_409_CONFLICT
-            )
         return (
             "ended",
             SessionStatus.IN_PROGRESS.value,
@@ -208,7 +216,8 @@ def _history(
         max_turns=topic.max_turns,
         completed_turns=_turn_count(messages),
         goal_reached=session.goal_reached,
-        awaiting_end_consent=session.awaiting_end_consent,
+        awaiting_end_consent=session.awaiting_end_consent
+        and inquiry_ready(_progress_of(session), _turn_count(messages)),
         current_progress=_progress_of(session),
         **lifecycle_fields(session, _turn_count(messages)),
     )
@@ -224,6 +233,7 @@ def _stream(
     session_status: str = "open",
     goal_reached: bool = False,
     ending_reason: str | None = None,
+    progress: dict | None = None,
 ) -> StreamDone:
     return StreamDone(
         session_status=session_status,
@@ -231,12 +241,13 @@ def _stream(
         ending_reason=ending_reason,
         report_eligible=session_status in REPORT_OUTCOMES,
         can_finish_early=session_status == "open"
-        and completed_turns >= MIN_FINISH_TURNS,
+        and inquiry_ready(progress, completed_turns),
         message_id=message_id,
         text=text,
         completed_turns=completed_turns,
         is_completed=is_completed,
-        awaiting_end_consent=awaiting_end_consent,
+        awaiting_end_consent=awaiting_end_consent
+        and inquiry_ready(progress, completed_turns),
     )
 
 
@@ -320,6 +331,7 @@ async def _ask_and_store(
             messages=messages,
             latest=content,
             checkpoint=_checkpoint_of(session),
+            planning_reserve=CORE_GUIDANCE_TOKEN_RESERVE,
             model_id=model_id,
             prompts=DialogueContextPrompts(
                 reply=reply_prompt,
@@ -457,6 +469,7 @@ async def _ask_and_store(
         session_status="ended" if cap_reached else "open",
         goal_reached=goal_reached,
         ending_reason="turn_limit" if cap_reached else None,
+        progress=turn.progress,
     )
 
 
@@ -513,6 +526,7 @@ async def send_reply(
             awaiting_end_consent=session.awaiting_end_consent,
             session_status=session.outcome,
             goal_reached=session.goal_reached,
+            progress=_progress_of(session),
             ending_reason=getattr(session, "ending_reason", None),
         )
     try:
@@ -585,6 +599,7 @@ async def end_dialogue(
             status_value=session.status,
             goal_reached=session.goal_reached,
             completed_turns=turns,
+            progress=_progress_of(session),
         )
     except ReplyRejected as exc:
         raise _rejected(exc) from exc
@@ -613,5 +628,6 @@ async def end_dialogue(
         goal_reached=goal_reached,
         report_eligible=outcome in REPORT_OUTCOMES,
         ending_reason=reason,
-        can_finish_early=outcome == "open" and turns >= MIN_FINISH_TURNS,
+        can_finish_early=outcome == "open"
+        and inquiry_ready(_progress_of(session), turns),
     )

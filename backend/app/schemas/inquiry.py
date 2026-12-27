@@ -71,6 +71,10 @@ class InquiryFields(BaseModel):
         return cleaned or "unspecified"
 
 
+class InquiryInputFields(InquiryFields):
+    age_band: str | None = Field(default=None, max_length=32)
+
+
 def _required_text(value: str) -> str:
     cleaned = value.strip()
     if not cleaned:
@@ -156,7 +160,7 @@ class InquirySelection(BaseModel):
 
 
 class SaveInquiryRequest(InquirySelection):
-    setup: InquiryFields
+    setup: InquiryInputFields
 
     @model_validator(mode="after")
     def limits_are_legal(self) -> Self:
@@ -180,7 +184,7 @@ class GenerateInquiryRequest(BaseModel):
     max_turns: TurnCap
     content_language: str = Field(min_length=1, max_length=16)
     course_description: str = Field(min_length=1, max_length=6000)
-    model_id: str = Field(min_length=1)
+    model_id: str = Field(min_length=1, max_length=128)
 
     @field_validator("content_language", "course_description", "model_id")
     @classmethod
@@ -189,7 +193,7 @@ class GenerateInquiryRequest(BaseModel):
 
 
 class RefineInquiryRequest(BaseModel):
-    setup: InquiryFields
+    setup: InquiryInputFields
     feedback: str = Field(min_length=1, max_length=INQUIRY_TEXT_LIMIT)
 
     @field_validator("feedback")
@@ -207,7 +211,7 @@ class RefineInquiryRequest(BaseModel):
 
 
 class OpeningMessageRequest(BaseModel):
-    setup: InquiryFields
+    setup: InquiryInputFields
 
     @model_validator(mode="after")
     def limits_are_legal(self) -> Self:

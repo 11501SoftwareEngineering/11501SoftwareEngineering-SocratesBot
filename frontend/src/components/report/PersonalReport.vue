@@ -6,7 +6,7 @@
  *   觀點總結（灰底方塊）
  *   觀點變化時間軸：Q1…Qn，每一回合有變化類型標籤、AI 的問題、觀點變化，可以展開「學生回覆」
  *   兩欄：目前立場、最強理由、已檢驗的挑戰、修正或辯護、與探究重點的連結、尚待追問
- *   未完成或證據不足（紅框，證據不足或有限制說明時才出現）
+ *   已整理論點與具體限制；只有沒有可辨認論點才顯示證據不足
  */
 import { computed, nextTick, ref } from 'vue'
 import { Download } from '@lucide/vue'
@@ -101,27 +101,16 @@ const sections = computed(() => [
   { title: t('report.openQuestions'), list: props.report.open_questions ?? [] },
 ])
 
-const EVIDENCE_TEXT = {
-  sufficient: '',
-  partial: 'report.evidencePartial',
-  insufficient: 'report.evidenceInsufficient',
-} as const
-/** 學生一次都沒回答（後端 #272：老師結束對話時沒回答過的學生）：報告只顯示「未完成或證據不足」 */
+/** 沒有學生回答時，不呈現虛構的論點。 */
 const noResponses = computed(() => props.report.completed_turns === 0)
-/** 證據狀態的 tag：部分不足、不足時才顯示 */
+const hasArgument = computed(() => !noResponses.value && !!props.report.final_viewpoint?.trim())
 const evidenceTag = computed(() =>
-  props.report.evidence_status === 'partial'
-    ? t('report.evidenceTagPartial')
-    : props.report.evidence_status === 'insufficient'
-      ? t('report.evidenceTagInsufficient')
-      : '',
+  t(hasArgument.value ? 'report.argumentOrganized' : 'report.evidenceTagInsufficient'),
 )
 const gaps = computed(() => {
   if (noResponses.value) return props.report.viewpoint_summary || props.report.limitations || ''
-  const status = props.report.evidence_status
-  const key = status ? EVIDENCE_TEXT[status] : ''
-  const lead = key ? t(key) : ''
-  return [lead, props.report.limitations].filter(Boolean).join('')
+  if (hasArgument.value) return props.report.limitations?.trim() || ''
+  return [t('report.evidenceInsufficient'), props.report.limitations].filter(Boolean).join('')
 })
 </script>
 
@@ -166,7 +155,9 @@ const gaps = computed(() => {
           />{{ report.final_viewpoint }}
         </span>
         <span class="flex flex-wrap items-center gap-2">
-          <StatusTag v-if="evidenceTag" size="sm" tone="accent">{{ evidenceTag }}</StatusTag>
+          <StatusTag size="sm" :tone="hasArgument ? 'primary' : 'accent'">{{
+            evidenceTag
+          }}</StatusTag>
           <StatusTag v-if="report.viewpoint_status" size="sm">{{
             report.viewpoint_status
           }}</StatusTag>
@@ -250,10 +241,13 @@ const gaps = computed(() => {
 
     <section
       v-if="gaps"
-      class="rounded-lg border border-destructive bg-card px-3 py-2"
+      class="rounded-lg border bg-card px-3 py-2"
+      :class="hasArgument ? 'border-border' : 'border-destructive'"
       aria-labelledby="report-gaps"
     >
-      <h3 id="report-gaps" class="text-header text-foreground">{{ t('report.gaps') }}</h3>
+      <h3 id="report-gaps" class="text-header text-foreground">
+        {{ t(hasArgument ? 'report.argumentLimitations' : 'report.evidenceTagInsufficient') }}
+      </h3>
       <p class="mt-1 text-body text-muted-foreground">{{ gaps }}</p>
     </section>
   </article>

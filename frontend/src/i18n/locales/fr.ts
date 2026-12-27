@@ -94,6 +94,7 @@ export default {
     notFound: 'Page introuvable',
   },
   errors: {
+    maxChars: 'Limitez le texte à {max} caractères.',
     generic: 'Une erreur est survenue. Réessayez plus tard.',
     network: 'Impossible de se connecter au serveur. Vérifiez votre connexion réseau et réessayez.',
     timeout: 'Le serveur met trop de temps à répondre. Réessayez plus tard.',
@@ -178,6 +179,10 @@ export default {
       turnCapReached: 'Vous avez utilisé tous les tours',
       dialogueEnded: 'Ce dialogue est déjà terminé',
       finishTooEarly: 'Répondez au moins 3 fois avant de terminer plus tôt',
+      inquiryMilestonesNotMet:
+        'Les quatre étapes de réflexion doivent être étayées avant de terminer.',
+      inquiryCoreNotReady:
+        'La question centrale ou le défi associé nécessite encore une réponse étayée. Poursuivez le dialogue.',
       dialogueChanged: 'Le dialogue vient de changer. Rechargez la page.',
       lookupClosed: 'Le dialogue est terminé : plus de recherches possibles',
       lookupLimit: 'Vous avez utilisé toutes les recherches de ce dialogue',
@@ -626,7 +631,7 @@ export default {
     university_plus: 'Université et plus',
   },
   setupFields: {
-    topic: 'Thème',
+    topic: 'Titre de l’activité',
     core_question: 'Question centrale',
     inquiry_focus: 'Axe d’enquête',
     background_info: 'Contexte',
@@ -763,6 +768,8 @@ export default {
     exportPdf: 'Exporter en PDF',
     pdfFileName: 'Rapport d’enquête_{name}_{date}',
     pdfHeading: 'Rapport d’enquête de {name} · Exporté le {date}',
+    argumentOrganized: 'Point de vue synthétisé',
+    argumentLimitations: 'Limites précises et questions ouvertes',
     evidenceTagPartial: 'Preuves partielles',
     evidenceTagInsufficient: 'Preuves insuffisantes',
     title: 'Rapport d’enquête',
@@ -820,7 +827,7 @@ export default {
     title: 'Configuration de l’activité',
     courseDescription: 'Description du cours',
     descriptionPlaceholder:
-      'Que voulez-vous faire explorer aux élèves ? Ex. : le chapitre, leur niveau, les enjeux à débattre',
+      'Décrivez en détail la situation, les choix possibles, leurs conséquences et la question à explorer.\n\nExemple : le dilemme du tramway\nUn tramway hors de contrôle fonce vers cinq ouvriers. Vous pouvez actionner un levier pour le dévier vers une voie où se trouve un ouvrier. Il est trop tard pour les avertir.\nActionneriez-vous le levier ? Invitez les élèves à réfléchir à la responsabilité de mettre une personne en danger pour en sauver cinq.',
     descriptionRequired: 'Saisissez la description du cours',
     generating: 'L’IA prépare la configuration de l’activité. Veuillez patienter…',
     generate: 'Générer la configuration',

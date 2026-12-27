@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, watch } from 'vue'
+import { computed, defineAsyncComponent, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppFooter from '@/components/common/AppFooter.vue'
 import AppHeader from '@/components/common/AppHeader.vue'
@@ -39,11 +39,6 @@ watch(
 const passwordOpen = computed({
   get: () => authStore.mustChangePassword || passwordDialog.isOpen.value,
   set: (value: boolean) => (passwordDialog.isOpen.value = value),
-})
-
-// 重新整理後，用保存的 token 跟後端確認身分（GET /users/me）
-onMounted(() => {
-  if (authStore.isAuthenticated) void authStore.fetchCurrentUser()
 })
 </script>
 

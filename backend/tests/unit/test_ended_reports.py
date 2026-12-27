@@ -11,6 +11,7 @@ from app.services import dialogue
 from app.services.dialogue import ReplyRejected, apply_end
 from app.services.report_adapter import project_summary, source_snapshot
 from app.services.report_text import report_start
+from tests.unit.test_dialogue_turn import _ready_progress
 from tests.unit.test_report_adapter import inputs, summary
 
 
@@ -40,6 +41,7 @@ def test_finish_preserves_goal_and_enables_report(goal):
         status_value="IN_PROGRESS",
         goal_reached=goal,
         completed_turns=3,
+        progress=_ready_progress(),
     )
     assert (outcome, status, achieved, awaiting) == (
         "ended",
@@ -93,7 +95,7 @@ async def test_end_locks_then_queues_before_commit_and_schedules_after(monkeypat
         outcome="open",
         status="IN_PROGRESS",
         goal_reached=False,
-        generation_meta={},
+        generation_meta={"progress": _ready_progress()},
         ending_reason=None,
     )
     events = []
@@ -148,8 +150,9 @@ async def test_end_locks_then_queues_before_commit_and_schedules_after(monkeypat
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("goal", [False, True])
+@pytest.mark.parametrize("core_gap", [False, True])
 async def test_final_reply_atomically_ends_and_queues_even_without_goal(
-    monkeypatch, goal
+    monkeypatch, goal, core_gap
 ):
     from app.services.dialogue_progress import empty_progress
 
@@ -175,6 +178,9 @@ async def test_final_reply_atomically_ends_and_queues_even_without_goal(
     )
     monkeypatch.setattr(dialogue, "question_before", lambda *args: "Why?")
     topic.core_question = "Why?"
+    from tests.unit.test_core_question_gate import gap_progress
+
+    final_progress = gap_progress() if core_gap else empty_progress()
     turn = SimpleNamespace(
         reply="Final reflection",
         goal_reached=goal,
@@ -182,7 +188,7 @@ async def test_final_reply_atomically_ends_and_queues_even_without_goal(
         status="partial",
         safety_level="none",
         prompt_versions={},
-        progress=empty_progress(),
+        progress=final_progress,
     )
     monkeypatch.setattr(dialogue, "run_turn", AsyncMock(return_value=turn))
     monkeypatch.setattr(
@@ -231,5 +237,6 @@ async def test_final_reply_atomically_ends_and_queues_even_without_goal(
     assert result.goal_reached == goal
     assert ended.call_args.kwargs["goal_reached"] == goal
     queued.assert_awaited_once()
+    assert queued.call_args.args[2] == final_progress
     scheduled.assert_called_once()
     assert db.commit.await_count == 2

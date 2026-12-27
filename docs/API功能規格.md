@@ -475,7 +475,7 @@ version: 0.2
     - 重複相同結束動作為200；已結束後要求不相容動作為409
     - 尚未達成探究目標就要求 `complete`，或其他回覆仍在進行中 (409)
 
-`continue` 清除 consent 但保留已達成的 goal，不增加回合上限。`complete` 與 `finish` 結束交易時自動建立 pending 報告。`finish` 至少三次學生回答，否則409；不要求 goal_reached。最後允許的回合由後端自動設 outcome=ended、ending_reason=turn_limit，並排程報告，不需前端再呼叫 end。finish 的 reason=student_requested_stop。goal 保留原值；證據不足不阻擋報告。此為 Chunk06 分支契約，需審核、migration、部署後採用。
+`continue` 清除 consent 但保留已達成的 goal，不增加回合上限。`complete` 與 `finish` 結束交易時自動建立 pending 報告。`complete` 與 `finish` 都必須四項探究有有效證據，且本輪 coreAssessment 確認核心問題與相關挑戰已被學生實質回應、必要 gaps 為空（至少三次回答，response 證據晚於 examination），否則409；`complete` 另要求 goal_reached，`finish` 不要求 goal_reached。can_finish_early 僅在 open、四項證據有效且通過本輪核心檢核時為 true；歷史 goal 不繞過此檢查。最後允許的回合由後端自動設 outcome=ended、ending_reason=turn_limit，並排程報告，不需前端再呼叫 end。finish 的 reason=student_requested_stop。goal 保留原值；證據不足不阻擋報告。此為 Chunk06 分支契約，需審核、migration、部署後採用。
 
 ### 取得查詢紀錄（#309）
 前端串接細節（範例 JSON、錯誤處理、重送規則、型別）見 [查詢小幫手API.md](./查詢小幫手API.md)。
@@ -893,3 +893,5 @@ status prompt 升版 stage2_status-1.0.1，輸出上限1000→3000，同時套�
 Stage2 相關性修正（PR275）：validity 提示詞 stage2_validity-1.0.2 將相關但未提供理由、表達不確定或質疑問題前提的回答判為 YES；只有離題才為 NO。理由證據與達標條件仍由後續 status 及伺服器檢查。API 欄位不變，更新後須重啟後端。詳見 [AI backend contract](AI_BACKEND_CONTRACT.md#stage2-relevance-gate-correction-pr275)。
 
 伺服器 key rotation：OPENAI_API_KEYS 可設定多組伺服器 key；老師個人 key 優先且不切換到伺服器額度。429/402 冷卻後改用其他健康 key，每次模型呼叫最多3次、保持模型與輸入不變。既有公開 API、欄位及錯誤轉換不變，無 migration。設定、完整順序圖與診斷見 [server key rotation](AI_BACKEND_CONTRACT.md#server-key-rotation)。
+
+核心檢核使用 progress.coreAssessment，記錄 addressed、positionExchange、challengeExchange、responseExchange、summary、gaps 與後端標記的 assessedExchange、statusReady（本輪整體 status 是否 ready）。核心回應必須晚於核心挑戰，有效引用不得超出實際學生回合。本輪未檢核、舊檢核、必要缺口未清、引用不足時，complete/finish 回409；已達成的歷史 goal 不繞過限制。核心缺口優先交給下一輪；回合用完仍 ended/turn_limit 並產生如實記錄不足的報告。unresolvedQuestions 只放真正延伸議題。
