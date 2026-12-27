@@ -32,4 +32,4 @@ COPY --from=builder /app/dist ./dist
 HEALTHCHECK NONE
 
 # 啟動時把編譯好的 dist 同步到共用 volume 後就結束
-CMD ["sh", "-c", "rm -rf /localhost_frontend_dist/* && cp -r /app/dist/* /localhost_frontend_dist/"]
+CMD ["sh", "-c", "rm -rf /localhost_frontend_dist/* && cp -r /app/dist/. /localhost_frontend_dist/"]

@@ -1,0 +1,8 @@
+# Bubblewrap 產生的專案、APK 和簽章金鑰都不提交
+*
+!.gitignore
+!README.md
+!twa-manifest.json
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
