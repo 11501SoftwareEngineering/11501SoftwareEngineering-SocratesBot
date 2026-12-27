@@ -20,12 +20,13 @@ sudo make -C devops deploy
 `deploy` 依序執行：
 
 1. `prod-check`：檢查 sudo、`backend/.env`（`APP_ENV`、DB 密碼一致、JWT/Teacher 金鑰），問題一次列出
-2. `db-prod`：`db-network-prod` 網段不是 `10.200.200.0/24` 就重建、Redis volume 擁有者改為 999，啟動 PostgreSQL / Redis 並等待 healthy
-3. `frontend-prod-build`：`frontend/dist` 改為 uid 1000 所有，build 並輸出
-4. `backend-prod-deploy`：build 映像 → 容器內 `alembic upgrade head` → 重建並等待 healthy。單獨執行時會 reload 運作中的 nginx，完整部署則由第 6 步重建
-5. `nginx-prod`：重建 nginx（重新解析 backend、套用新的 `nginx.conf`）
-6. `monitoring-prod`：更新監控用的 DB 角色權限（`monitoring-db-roles`），啟動 Grafana、Prometheus、exporters 與 Alloy、Tempo、Loki
-7. `prod-status`：列出容器，檢查首頁與 nginx → backend → PostgreSQL/Redis，且沒有容器在 Restarting
+2. `images-prod`：目前的 commit 有版本標籤時，從 GHCR 拉取 backend 與 frontend 映像檔。沒有標籤，或 GHCR 無法使用時，改在本機建置
+3. `db-prod`：`db-network-prod` 網段不是 `10.200.200.0/24` 就重建、Redis volume 擁有者改為 999，啟動 PostgreSQL / Redis 並等待 healthy
+4. `frontend-prod-build`：`frontend/dist` 改為 uid 1000 所有，從映像檔輸出前端檔案
+5. `backend-prod-deploy`：容器內 `alembic upgrade head` → 重建並等待 healthy。單獨執行時會 reload 運作中的 nginx，完整部署則由下一步重建
+6. `nginx-prod`：重建 nginx（重新解析 backend、套用新的 `nginx.conf`）
+7. `monitoring-prod`：更新監控用的 DB 角色權限（`monitoring-db-roles`），啟動 Grafana、Prometheus、exporters 與 Alloy、Tempo、Loki
+8. `prod-status`：列出容器，檢查首頁與 nginx → backend → PostgreSQL/Redis，且沒有容器在 Restarting
 
 每一步都可以單獨執行，例如只更新前端：`sudo make -C devops frontend-prod-build`。`sudo make -C devops db-prod-down` 會依序停掉 nginx → 監控 → backend → db。
 

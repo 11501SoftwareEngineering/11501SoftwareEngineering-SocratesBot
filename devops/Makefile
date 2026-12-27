@@ -6,7 +6,7 @@ SHELL := /bin/bash
 export COMPOSE_IGNORE_ORPHANS := 1
 
 .PHONY: deploy
-deploy: prod-check db-prod frontend-prod-build backend-prod-deploy nginx-prod monitoring-prod prod-status
+deploy: prod-check images-prod db-prod frontend-prod-build backend-prod-deploy nginx-prod monitoring-prod prod-status
 
 .PHONY: prod-check
 prod-check: prod/db_default_user_password.txt ../backend/.env prod/monitoring.env
@@ -26,6 +26,22 @@ prod-check: prod/db_default_user_password.txt ../backend/.env prod/monitoring.en
 	if [ -d ../backend/config.yaml ]; then errors+=("backend/config.yaml 是目錄：掛載時檔案不存在會自動建立目錄，請刪除後放入正確的檔案"); \
 	elif [ ! -f ../backend/config.yaml ]; then echo "[warn] backend/config.yaml 不存在，SUPER_ADMIN_ACCOUNTS 將為空" >&2; fi; \
 	if [ $${#errors[@]} -gt 0 ]; then printf '[error] %s\n' "$${errors[@]}" >&2; exit 1; fi
+
+# Only commits with a version tag have published images; any other commit is built here.
+.PHONY: images-prod
+images-prod: prod-check
+	@tag="sha-$$(git rev-parse --short=7 HEAD)"; \
+	pull() { docker pull "ghcr.io/11501softwareengineering/$$1:$${tag}"; }; \
+	use() { docker tag "ghcr.io/11501softwareengineering/$$1:$${tag}" "$$1:latest"; docker rmi "ghcr.io/11501softwareengineering/$$1:$${tag}" >/dev/null; }; \
+	if ! git describe --exact-match --tags --match 'v[0-9]*' HEAD >/dev/null 2>&1; then \
+	  echo "==> 目前的 commit 沒有版本標籤，在本機建置"; \
+	elif pull socrates-backend && pull socrates-frontend; then \
+	  use socrates-backend; use socrates-frontend; exit 0; \
+	else \
+	  echo "[warn] 無法從 GHCR 取得映像檔，改在本機建置" >&2; \
+	fi; \
+	docker compose -f prod/docker-compose.frontend.yml build; \
+	docker compose -f prod/docker-compose.backend.yml build
 
 .PHONY: network-check
 network-check:
@@ -62,8 +78,8 @@ db-dev-down:
 	docker compose -f dev/docker-compose.db.yml down
 
 .PHONY: backend-prod-deploy
-backend-prod-deploy: prod-check
-	docker compose -f prod/docker-compose.backend.yml run --rm --build --no-deps -T backend uv run --frozen python scripts/run_alembic.py upgrade head
+backend-prod-deploy: prod-check images-prod
+	docker compose -f prod/docker-compose.backend.yml run --rm --no-deps -T backend uv run --frozen python scripts/run_alembic.py upgrade head
 	docker compose -f prod/docker-compose.backend.yml up -d --force-recreate --wait --wait-timeout 180
 	@if [ "$$(docker inspect -f '{{.State.Running}}' socrates-nginx 2>/dev/null)" = true ]; then docker exec socrates-nginx nginx -s reload; fi
 
@@ -86,8 +102,8 @@ frontend-dist:
 	else docker run --rm -v "$(abspath ../frontend/dist):/dist" alpine chown -R 1000:1000 /dist; fi
 
 .PHONY: frontend-prod-build
-frontend-prod-build: frontend-dist
-	docker compose -f prod/docker-compose.frontend.yml run --rm --build -T frontend-builder
+frontend-prod-build: images-prod frontend-dist
+	docker compose -f prod/docker-compose.frontend.yml run --rm -T frontend-builder
 
 .PHONY: frontend-built-check
 frontend-built-check:
@@ -141,8 +157,7 @@ backup-test:
 # Switching between the two VMs (see devops/edge-router/README.md)
 
 .PHONY: deploy-standby
-deploy-standby: prod-check db-prod frontend-prod-build
-	docker compose -f prod/docker-compose.backend.yml build
+deploy-standby: prod-check images-prod db-prod frontend-prod-build
 
 .PHONY: agent-install
 agent-install:
