@@ -1,0 +1,89 @@
+name: Deploy Workers
+
+on:
+  workflow_dispatch:
+    inputs:
+      worker:
+        description: "Worker to deploy from main. For switch, turn automatic failover off on the switch page first."
+        required: true
+        type: choice
+        options:
+          - switch
+          - proxy
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-workers
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.worker }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: edge-workers
+    defaults:
+      run:
+        shell: bash
+        working-directory: devops/edge-router
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.6.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: devops/edge-router/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check types
+        run: pnpm typecheck
+
+      - name: Run tests
+        run: pnpm test
+
+      # A deploy overwrites ACTIVE_VM, so it has to carry the live value.
+      - name: Read the active VM
+        if: inputs.worker == 'proxy'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          active="$(curl -fsS --max-time 15 --retry 3 \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/squicrates-edge-proxy/settings" |
+            jq -r '.result.bindings[] | select(.name == "ACTIVE_VM") | .text')"
+          case "$active" in
+            OLD_VM | NEW_VM) echo "ACTIVE_VM=${active}" | tee -a "$GITHUB_ENV" ;;
+            *) echo "::error::ACTIVE_VM is '${active}'. Wait for the switch to finish, then run this again."; exit 1 ;;
+          esac
+
+      - name: Build
+        working-directory: devops/edge-router/${{ inputs.worker }}
+        run: pnpm exec cf build
+
+      - name: Deploy
+        working-directory: devops/edge-router/${{ inputs.worker }}
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: pnpm exec cf deploy --prebuilt --message "${GITHUB_SHA::7} by ${GITHUB_ACTOR}"
+
+      - name: Check that it responds
+        env:
+          URL: ${{ inputs.worker == 'proxy' && 'https://squicrates.ntnu.cc/api/v1/health' || 'https://squicrates-switch.tsou.me/admin/login' }}
+        run: curl -fsS --max-time 10 --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null -w '%{http_code}\n' "$URL"
