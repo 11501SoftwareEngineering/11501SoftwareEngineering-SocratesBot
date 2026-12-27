@@ -4,7 +4,7 @@
 
 | 目錄 | 內容 |
 | --- | --- |
-| `proxy/` | `squicrates-edge-proxy`：依變數 `ACTIVE_VM` 把流量送到 `OLD_VM` 或 `NEW_VM`。其他值都回維護中 |
+| `proxy/` | `squicrates-edge-proxy`：依變數 `ACTIVE_VM` 把流量送到 `OLD_VM`、`NEW_VM` 或 `TEMP_VM`（見 `devops/temp-site/README.md`）。其他值都回維護中 |
 | `switch/` | `squicrates-edge-switch`：切換頁、健康檢查、自動切換與通知 |
 | `agent/` | 每台 VM 執行的代理程式：回報狀態、停止或啟動 backend、匯入備份 |
 
@@ -23,7 +23,8 @@ pnpm typecheck
 有 repo 寫入權限的組員都能部署 `main` 上的版本：Actions → **Deploy Workers** → Run workflow，選擇 `switch` 或 `proxy`。
 
 - `switch`：先確認切換頁的自動切換是「關閉」。只有擁有者能改這個設定。
-- `proxy`：會沿用線上的 `ACTIVE_VM`。切換進行中時會拒絕部署，等切換完成再執行一次。
+- `proxy`：`active_vm` 選 `keep` 時沿用線上的 `ACTIVE_VM`。切換進行中時會拒絕部署，等切換完成再執行一次。
+- `active_vm` 的其他選項只在用另一台電腦上線時使用（見 `devops/temp-site/README.md`），目標的健康檢查不正常時會拒絕。兩台 VM 之間一律用切換頁切換。
 
 第一次使用前，由 repo 管理員設定一次：
 

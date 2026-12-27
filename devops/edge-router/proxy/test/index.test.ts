@@ -11,6 +11,7 @@ afterEach(() => mock.restoreAll());
 for (const [active, host] of [
 	["OLD_VM", "old.example"],
 	["NEW_VM", "new.example"],
+	["TEMP_VM", "squicrates-temp.tsou.me"],
 ]) {
 	test(`${active} 送到 ${host}，請求內容不變`, async () => {
 		const calls = upstream();

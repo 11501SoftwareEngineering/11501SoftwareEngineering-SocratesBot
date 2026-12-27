@@ -68,3 +68,6 @@ jobs:
 
       - name: Test the VM agent and takeover
         run: make -C devops agent-test
+
+      - name: Test the choice of the active VM
+        run: devops/edge-router/test-choose-active-vm.sh
