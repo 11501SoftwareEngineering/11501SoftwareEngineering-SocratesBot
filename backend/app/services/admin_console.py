@@ -307,7 +307,8 @@ async def reset_user_password(
 ) -> AdminPasswordResetResponse:
     """Reset a student or teacher password to a new generated one.
 
-    Sets ``must_change_password=true`` and revokes the user's refresh tokens.
+    Sets ``must_change_password=true`` and revokes the user's refresh and
+    access tokens.
     The plaintext password is returned once.
 
     Raises:
@@ -325,13 +326,14 @@ async def reset_user_password(
             detail="Cannot reset elevated admin account password",
         )
     initial_password = generate_initial_password()
+    await auth.revoke_all_for_user(db, target.id)
     await user.update_password(
         db,
         target,
         new_password=initial_password,
         must_change_password=True,
     )
-    await auth.revoke_all_for_user(db, target.id)
+    await db.commit()
     return AdminPasswordResetResponse(password=initial_password)
 
 

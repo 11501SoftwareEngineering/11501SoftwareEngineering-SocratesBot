@@ -93,6 +93,24 @@ async def register_user(db: AsyncSession, payload: RegisterRequest) -> RegisterR
     )
 
 
+async def _start_session(
+    db: AsyncSession, response: Response, current_user: User
+) -> None:
+    """Issue refresh/CSRF cookies and the Bearer access header. Commits ``db``."""
+    session_id, refresh_raw = await auth.create_refresh_token(db, current_user.id)
+    access_token = create_access_token(
+        subject=current_user.id,
+        role=UserRole(current_user.role),
+        session_id=session_id,
+    )
+    set_refresh_cookies(
+        response,
+        refresh_token=refresh_raw,
+        csrf_token=generate_opaque_token(),
+    )
+    set_access_header(response, access_token)
+
+
 async def login_user(
     db: AsyncSession,
     payload: LoginRequest,
@@ -143,16 +161,15 @@ async def login_user(
         account=payload.account_id,
     )
 
-    db_role = UserRole(current_user.role)
-    access_token = create_access_token(subject=current_user.id, role=db_role)
-    refresh_raw = await auth.create_refresh_token(db, current_user.id)
-    csrf = generate_opaque_token()
-    set_refresh_cookies(
-        response,
-        refresh_token=refresh_raw,
-        csrf_token=csrf,
-    )
-    set_access_header(response, access_token)
+    # The password may have changed while it was being verified.
+    await auth.lock_user(db, current_user.id)
+    if await user.get_password_hash(db, current_user.id) != stored_hash:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid account or password",
+        )
+
+    await _start_session(db, response, current_user)
     return LoginResponse(
         account_id=current_user.account_id,
         name=current_user.name,
@@ -167,7 +184,7 @@ async def logout_user(
     request: Request,
     response: Response,
 ) -> None:
-    """Revoke refresh tokens for the cookie session and clear cookies.
+    """Revoke the user's refresh and access tokens and clear cookies.
 
     Uses the refresh cookie only (no Bearer required) so expired access can
     still log out. CSRF is enforced by middleware on this path.
@@ -177,6 +194,7 @@ async def logout_user(
         user_id = await auth.get_user_id_for_refresh(db, raw)
         if user_id is not None:
             await auth.revoke_all_for_user(db, user_id)
+            await db.commit()
             forget_presence(user_id)
     clear_auth_cookies(response)
 
@@ -211,16 +229,18 @@ async def change_password(
     db: AsyncSession,
     current_user: User,
     payload: PasswordChangeRequest,
+    response: Response,
 ) -> PasswordChangeResponse:
     """Verify the old password, set the new hash, and clear must-change.
 
-    Revokes all refresh tokens for the user so prior sessions cannot continue
-    after the password (and ``must_change_password`` flag) change.
+    Revokes all of the user's refresh and access tokens, then starts a new
+    session on this response so only the device that made the change stays in.
 
     Args:
         db: Async SQLAlchemy session.
         current_user: Authenticated user with password relation loaded.
         payload: Old and new password body.
+        response: Used for Set-Cookie and ``Authorization`` header.
 
     Returns:
         ``PasswordChangeResponse`` success message.
@@ -249,11 +269,13 @@ async def change_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=NEW_PASSWORD_SAME_AS_CURRENT_DETAIL,
         )
+    # One transaction: create_refresh_token in _start_session commits it.
+    await auth.revoke_all_for_user(db, current_user.id)
     await user.update_password(
         db,
         current_user,
         new_password=payload.new_password,
         must_change_password=False,
     )
-    await auth.revoke_all_for_user(db, current_user.id)
+    await _start_session(db, response, current_user)
     return PasswordChangeResponse()

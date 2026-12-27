@@ -53,6 +53,7 @@ def test_reset_password_sets_flag_and_revokes_sessions(
         db, target, new_password="new-pass", must_change_password=True
     )
     mocks["revoke"].assert_awaited_once_with(db, target.id)
+    db.commit.assert_awaited_once()
 
 
 def test_reset_password_missing_user_is_404(monkeypatch: pytest.MonkeyPatch) -> None:

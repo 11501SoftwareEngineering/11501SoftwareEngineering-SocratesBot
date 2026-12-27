@@ -7,13 +7,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.core.security import generate_opaque_token, hash_token
-from app.models.user import RefreshToken
+from app.models.user import RefreshToken, User
 
 
 class RenewOutcome(StrEnum):
@@ -30,22 +30,26 @@ class RenewResult:
 
     outcome: RenewOutcome
     user_id: uuid.UUID | None = None
+    session_id: uuid.UUID | None = None
     raw_refresh: str | None = None
     raw_csrf: str | None = None
 
 
-async def create_refresh_token(db: AsyncSession, user_id: uuid.UUID) -> str:
-    """Insert a new refresh row and return the plaintext cookie value.
+async def create_refresh_token(
+    db: AsyncSession, user_id: uuid.UUID
+) -> tuple[uuid.UUID, str]:
+    """Insert a new refresh row and commit.
 
     Args:
         db: Async SQLAlchemy session.
         user_id: Owner of the refresh token.
 
     Returns:
-        Opaque plaintext refresh token for the HttpOnly cookie.
+        The row id (``sid`` of access tokens) and the plaintext cookie value.
     """
     raw = generate_opaque_token()
     row = RefreshToken(
+        id=uuid.uuid4(),
         user_id=user_id,
         token_hash=hash_token(raw),
         expires_at=datetime.now(UTC)
@@ -53,7 +57,7 @@ async def create_refresh_token(db: AsyncSession, user_id: uuid.UUID) -> str:
     )
     db.add(row)
     await db.commit()
-    return raw
+    return row.id, raw
 
 
 async def get_user_id_for_refresh(
@@ -87,31 +91,50 @@ async def get_active_user_id_for_refresh(
     return row.user_id if row is not None else None
 
 
-async def revoke_all_for_user(db: AsyncSession, user_id: uuid.UUID) -> None:
-    """Revoke every active refresh token for the user.
+async def session_exists(
+    db: AsyncSession, session_id: uuid.UUID, user_id: uuid.UUID
+) -> bool:
+    """Return whether the access token's refresh row still exists.
 
-    Args:
-        db: Async SQLAlchemy session.
-        user_id: User whose refresh tokens are revoked.
+    Ignores ``revoked_at``: a normal renew sets it too, and other tabs keep using
+    their access token until it expires. Only revoking deletes the row.
     """
-    now = datetime.now(UTC)
-    await db.execute(
-        update(RefreshToken)
-        .where(
-            RefreshToken.user_id == user_id,
-            RefreshToken.revoked_at.is_(None),
+    found = await db.scalar(
+        select(RefreshToken.id).where(
+            RefreshToken.id == session_id, RefreshToken.user_id == user_id
         )
-        .values(revoked_at=now)
     )
-    await db.commit()
+    return found is not None
 
 
-async def renew_with_lock(raw_refresh: str) -> RenewResult:
+async def lock_user(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Serialize login, renew and revoke for one user until the transaction ends.
+
+    Take this before touching ``refresh_tokens``.
+    """
+    await db.execute(select(User.id).where(User.id == user_id).with_for_update())
+
+
+async def revoke_all_for_user(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """End every session of the user. The caller commits.
+
+    Refresh rows are deleted, not marked revoked: access tokens are valid while
+    their row exists, and a leftover row would look like a reused token.
+    """
+    # A separate statement, so the DELETE sees rows committed while we waited.
+    await lock_user(db, user_id)
+    await db.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
+
+
+async def renew_with_lock(
+    raw_refresh: str, *, expected_user_id: uuid.UUID | None = None
+) -> RenewResult:
     """Renew session using ``SELECT … FOR UPDATE`` on the refresh hash.
 
     Uses a **dedicated** session/transaction (not the request-scoped ``get_db``)
     so concurrent workers serialize on the same ``token_hash`` row lock even
-    when each request has its own SQLAlchemy session.
+    when each request has its own SQLAlchemy session. The caller must not hold a
+    connection of its own, or concurrent renews can exhaust the pool.
 
     Spec algorithm:
     - Active row → rotate (revoke + insert); return new refresh + csrf.
@@ -123,6 +146,7 @@ async def renew_with_lock(raw_refresh: str) -> RenewResult:
 
     Args:
         raw_refresh: Plaintext refresh cookie value.
+        expected_user_id: Reject a cookie that belongs to anyone else.
 
     Returns:
         ``RenewResult`` describing rotation, access-only, or rejection.
@@ -134,14 +158,21 @@ async def renew_with_lock(raw_refresh: str) -> RenewResult:
 
     # begin() commits on success / rolls back on error; FOR UPDATE holds until then.
     async with AsyncSessionLocal() as db, db.begin():
+        owner_id = await get_user_id_for_refresh(db, raw_refresh)
+        if owner_id is None or expected_user_id not in (None, owner_id):
+            return RenewResult(outcome=RenewOutcome.REJECTED)
+        await lock_user(db, owner_id)
+
         result = await db.execute(
             select(RefreshToken)
             .where(RefreshToken.token_hash == token_h)
             .with_for_update()
+            # Loaded above, before the lock: read it again.
+            .execution_options(populate_existing=True)
         )
         row = result.scalar_one_or_none()
 
-        # Unknown token (never issued, or purged).
+        # Deleted by a revoke while we waited for the lock.
         if row is None:
             return RenewResult(outcome=RenewOutcome.REJECTED)
 
@@ -157,8 +188,10 @@ async def renew_with_lock(raw_refresh: str) -> RenewResult:
             row.revoked_at = now
             new_raw = generate_opaque_token()
             csrf = generate_opaque_token()
+            successor_id = uuid.uuid4()
             db.add(
                 RefreshToken(
+                    id=successor_id,
                     user_id=row.user_id,
                     token_hash=hash_token(new_raw),
                     expires_at=now + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
@@ -167,6 +200,7 @@ async def renew_with_lock(raw_refresh: str) -> RenewResult:
             return RenewResult(
                 outcome=RenewOutcome.ROTATED,
                 user_id=row.user_id,
+                session_id=successor_id,
                 raw_refresh=new_raw,
                 raw_csrf=csrf,
             )
@@ -192,19 +226,13 @@ async def renew_with_lock(raw_refresh: str) -> RenewResult:
             return RenewResult(
                 outcome=RenewOutcome.ACCESS_ONLY,
                 user_id=row.user_id,
+                session_id=row.id,
             )
 
         # Past grace + still has active refresh: reuse detection / theft.
-        # Kill every active refresh so both attacker and victim must re-login.
+        # Kill every token so both attacker and victim must re-login.
         if has_active:
-            await db.execute(
-                update(RefreshToken)
-                .where(
-                    RefreshToken.user_id == row.user_id,
-                    RefreshToken.revoked_at.is_(None),
-                )
-                .values(revoked_at=now)
-            )
+            await revoke_all_for_user(db, row.user_id)
 
         # No active peer (e.g. after logout) or theft path above → reject.
         return RenewResult(outcome=RenewOutcome.REJECTED)

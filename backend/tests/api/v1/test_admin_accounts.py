@@ -342,6 +342,7 @@ def test_teacher_must_change_password_gate(
         json={"old_password": initial_password, "new_password": "password2"},
     )
     assert changed.status_code == 200
+    teacher_bearer = bearer_from(changed)  # the old one is revoked
 
     monkeypatch.setattr(yaml_config, "SUPER_ADMIN_ACCOUNTS", ["admin", "gated"])
     allowed = elevated_client.post(
