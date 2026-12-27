@@ -176,3 +176,17 @@ async def course_api_key(
         course_id=course_id,
         topic_id=topic_id,
     )
+
+
+# Shown only to the user whose own key ran out of credit. Everyone else gets the
+# generic unavailable copy, because server credit is an operator concern.
+CREDITS_EXHAUSTED_DETAIL = "AI credits insufficient"
+
+
+def uses_own_key(api_key: str, user_id: uuid.UUID) -> bool:
+    """True when this call is billed to ``user_id``'s own key."""
+    return (
+        isinstance(api_key, AttributedKey)
+        and api_key.source == "teacher"
+        and api_key.teacher_id == user_id
+    )

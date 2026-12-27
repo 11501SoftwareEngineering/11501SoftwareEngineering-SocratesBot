@@ -44,9 +44,11 @@ from app.services.model_client import (
     OpenAIChatClient,
 )
 from app.services.teacher_ai_settings import (
+    CREDITS_EXHAUSTED_DETAIL,
     course_api_key,
     effective_default_model,
     openrouter_api_key,
+    uses_own_key,
 )
 from app.services.teacher_input import topic_issue, topic_issue_message
 from app.services.topics import get_instructed_topic
@@ -152,7 +154,7 @@ _SETUP_WARNING = (
 )
 
 
-def _model_failure(exc: ModelCallError) -> HTTPException:
+def _model_failure(exc: ModelCallError, *, own_key: bool = False) -> HTTPException:
     if isinstance(exc, ModelTimeoutError):
         return HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
@@ -160,6 +162,11 @@ def _model_failure(exc: ModelCallError) -> HTTPException:
                 "Course setup took too long and was stopped. "
                 "Your input was kept; try again or shorten the description."
             ),
+        )
+    if own_key and exc.status_code == 402:
+        return HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=CREDITS_EXHAUSTED_DETAIL,
         )
     code = (
         status.HTTP_503_SERVICE_UNAVAILABLE
@@ -170,7 +177,12 @@ def _model_failure(exc: ModelCallError) -> HTTPException:
 
 
 async def _model_json(
-    model_id: str, prompt: PromptDefinition, material: str, api_key: str
+    model_id: str,
+    prompt: PromptDefinition,
+    material: str,
+    api_key: str,
+    *,
+    own_key: bool = False,
 ) -> dict:
     try:
         return await OpenAIChatClient().complete_opening(
@@ -181,7 +193,7 @@ async def _model_json(
             max_tokens=prompt.max_output_tokens,
         )
     except ModelCallError as exc:
-        raise _model_failure(exc) from None
+        raise _model_failure(exc, own_key=own_key) from None
 
 
 def _validated[Parsed: (GeneratedInquiry, OpeningMessageDraft, DesignOutput)](
@@ -198,7 +210,12 @@ def _validated[Parsed: (GeneratedInquiry, OpeningMessageDraft, DesignOutput)](
 
 
 async def _design_json(
-    model_id: str, prompt: PromptDefinition, material: str, api_key: str
+    model_id: str,
+    prompt: PromptDefinition,
+    material: str,
+    api_key: str,
+    *,
+    own_key: bool = False,
 ) -> dict:
     try:
         return await OpenAIChatClient().complete_design(
@@ -209,7 +226,7 @@ async def _design_json(
             max_tokens=prompt.max_output_tokens,
         )
     except ModelCallError as exc:
-        raise _model_failure(exc) from None
+        raise _model_failure(exc, own_key=own_key) from None
 
 
 def _design_material(
@@ -254,6 +271,7 @@ async def _design(
     age_band: str | None,
     max_turns: int | None,
     language: str,
+    own_key: bool = False,
 ) -> tuple[GeneratedInquiry, InquiryFeedback]:
     """Run Stage 1 and return the eight fields with the model's feedback.
 
@@ -265,7 +283,8 @@ async def _design(
             placeholder; 502, 503, or 504 when the model call fails.
     """
     result = _validated(
-        await _design_json(model_id, prompt, material, api_key), DesignOutput
+        await _design_json(model_id, prompt, material, api_key, own_key=own_key),
+        DesignOutput,
     )
     if result.input_check.status == "needs_revision":
         raise HTTPException(
@@ -366,6 +385,7 @@ async def create_inquiry_topic(
         age_band=payload.age_band,
         max_turns=payload.max_turns,
         language=language,
+        own_key=uses_own_key(api_key, user.id),
     )
     try:
         topic = await topic_crud.create_topic(
@@ -566,6 +586,7 @@ async def generate_inquiry(
         age_band=payload.age_band,
         max_turns=payload.max_turns,
         language=payload.content_language,
+        own_key=uses_own_key(api_key, teacher.id),
     )
     return _suggestion(
         topic, generated, catalog.model_id, feedback, payload.content_language
@@ -604,6 +625,7 @@ async def refine_inquiry(
         age_band=payload.setup.age_band,
         max_turns=payload.setup.max_turns,
         language=language,
+        own_key=uses_own_key(api_key, teacher.id),
     )
     return _suggestion(topic, generated, topic.model_id, feedback, language)
 
@@ -642,6 +664,7 @@ async def opening_message(
             f"opening_message: {draft.opening_message}"
         ),
         api_key,
+        own_key=uses_own_key(api_key, teacher.id),
     )
     generated = _validated(raw, OpeningMessageDraft)
     try:

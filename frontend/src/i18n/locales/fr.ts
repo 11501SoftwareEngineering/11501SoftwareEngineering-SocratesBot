@@ -120,6 +120,8 @@ export default {
       invalidLanguage: 'Paramètre de langue invalide',
       csrf: 'Problème avec votre session. Reconnectez-vous.',
       adminRequired: 'Réservé aux administrateurs',
+      aiCreditsInsufficient:
+        'Le crédit IA est épuisé. Vérifiez que votre clé API dispose encore de crédit, puis réessayez.',
       teacherRequired: 'Réservé aux enseignants',
       studentRequired: 'Réservé aux élèves',
       instructorRequired: 'Vous n’enseignez pas dans ce cours',
@@ -472,6 +474,7 @@ export default {
       },
       reasons: {
         http: 'HTTP {code}',
+        insufficientCredits: 'Crédit épuisé (HTTP 402)',
         timeout: 'Délai dépassé',
         transport_error: 'Échec de connexion',
         cancelled: 'Interrompu',

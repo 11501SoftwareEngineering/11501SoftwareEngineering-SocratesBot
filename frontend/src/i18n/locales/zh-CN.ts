@@ -119,6 +119,7 @@ export default {
       invalidLanguage: '语言设置不正确',
       csrf: '登录状态异常，请重新登录',
       adminRequired: '只有管理员可以使用这个功能',
+      aiCreditsInsufficient: 'AI 额度不足，请确认你的 API key 还有额度后再试',
       teacherRequired: '只有老师可以使用这个功能',
       studentRequired: '只有学生可以使用这个功能',
       instructorRequired: '你不是这门课的授课老师',
@@ -458,6 +459,7 @@ export default {
       },
       reasons: {
         http: 'HTTP {code}',
+        insufficientCredits: '额度不足（HTTP 402）',
         timeout: '超时',
         transport_error: '连接失败',
         cancelled: '已中断',

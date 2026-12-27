@@ -37,7 +37,11 @@ from app.services.model_client import (
     ModelTimeoutError,
     OpenAIChatClient,
 )
-from app.services.teacher_ai_settings import course_api_key
+from app.services.teacher_ai_settings import (
+    CREDITS_EXHAUSTED_DETAIL,
+    course_api_key,
+    uses_own_key,
+)
 from app.services.token_budget import (
     UnsupportedModelTokenizerError,
     estimate_total_request_tokens,
@@ -111,7 +115,7 @@ async def discuss(
             api_key=api_key,
         )
     except ModelCallError as exc:
-        raise _model_failure(exc) from None
+        raise _model_failure(exc, own_key=uses_own_key(api_key, teacher.id)) from None
     reply, instruction = _validated(raw, language)
     return {
         "version": version,
@@ -219,11 +223,16 @@ def _validated(raw: dict, language: str) -> tuple[str, str | None]:
     return reply, instruction or None
 
 
-def _model_failure(exc: ModelCallError) -> HTTPException:
+def _model_failure(exc: ModelCallError, *, own_key: bool = False) -> HTTPException:
     if isinstance(exc, ModelTimeoutError):
         return HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
             detail="Summary discussion took too long and was stopped",
+        )
+    if own_key and exc.status_code == 402:
+        return HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=CREDITS_EXHAUSTED_DETAIL,
         )
     code = (
         status.HTTP_503_SERVICE_UNAVAILABLE

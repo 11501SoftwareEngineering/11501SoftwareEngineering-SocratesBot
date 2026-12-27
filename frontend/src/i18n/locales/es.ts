@@ -121,6 +121,8 @@ export default {
       invalidLanguage: 'Idioma no válido',
       csrf: 'Tu sesión no es válida. Vuelve a iniciar sesión.',
       adminRequired: 'Solo los administradores pueden usar esta función',
+      aiCreditsInsufficient:
+        'Los créditos de IA se agotaron. Revisa que tu clave de API tenga crédito y vuelve a intentarlo.',
       teacherRequired: 'Solo los docentes pueden usar esta función',
       studentRequired: 'Solo los estudiantes pueden usar esta función',
       instructorRequired: 'No eres docente de este curso',
@@ -473,6 +475,7 @@ export default {
       },
       reasons: {
         http: 'HTTP {code}',
+        insufficientCredits: 'Sin crédito (HTTP 402)',
         timeout: 'Tiempo agotado',
         transport_error: 'Fallo de conexión',
         cancelled: 'Interrumpido',

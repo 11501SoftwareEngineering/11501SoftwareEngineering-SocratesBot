@@ -855,6 +855,8 @@ Inconclusive reports retain the full report structure, with `evidence_status=ins
 
 課程擁有者的個人 key 優先，無個人 key 才使用單一伺服器 `OPENAI_API_KEY`；助教／學生觸發不改變付費者。無法解密或個人 key 呼叫失敗不轉用伺服器額度。憑證不寫入報告、來源快照或摘要 JSON。伺服器憑證可設定 key 輪替池，老師 key 不會改用伺服器額度；沒有新增前端欄位或端點。完整順序圖見 [AI backend contract](AI_BACKEND_CONTRACT.md#model-and-credential-routing-combined-chunk0708)。
 
+額度不足（供應商回 402）的文案只分對象：付費的是老師自己的 key 時，同步的題目 AI 設定（產生、修訂、開場白、建立）與摘要討論回 `502` 且 `detail` 為 `AI credits insufficient`，只有該老師本人會看到「額度不足」；學生、助教、伺服器 key 一律是一般的暫時無法使用文案。管理員在 `/admin/ai` 的事件列表看到「額度不足（HTTP 402）」。背景產生的摘要與報告失敗不另外區分原因。
+
 
 ## Stage3 原生整合與報告就緒條件
 

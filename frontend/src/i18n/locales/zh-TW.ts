@@ -124,6 +124,7 @@ export default {
       invalidLanguage: '語言設定不正確',
       csrf: '登入狀態異常，請重新登入',
       adminRequired: '只有管理員可以使用這個功能',
+      aiCreditsInsufficient: 'AI 額度不足，請確認你的 API key 還有額度後再試',
       teacherRequired: '只有老師可以使用這個功能',
       studentRequired: '只有學生可以使用這個功能',
       instructorRequired: '你不是這門課的授課老師',
@@ -463,6 +464,7 @@ export default {
       },
       reasons: {
         http: 'HTTP {code}',
+        insufficientCredits: '額度不足（HTTP 402）',
         timeout: '逾時',
         transport_error: '連線失敗',
         cancelled: '已中斷',

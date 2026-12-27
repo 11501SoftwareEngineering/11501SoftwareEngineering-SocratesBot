@@ -16,7 +16,9 @@ from app.core.config import settings
 from app.core.enums import UserRole
 from app.crud import course as course_crud
 from app.crud import topic as topic_crud
+from app.services.ai_usage import AttributedKey
 from app.services.model_client import ModelCallError, OpenAIChatClient
+from app.services.teacher_ai_settings import CREDITS_EXHAUSTED_DETAIL
 from tests.api.v1.conftest import (
     FakeStore,
     bearer_from,
@@ -684,6 +686,66 @@ def test_generate_maps_a_model_failure_and_leaves_the_topic(
     assert topic.inquiry_topic == "saved topic"
     recorded.assert_not_awaited()
     course_route_db.add.assert_not_called()
+
+
+def _out_of_credit_on_key(
+    monkeypatch: pytest.MonkeyPatch, *, owner_id, source: str
+) -> None:
+    key = AttributedKey(KEY, owner_id, source)
+    monkeypatch.setattr(
+        "app.services.inquiry.course_api_key", AsyncMock(return_value=key)
+    )
+
+    async def out_of_credit(
+        self, *, instructions: str, material: str, model: str | None = None, **_extra
+    ):
+        raise ModelCallError(402)
+
+    monkeypatch.setattr(OpenAIChatClient, "complete_design", out_of_credit)
+
+
+def test_owner_is_told_their_own_key_is_out_of_credit(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, teacher = _login(auth_client, store)
+    topic = _topic(inquiry_topic="saved topic", core_question="saved question")
+    _ready(monkeypatch, topic, instructor_id=teacher.id)
+    _out_of_credit_on_key(monkeypatch, owner_id=teacher.id, source="teacher")
+
+    response = auth_client.post(
+        f"/api/v1/topics/{topic.id}/setup/generate",
+        headers={"Authorization": bearer},
+        json=_GENERATE,
+    )
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == CREDITS_EXHAUSTED_DETAIL
+
+
+def test_ta_is_not_told_the_owner_key_is_out_of_credit(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer = _login_member(auth_client, store)
+    owner_id = uuid4()
+    topic = _topic(inquiry_topic="saved topic", core_question="saved question")
+    _ready(monkeypatch, topic, instructor_id=owner_id)
+    _as_member(monkeypatch, topic, role="TA", permissions=["edit_topics"])
+    _out_of_credit_on_key(monkeypatch, owner_id=owner_id, source="teacher")
+
+    response = auth_client.post(
+        f"/api/v1/topics/{topic.id}/setup/generate",
+        headers={"Authorization": bearer},
+        json=_GENERATE,
+    )
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Inquiry generation failed"
 
 
 def _catalog(monkeypatch: pytest.MonkeyPatch, *, is_ta: bool) -> None:
