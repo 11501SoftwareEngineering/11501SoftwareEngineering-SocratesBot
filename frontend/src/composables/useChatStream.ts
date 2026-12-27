@@ -18,6 +18,20 @@ export interface StreamDone extends LifecycleFields {
   goal_reached?: boolean
 }
 
+/**
+ * 回覆進行到哪個階段（progress 事件），在「…」旁邊顯示給學生看：
+ *   understanding 正在理解你的回答 → analyzing 正在分析 → planning 正在想下一個問題
+ * 階段只會往前走，也可能跳過（例如回答沒有理由就直接 planning，離題就直接出文字）。
+ */
+export type ReplyStage = 'understanding' | 'analyzing' | 'planning'
+const REPLY_STAGES: readonly string[] = ['understanding', 'analyzing', 'planning']
+
+export interface StreamHandlers {
+  onChunk: (chunk: string) => void
+  onDone?: (done: StreamDone) => void
+  onProgress?: (stage: ReplyStage) => void
+}
+
 /** 串流失敗時丟出的錯誤，格式模仿 axios，這樣 getApiErrorMessage 也能用 */
 export class StreamError extends Error {
   isAxiosError = true
@@ -26,6 +40,12 @@ export class StreamError extends Error {
     super(`Stream failed with status ${status}`)
     this.response = { status, data }
   }
+}
+
+/** error 事件的內容：串流開始後才失敗（模型失敗、生成中對話被改動…），後端沒有存這一回合 */
+interface StreamErrorEvent {
+  status?: number
+  detail?: unknown
 }
 
 /** 串流閒置上限：送出後或收到上一則事件後，超過這段時間都沒有新內容就中止（150 秒） */
@@ -46,9 +66,15 @@ export class StreamTimeoutError extends Error {
  * 瀏覽器原生的 EventSource 只支援 GET、也不能帶 Authorization header，
  * 這個 API 是 POST + 需要帶 token，所以用 @microsoft/fetch-event-source。
  *
- * 事件格式：
- *   data: 文字片段             ← 一般訊息，逐段接起來
- *   event: done / data: {…}   ← 最後一個，帶 StreamDone（已用回合數、是否結束、是否詢問結束）
+ * 事件格式（送出後馬上開始，後端邊分析邊回報、邊生成邊送）：
+ *   event: progress / data: {"stage": …}  ← 目前進行到哪個階段（ReplyStage），還沒有文字時顯示
+ *   data: 文字片段                         ← 一般訊息，依序接起來就是整段回覆
+ *   event: done / data: {…}               ← 最後一個，回覆已存好，帶 StreamDone（已用回合數、是否結束、是否詢問結束）
+ *   event: error / data: {…}              ← 串流開始後才失敗（{ status, detail }，例如模型失敗 502、
+ *                                           超過上下文 413），這一回合沒有存；當成請求失敗丟出 StreamError，
+ *                                           呼叫端會拿掉這則回覆、讓學生重送
+ * 不用呼叫模型就能判斷的錯誤（找不到對話、回合用完、另一則回覆還在跑…）還是一般的 JSON 錯誤，在 onopen 處理。
+ * 沒收到 done 或 error 連線就結束（例如伺服器重啟）→ 丟出 502 的 StreamError。
  *
  * request_id：同一則回答重試時要沿用同一個，後端才不會重複扣回合。
  *
@@ -66,7 +92,7 @@ export function useChatStream() {
     sessionId: string,
     content: string,
     requestId: string,
-    handlers: { onChunk: (chunk: string) => void; onDone?: (done: StreamDone) => void },
+    handlers: StreamHandlers,
   ) {
     isStreaming.value = true
     try {
@@ -90,7 +116,7 @@ async function openStream(
   sessionId: string,
   content: string,
   requestId: string,
-  handlers: { onChunk: (chunk: string) => void; onDone?: (done: StreamDone) => void },
+  handlers: StreamHandlers,
 ) {
   const token = useAuthStore().token
   const controller = new AbortController()
@@ -135,6 +161,19 @@ async function openStream(
             controller.abort()
             return
           }
+          if (event.event === 'error') {
+            clearIdleTimer()
+            const data = parseErrorEvent(event.data)
+            // 在這裡丟出會經過 onerror，fetchEventSource 停止並把錯誤交給呼叫端
+            throw new StreamError(data.status ?? 500, { detail: data.detail })
+          }
+          if (event.event === 'progress') {
+            const stage = parseStage(event.data)
+            if (stage) handlers.onProgress?.(stage)
+            return
+          }
+          // 不認得的具名事件先忽略，不要當成回覆文字
+          if (event.event && event.event !== 'message') return
           handlers.onChunk(event.data)
         },
         onerror(err) {
@@ -156,5 +195,26 @@ async function openStream(
     throw err
   } finally {
     clearIdleTimer()
+  }
+}
+
+/** progress 事件的階段；不認得的階段（之後後端新增的）就忽略 */
+function parseStage(data: string): ReplyStage | null {
+  try {
+    const parsed: unknown = JSON.parse(data)
+    const stage =
+      parsed && typeof parsed === 'object' ? (parsed as { stage?: unknown }).stage : null
+    return typeof stage === 'string' && REPLY_STAGES.includes(stage) ? (stage as ReplyStage) : null
+  } catch {
+    return null
+  }
+}
+
+function parseErrorEvent(data: string): StreamErrorEvent {
+  try {
+    const parsed: unknown = JSON.parse(data)
+    return parsed && typeof parsed === 'object' ? (parsed as StreamErrorEvent) : {}
+  } catch {
+    return {}
   }
 }

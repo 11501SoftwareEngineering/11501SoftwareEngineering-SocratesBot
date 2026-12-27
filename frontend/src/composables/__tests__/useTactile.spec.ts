@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
 import {
+  followChatToEnd,
   playSendEffect,
   popIcon,
   popIn,
@@ -189,5 +190,83 @@ describe('scrollChatToEnd', () => {
     document.body.style.overflow = ''
     await Promise.resolve()
     expect(root.scrollTop).toBe(1500)
+  })
+
+  describe('followChatToEnd', () => {
+    function openChat() {
+      const root = fakePage()
+      const anchor = document.body.appendChild(document.createElement('div'))
+      scrollChatToEnd(anchor)
+      const userScrollsTo = (top: number) => {
+        root.scrollTop = top
+        window.dispatchEvent(new Event('scroll'))
+      }
+      return { root, anchor, userScrollsTo }
+    }
+
+    it('停在最底時跟著新內容捲', () => {
+      const { root, anchor } = openChat()
+      Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 1900 })
+      root.scrollTop = 1400
+      window.dispatchEvent(new Event('scroll'))
+      Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 2000 })
+      followChatToEnd(anchor)
+      expect(root.scrollTop).toBe(1500)
+    })
+
+    it('使用者往上捲之後不拉回底部，只捲一點點也一樣', () => {
+      const { root, anchor, userScrollsTo } = openChat()
+      userScrollsTo(1490)
+      followChatToEnd(anchor)
+      expect(root.scrollTop).toBe(1490)
+      userScrollsTo(600)
+      followChatToEnd(anchor)
+      expect(root.scrollTop).toBe(600)
+    })
+
+    it('scroll 事件還沒發出來就更新內容，也不拉回', () => {
+      const { root, anchor } = openChat()
+      root.scrollTop = 900
+      followChatToEnd(anchor)
+      expect(root.scrollTop).toBe(900)
+    })
+
+    it('自己捲回最底後繼續跟', () => {
+      const { root, anchor, userScrollsTo } = openChat()
+      userScrollsTo(600)
+      userScrollsTo(1000)
+      followChatToEnd(anchor)
+      expect(root.scrollTop).toBe(1000)
+      userScrollsTo(1480)
+      followChatToEnd(anchor)
+      expect(root.scrollTop).toBe(1500)
+    })
+
+    it('送出新訊息（scrollChatToEnd）一定捲到底，之後繼續跟', () => {
+      const { root, anchor, userScrollsTo } = openChat()
+      userScrollsTo(600)
+      scrollChatToEnd(anchor)
+      expect(root.scrollTop).toBe(1500)
+      followChatToEnd(anchor)
+      expect(root.scrollTop).toBe(1500)
+    })
+
+    it('平滑捲動途中往上捲：之後的補捲取消', () => {
+      vi.useFakeTimers()
+      vi.stubGlobal('matchMedia', () => ({ matches: false }))
+      const scrollTo = vi.fn<(options: ScrollToOptions) => void>()
+      vi.stubGlobal('scrollTo', scrollTo)
+      const { root, anchor, userScrollsTo } = openChat()
+      userScrollsTo(500)
+      scrollChatToEnd(anchor)
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+      userScrollsTo(700)
+      userScrollsTo(650)
+      vi.advanceTimersByTime(1000)
+      followChatToEnd(anchor)
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+      expect(root.scrollTop).toBe(650)
+      vi.useRealTimers()
+    })
   })
 })

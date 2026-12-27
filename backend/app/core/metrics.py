@@ -23,6 +23,12 @@ Also on the default registry (app/core/presence.py):
                  read from Redis, so every worker reports the same value
                  (use max() in Grafana)
 
+From ``record_stream_failure``:
+  stream_failures_total{handler, method, status}
+                 SSE replies that failed after the response started. Their HTTP
+                 status is already 200, so http_requests_total counts them as
+                 200; ``status`` here is the one in the ``error`` event.
+
 Counters live in this process: fine for the single ``fastapi run`` worker in
 backend/Dockerfile. With ``--workers`` > 1 each worker would answer with its
 own numbers, and prometheus_client's multiprocess mode drops exemplars.
@@ -35,7 +41,8 @@ import re
 
 from fastapi import FastAPI, Request, Response
 from opentelemetry import trace
-from prometheus_client import REGISTRY, Histogram
+from opentelemetry.trace import StatusCode
+from prometheus_client import REGISTRY, Counter, Histogram
 from prometheus_client.exposition import choose_encoder
 from prometheus_fastapi_instrumentator import Instrumentator, metrics
 
@@ -59,6 +66,27 @@ LATENCY = Histogram(
     labelnames=("method", "handler"),
     buckets=LATENCY_BUCKETS,
 )
+
+
+STREAM_FAILURES = Counter(
+    "stream_failures_total",
+    "Streamed responses that failed after the 200 status was sent, "
+    "by the status reported in the stream.",
+    labelnames=("handler", "method", "status"),
+)
+
+
+def record_stream_failure(handler: str, method: str, status: int) -> None:
+    """Count a failure inside a stream; a 5xx also marks the request's span.
+
+    Call it in the request's own context, so the current span is the request's.
+    The span may have ended already if the client disconnected.
+    """
+    STREAM_FAILURES.labels(handler, method, str(status)).inc()
+    span = trace.get_current_span()
+    if status >= 500 and span.is_recording():
+        span.set_status(StatusCode.ERROR)
+        span.set_attribute("error.type", str(status))
 
 
 def observe_latency(info: metrics.Info) -> None:
