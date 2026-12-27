@@ -7,6 +7,10 @@ updates:
     # Skip versions published in the last week; security updates are not delayed.
     cooldown:
       default-days: 7
+    # Upgrade major versions manually; security updates are not ignored.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       backend-production:
         dependency-type: production
@@ -19,6 +23,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       frontend-production:
         dependency-type: production
@@ -31,6 +38,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       # CodeQL init/analyze must share one action version in the same workflow.
       codeql-action:
