@@ -170,6 +170,7 @@ export default {
       staffRequired: 'Only teachers or TAs can use this',
       staffCannotLeave: "Teachers and TAs can't leave a course this way",
       tooManyLogins: 'Too many login attempts. Please try again later.',
+      tooManyAiRequests: 'Too many requests. Please try again later.',
       topicInSummary: 'This activity is already in the summary stage',
       topicNotInSetup: "This activity is published; its setup can't be changed",
       topicInSetup: 'This activity is still being set up',

@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ActiveUser, TeacherUser, get_db
+from app.api.deps import ActiveUser, TeacherUser, get_db, limit_teacher_ai
 from app.api.openapi_responses import (
     INQUIRY_GENERATE_RESPONSES,
     INQUIRY_MODEL_LIST_RESPONSES,
@@ -79,6 +79,7 @@ async def save_inquiry_setup(
     response_model=InquirySetupResponse,
     response_model_exclude_none=True,
     responses=INQUIRY_SUGGEST_RESPONSES,
+    dependencies=[Depends(limit_teacher_ai)],
 )
 async def generate_inquiry(
     topicId: UUID,
@@ -95,6 +96,7 @@ async def generate_inquiry(
     response_model=InquirySetupResponse,
     response_model_exclude_none=True,
     responses=INQUIRY_SUGGEST_RESPONSES,
+    dependencies=[Depends(limit_teacher_ai)],
 )
 async def refine_inquiry(
     topicId: UUID,
@@ -110,6 +112,7 @@ async def refine_inquiry(
     "/topics/{topicId}/setup/opening-message",
     response_model=OpeningMessageResponse,
     responses=INQUIRY_GENERATE_RESPONSES,
+    dependencies=[Depends(limit_teacher_ai)],
 )
 async def opening_message(
     topicId: UUID,

@@ -7,8 +7,12 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ActiveUser, TeacherUser, get_db
-from app.api.openapi_responses import SUMMARY_PUBLISH_RESPONSES, json_detail_example
+from app.api.deps import ActiveUser, TeacherUser, get_db, limit_teacher_ai
+from app.api.openapi_responses import (
+    SUMMARY_PUBLISH_RESPONSES,
+    TEACHER_AI_RATE_LIMITED_RESPONSE,
+    json_detail_example,
+)
 from app.schemas.summary import (
     ConversationStatusResponse,
     EndConversationRequest,
@@ -93,6 +97,7 @@ async def start_summary(
 
 @router.post(
     "/topics/{topicId}/summary/discuss",
+    dependencies=[Depends(limit_teacher_ai)],
     responses={
         400: json_detail_example(
             "Topic is not in the summary stage.",
@@ -107,6 +112,7 @@ async def start_summary(
             "The latest turn alone exceeds the model budget.",
             "Summary discussion exceeds the model budget",
         ),
+        429: TEACHER_AI_RATE_LIMITED_RESPONSE,
         502: json_detail_example(
             "Provider output invalid.", "Summary discussion failed"
         ),

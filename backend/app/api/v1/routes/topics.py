@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ActiveUser, get_db
+from app.api.deps import ActiveUser, get_db, limit_teacher_ai
 from app.api.openapi_responses import (
     COURSE_TOPIC_LIST_RESPONSES,
     SESSION_ENTRY_RESPONSES,
@@ -50,6 +50,7 @@ async def list_course_topics(
     response_model=CreatedInquiryResponse,
     response_model_exclude_none=True,
     responses=TOPIC_CREATE_RESPONSES,
+    dependencies=[Depends(limit_teacher_ai)],
 )
 async def create_topic(
     courseId: UUID,

@@ -175,6 +175,7 @@ export default {
       staffRequired: 'Nur für Lehrkräfte und Tutoren',
       staffCannotLeave: 'Lehrkräfte und Tutoren können einen Kurs nicht auf diese Weise verlassen',
       tooManyLogins: 'Zu viele Anmeldeversuche. Bitte später erneut versuchen.',
+      tooManyAiRequests: 'Zu viele Anfragen. Bitte später erneut versuchen.',
       topicInSummary: 'Diese Aktivität ist bereits in der Zusammenfassungsphase',
       topicNotInSetup:
         'Diese Aktivität ist veröffentlicht; die Einrichtung kann nicht mehr geändert werden',
