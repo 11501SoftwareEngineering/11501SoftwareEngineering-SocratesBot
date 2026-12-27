@@ -5,7 +5,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PerspectiveView from '../PerspectiveView.vue'
 import TabNav from '@/components/common/TabNav.vue'
 import { coursesApi, type TaPermission } from '@/api/courses'
-import { summariesApi } from '@/api/summaries'
+import { summariesApi, type TeacherSummaryResponse } from '@/api/summaries'
 import { topicsApi } from '@/api/topics'
 
 vi.mock('@/api/courses', async (importOriginal) => {
@@ -52,7 +52,11 @@ const ALL_PERMISSIONS: TaPermission[] = [
   'view_members',
 ]
 
-async function mountAs(role: 'teacher' | 'ta', permissions: TaPermission[] = []) {
+async function mountAs(
+  role: 'teacher' | 'ta',
+  permissions: TaPermission[] = [],
+  topicStatus: TeacherSummaryResponse['topic_status'] = 'summary',
+) {
   vi.mocked(coursesApi.topics).mockResolvedValue({
     course_id: 'c1',
     name: '哲學概論',
@@ -62,7 +66,7 @@ async function mountAs(role: 'teacher' | 'ta', permissions: TaPermission[] = [])
     topics: [],
   })
   vi.mocked(summariesApi.get).mockResolvedValue({
-    topic_status: 'summary',
+    topic_status: topicStatus,
     published_version: null,
     summary: null,
     preparation_status: null,
@@ -96,12 +100,12 @@ async function mountAs(role: 'teacher' | 'ta', permissions: TaPermission[] = [])
   return wrapper
 }
 
-describe('PerspectiveView access by role', () => {
-  afterEach(() => {
-    document.body.innerHTML = ''
-    vi.clearAllMocks()
-  })
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.clearAllMocks()
+})
 
+describe('PerspectiveView access by role', () => {
   it('teacher loads the class summary and reports without the assistant notice', async () => {
     const wrapper = await mountAs('teacher')
     expect(summariesApi.get).toHaveBeenCalledWith('t1')
@@ -140,6 +144,21 @@ describe('PerspectiveView access by role', () => {
       .findAll('button')
       .filter((b) => b.attributes('data-tab-key') === undefined && b.text().includes('摘要'))
     expect(summaryButtons).toHaveLength(0)
+    wrapper.unmount()
+  })
+})
+
+describe('PerspectiveView empty summary copy', () => {
+  it('draft activity does not claim the dialogue has ended', async () => {
+    const wrapper = await mountAs('teacher', [], 'setup')
+    expect(wrapper.text()).toContain('學生探究告一段落後')
+    expect(wrapper.text()).not.toContain('對話已經結束')
+    wrapper.unmount()
+  })
+
+  it('closed activity says the dialogue has ended', async () => {
+    const wrapper = await mountAs('teacher')
+    expect(wrapper.text()).toContain('對話已經結束')
     wrapper.unmount()
   })
 })
