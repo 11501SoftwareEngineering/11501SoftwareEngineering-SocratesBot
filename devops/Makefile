@@ -6,7 +6,7 @@ SHELL := /bin/bash
 export COMPOSE_IGNORE_ORPHANS := 1
 
 .PHONY: deploy
-deploy: prod-check db-prod frontend-prod-build backend-prod-deploy monitoring-prod nginx-prod prod-status
+deploy: prod-check db-prod frontend-prod-build backend-prod-deploy nginx-prod monitoring-prod prod-status
 
 .PHONY: prod-check
 prod-check: prod/db_default_user_password.txt ../backend/.env prod/monitoring.env
@@ -103,7 +103,11 @@ nginx-prod-down:
 .PHONY: prod-status
 prod-status:
 	docker ps --filter network=db-network-prod --format 'table {{.Names}}\t{{.Status}}'
-	for i in 1 2 3 4 5; do docker exec socrates-nginx wget -q -O /dev/null http://127.0.0.1/ && docker exec socrates-nginx wget -q -O /dev/null http://127.0.0.1/api/v1/health && exit 0; sleep 2; done; exit 1
+	for i in 1 2 3 4 5; do \
+	  docker exec socrates-nginx wget -q -O /dev/null --header='Host: squicrates.ntnu.cc' http://127.0.0.1/ && \
+	  docker exec socrates-nginx wget -q -O /dev/null --header='Host: squicrates.ntnu.cc' http://127.0.0.1/api/v1/health && exit 0; \
+	  sleep 2; \
+	done; exit 1
 	@if [ -n "$$(docker ps -q --filter network=db-network-prod --filter status=restarting)" ]; then echo "[error] 有容器在 Restarting，請看 docker logs" >&2; exit 1; fi
 
 # ---------------------------------------------------------------------------
