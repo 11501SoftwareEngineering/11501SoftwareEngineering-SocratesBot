@@ -11,6 +11,7 @@ from app.models.report_attempt import ReportAttempt
 from app.models.session import Session
 from app.services import dialogue, report_runner
 from tests.integration.test_session_crud import create_course_and_topic, session_test_db
+from tests.unit.test_dialogue_turn import _ready_progress
 
 pytestmark = pytest.mark.integration
 
@@ -22,7 +23,11 @@ def test_finish_persists_one_pending_report_and_preserves_goal(monkeypatch):
     async def run():
         async with session_test_db() as db:
             course, topic = await create_course_and_topic(db, stage="conversation")
-            session = Session(topic_id=topic.id, user_id=course.created_by)
+            session = Session(
+                topic_id=topic.id,
+                user_id=course.created_by,
+                generation_meta={"progress": _ready_progress()},
+            )
             db.add(session)
             await db.flush()
             for _ in range(3):

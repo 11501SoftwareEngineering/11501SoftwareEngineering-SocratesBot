@@ -94,6 +94,7 @@ export default {
     notFound: 'Página no encontrada',
   },
   errors: {
+    maxChars: 'Reduce el texto a {max} caracteres como máximo.',
     generic: 'Algo salió mal. Inténtalo más tarde.',
     network:
       'No se puede conectar con el servidor. Revisa tu conexión de red e inténtalo de nuevo.',
@@ -178,6 +179,10 @@ export default {
       turnCapReached: 'Ya usaste todos los turnos',
       dialogueEnded: 'Este diálogo ya terminó',
       finishTooEarly: 'Responde al menos 3 veces antes de terminar antes de tiempo',
+      inquiryMilestonesNotMet:
+        'Los cuatro hitos de indagación necesitan evidencia antes de finalizar.',
+      inquiryCoreNotReady:
+        'La pregunta central o su desafío aún necesita una respuesta fundamentada. Continúa el diálogo.',
       dialogueChanged: 'El diálogo acaba de cambiar. Recarga la página.',
       lookupClosed: 'El diálogo terminó; ya no puedes hacer consultas',
       lookupLimit: 'Ya usaste todas las consultas de este diálogo',
@@ -626,7 +631,7 @@ export default {
     university_plus: 'Universidad o más',
   },
   setupFields: {
-    topic: 'Tema',
+    topic: 'Título de la actividad',
     core_question: 'Pregunta central',
     inquiry_focus: 'Foco de indagación',
     background_info: 'Contexto',
@@ -771,6 +776,8 @@ export default {
     exportPdf: 'Exportar PDF',
     pdfFileName: 'Informe de indagación_{name}_{date}',
     pdfHeading: 'Informe de indagación de {name} · Exportado el {date}',
+    argumentOrganized: 'Postura resumida',
+    argumentLimitations: 'Limitaciones concretas y cuestiones pendientes',
     evidenceTagPartial: 'Evidencia parcial',
     evidenceTagInsufficient: 'Evidencia insuficiente',
     title: 'Informe de indagación',
@@ -826,7 +833,7 @@ export default {
     title: 'Configuración de la actividad',
     courseDescription: 'Descripción del curso',
     descriptionPlaceholder:
-      '¿Qué quieres que exploren? Por ejemplo: la unidad, el nivel de los estudiantes o el debate',
+      'Describe con detalle la situación, las opciones, sus consecuencias y la pregunta que quieres que explore el alumnado.\n\nEjemplo: El dilema del tranvía\nUn tranvía sin control se dirige hacia cinco trabajadores. Puedes accionar una palanca para desviarlo a otra vía donde hay un trabajador. No hay tiempo para avisarles.\n¿Accionarías la palanca? Pide al alumnado que valore si se justifica poner en peligro a una persona para salvar a cinco.',
     descriptionRequired: 'Escribe una descripción del curso',
     generating: 'La IA está preparando la configuración, espera un momento…',
     generate: 'Generar configuración',

@@ -93,6 +93,7 @@ export default {
     notFound: 'Page not found',
   },
   errors: {
+    maxChars: 'Shorten this field to {max} characters or fewer.',
     generic: 'Something went wrong. Please try again later.',
     network: 'Cannot connect to the server. Check your network connection and try again.',
     timeout: 'The server took too long to respond. Please try again later.',
@@ -175,6 +176,10 @@ export default {
       turnCapReached: "You've used all the turns",
       dialogueEnded: 'This dialogue has already ended',
       finishTooEarly: 'Answer at least 3 times before finishing early',
+      inquiryMilestonesNotMet:
+        'All four inquiry milestones need supporting evidence before ending.',
+      inquiryCoreNotReady:
+        'The core question or its related challenge still needs a supported response. Please continue.',
       dialogueChanged: 'The dialogue just changed. Please reload.',
       lookupClosed: 'The dialogue has ended, so lookups are closed',
       lookupLimit: "You've used all lookups for this dialogue",
@@ -622,7 +627,7 @@ export default {
     university_plus: 'University and above',
   },
   setupFields: {
-    topic: 'Topic',
+    topic: 'Activity title',
     core_question: 'Core question',
     inquiry_focus: 'Inquiry focus',
     background_info: 'Background',
@@ -765,6 +770,8 @@ export default {
     exportPdf: 'Export PDF',
     pdfFileName: 'Inquiry report_{name}_{date}',
     pdfHeading: 'Inquiry report for {name} · Exported {date}',
+    argumentOrganized: 'Argument summarized',
+    argumentLimitations: 'Specific limitations and open issues',
     evidenceTagPartial: 'Partial evidence',
     evidenceTagInsufficient: 'Insufficient evidence',
     title: 'Inquiry report',
@@ -820,7 +827,7 @@ export default {
     title: 'Activity settings',
     courseDescription: 'Course description',
     descriptionPlaceholder:
-      'What should students explore? For example: the unit, students’ level, or the issue to discuss',
+      'Describe the activity in detail. Include the situation, the choices, their consequences and the question you want students to explore.\n\nExample: The trolley problem\nA runaway trolley is heading toward five workers. You can pull a lever to divert it onto a track where one worker stands. There is no time to warn anyone.\nWould you pull the lever? Ask students to weigh saving more lives against putting one person in danger and explain what might change their choice.',
     descriptionRequired: 'Please enter a course description',
     generating: 'AI is preparing the activity settings, please wait…',
     generate: 'Generate settings',

@@ -93,6 +93,7 @@ export default {
     notFound: 'ページが見つかりません',
   },
   errors: {
+    maxChars: '{max} 文字以内にしてください。',
     generic: 'エラーが発生しました。しばらくしてからお試しください。',
     network: 'サーバーに接続できません。ネットワーク接続を確認して再度お試しください。',
     timeout: 'サーバーの応答に時間がかかりすぎています。しばらくしてからお試しください。',
@@ -173,6 +174,9 @@ export default {
       turnCapReached: '回答回数を使い切りました',
       dialogueEnded: 'この対話はすでに終わっています',
       finishTooEarly: '早めに終えるには3回以上回答してください',
+      inquiryMilestonesNotMet: '4つの探究項目すべてに有効な根拠が必要です。対話を続けてください。',
+      inquiryCoreNotReady:
+        '中心となる問いや関連する反論に、根拠のある応答がまだ必要です。対話を続けてください。',
       dialogueChanged: '対話が変更されました。再読み込みしてください',
       lookupClosed: '対話が終了したため、調べることはできません',
       lookupLimit: 'この対話で調べられる回数を使い切りました',
@@ -622,7 +626,7 @@ export default {
     university_plus: '大学以上',
   },
   setupFields: {
-    topic: 'テーマ',
+    topic: 'アクティビティ名',
     core_question: '中心となる問い',
     inquiry_focus: '探究のポイント',
     background_info: '背景情報',
@@ -764,6 +768,8 @@ export default {
     exportPdf: 'PDF に書き出す',
     pdfFileName: '探究結果レポート_{name}_{date}',
     pdfHeading: '{name} の探究結果レポート · 書き出し日 {date}',
+    argumentOrganized: '論点を整理済み',
+    argumentLimitations: '具体的な限界と確認したい点',
     evidenceTagPartial: '一部の証拠',
     evidenceTagInsufficient: '証拠不足',
     title: '探究レポート',
@@ -817,7 +823,8 @@ export default {
     confirmTitle: 'アクティビティ設定の確認',
     title: 'アクティビティ設定',
     courseDescription: 'コースの説明',
-    descriptionPlaceholder: '何を探究させたいですか？例：単元、生徒のレベル、話し合いたい論点',
+    descriptionPlaceholder:
+      '活動の設定をできるだけ詳しく書いてください。状況、選択肢、それぞれの結果、生徒に考えてほしい問いを具体的に示しましょう。\n\n例：トロッコ問題\n暴走するトロッコが作業員5人に向かっています。レバーを引くと別の線路に進みますが、そこには作業員が1人います。誰にも知らせる時間はありません。\nあなたならレバーを引きますか。5人を救うために1人を危険にさらすことについて、生徒に理由を挙げて考えてもらいましょう。',
     descriptionRequired: 'コースの説明を入力してください',
     generating: 'AI がアクティビティ設定を作成しています。お待ちください…',
     generate: '設定を作成',

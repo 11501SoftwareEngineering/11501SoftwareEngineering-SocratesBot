@@ -45,7 +45,7 @@ TEXTS = [
 
 
 def _pieces(raw: str, seed: int) -> list[str]:
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311 - repeatable test data
     pieces, start = [], 0
     while start < len(raw):
         size = rng.randint(1, 7)

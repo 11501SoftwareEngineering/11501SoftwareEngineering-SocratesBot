@@ -100,6 +100,8 @@ const API_ERROR_KEYS = new Map<string, string>([
   ['Class summary is not ready for discussion', 'discussionNotReady'],
   ['Dialogue has already ended', 'dialogueEnded'],
   ['Finish early requires three student answers', 'finishTooEarly'],
+  ['Inquiry milestones are not met', 'inquiryMilestonesNotMet'],
+  ['Inquiry core question is not resolved', 'inquiryCoreNotReady'],
   ['Dialogue is not report-eligible', 'sessionNotCompleted'],
   ['Dialogue changed while replying', 'dialogueChanged'],
   ['Dialogue is not accepting lookups', 'lookupClosed'],

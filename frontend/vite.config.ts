@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises'
 import path from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -32,8 +33,23 @@ function appVersion(): Plugin {
   }
 }
 
+function excludeMockWorker(): Plugin {
+  let mockBuild = false
+  return {
+    name: 'exclude-mock-worker',
+    apply: 'build',
+    configResolved(config) {
+      mockBuild = config.env.VITE_USE_MOCK === 'true'
+    },
+    async writeBundle(options) {
+      if (!mockBuild && options.dir)
+        await rm(path.join(options.dir, 'mockServiceWorker.js'), { force: true })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [vue(), appVersion()],
+  plugins: [vue(), appVersion(), excludeMockWorker()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

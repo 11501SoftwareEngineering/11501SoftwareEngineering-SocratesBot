@@ -148,7 +148,7 @@ describe('假後端（v0.2）', () => {
     expect((await call(path, { token: other.token })).res.status).toBe(404)
   })
 
-  it('結束規則：達成目標問學生、回答 3 次後可以提早結束、回合用完自動結束', async () => {
+  it('結束規則：達成目標問學生、四項有證據後可以提早結束、回合用完自動結束', async () => {
     const { token } = await login('s004')
     const { data: session } = await call('/topics/t-ai/sessions', { method: 'POST', token })
     const id = session.session_id
@@ -165,8 +165,8 @@ describe('假後端（v0.2）', () => {
       call(`/sessions/${id}/end`, { method: 'POST', token, body: JSON.stringify({ action }) })
 
     await send('短')
-    expect((await end('finish')).data.detail).toBe('Finish early requires three student answers')
-    expect((await end('complete')).data.detail).toBe('Inquiry goal is not met')
+    expect((await end('finish')).data.detail).toBe('Inquiry milestones are not met')
+    expect((await end('complete')).data.detail).toBe('Inquiry milestones are not met')
     await send('短')
     const third = await send('我覺得要看情況，因為說謊可能會破壞彼此的信任')
     expect(third).toMatchObject({
@@ -194,13 +194,38 @@ describe('假後端（v0.2）', () => {
     expect(report.report_status).toBe('processing')
   })
 
-  it('提早結束：沒達成目標也有報告，證據標成部分不足', async () => {
+  it('四項已達成且歷史目標為真，核心仍有缺口時拒絕提早結束', async () => {
+    const { token } = await login('s004')
+    const { data: session } = await call('/topics/t-ai/sessions', { method: 'POST', token })
+    const current = db.sessions.find((s) => s.id === session.session_id)!
+    for (let i = 0; i < 3; i += 1) {
+      current.messages.push({ id: `core-${i}`, sender: 'student', content: '回答', created_at: '' })
+    }
+    current.milestones_ready = true
+    current.core_ready = false
+    current.goal_reached = true
+    const history = await call(`/sessions/${current.id}/messages`, { token })
+    expect(history.data.can_finish_early).toBe(false)
+    for (const action of ['finish', 'complete']) {
+      const result = await call(`/sessions/${current.id}/end`, {
+        method: 'POST',
+        token,
+        body: JSON.stringify({ action }),
+      })
+      expect(result.res.status).toBe(409)
+      expect(result.data.detail).toBe('Inquiry core question is not resolved')
+    }
+  })
+
+  it('四項有證據後才可提早結束；未確認目標的報告仍誠實標示部分不足', async () => {
     const { token } = await login('s004')
     const { data: session } = await call('/topics/t-ai/sessions', { method: 'POST', token })
     const dbSession = db.sessions.find((s) => s.id === session.session_id)!
     for (let i = 0; i < 3; i += 1) {
       dbSession.messages.push({ id: `x${i}`, sender: 'student', content: '短', created_at: '' })
     }
+    dbSession.milestones_ready = true
+    dbSession.core_ready = true
     const { data } = await call(`/sessions/${session.session_id}/end`, {
       method: 'POST',
       token,

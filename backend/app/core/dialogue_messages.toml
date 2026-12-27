@@ -10,3 +10,8 @@ es = "Responde a la pregunta actual. También puedes explicar por qué respondis
 zh-TW = "判斷理由："
 en = "Reason: "
 es = "Motivo: "
+
+[turn_limit_reply]
+zh-TW = "本次對話已達回合上限。接下來會整理你已提出的主張與理由，尚未形成的部分會如實保留。"
+en = "This dialogue has reached its turn limit. Your expressed claims and reasons will be summarized, with any remaining gaps recorded honestly."
+es = "El diálogo ha llegado al límite de turnos. Se resumirán tus posturas y razones, conservando de forma fiel las limitaciones restantes."

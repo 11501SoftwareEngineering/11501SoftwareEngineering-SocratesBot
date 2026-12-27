@@ -989,3 +989,37 @@ def test_ta_permission_change_applies_to_the_next_setup_request(
     monkeypatch.setattr(course_crud, "get_ta_permissions", AsyncMock(return_value=[]))
 
     assert auth_client.get(url, headers=headers).status_code == 403
+
+
+def test_inquiry_input_lengths(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store)
+    topic = _topic()
+    _ready(monkeypatch, topic)
+    url = f"/api/v1/topics/{topic.id}/setup"
+    headers = {"Authorization": bearer}
+    response = auth_client.put(
+        url, headers=headers, json={"setup": {"age_band": "x" * 33}}
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["type"] == "string_too_long"
+    response = auth_client.put(
+        url, headers=headers, json={"setup": {}, "model_id": "x" * 129}
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["type"] == "string_too_long"
+    payload = {"age_band": "16-18", "max_turns": 10}
+    payload.update({"content_language": "zh-TW", "course_description": "course"})
+    payload["model_id"] = "x" * 129
+    response = auth_client.post(f"{url}/generate", headers=headers, json=payload)
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["type"] == "string_too_long"
+    from app.schemas.inquiry import GenerateInquiryRequest, InquiryInputFields
+
+    assert InquiryInputFields(age_band="x" * 32).age_band == "x" * 32
+    valid = GenerateInquiryRequest.model_validate({**payload, "model_id": "x" * 128})
+    assert valid.model_id == "x" * 128

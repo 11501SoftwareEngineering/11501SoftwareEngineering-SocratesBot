@@ -44,12 +44,29 @@ const queryClient = useQueryClient()
 
 const summary = computed(() => props.data.summary!)
 const text = ref('')
+const overview = ref('')
+const limit = 8000
+function revert() {
+  overview.value = summary.value.overview
+  text.value = summary.value.viewpoint_summary
+}
 watch(
-  () => summary.value.viewpoint_summary,
-  (value) => (text.value = value),
+  [
+    () => summary.value.summary_id,
+    () => summary.value.overview,
+    () => summary.value.viewpoint_summary,
+  ],
+  revert,
   { immediate: true },
 )
-const dirty = computed(() => text.value.trim() !== summary.value.viewpoint_summary)
+const dirty = computed(
+  () =>
+    overview.value.trim() !== summary.value.overview ||
+    text.value.trim() !== summary.value.viewpoint_summary,
+)
+const invalid = computed(() =>
+  [overview.value, text.value].some((value) => !value.trim() || value.length > limit),
+)
 
 const STATUS_TONE: Record<SummaryStatus, 'primary' | 'secondary'> = {
   draft: 'secondary',
@@ -63,7 +80,7 @@ function refresh() {
   void queryClient.invalidateQueries({ queryKey: ['topics', props.topicId, 'summary'] })
   void queryClient.invalidateQueries({ queryKey: summaryKeys.reports(props.topicId) })
 }
-const payload = () => ({ overview: summary.value.overview, viewpoint_summary: text.value.trim() })
+const payload = () => ({ overview: overview.value.trim(), viewpoint_summary: text.value.trim() })
 const onError = (fallback: string) => (err: unknown) =>
   (error.value = getApiErrorMessage(err, fallback))
 
@@ -99,11 +116,16 @@ const reviewed = computed(
   () => !dirty.value && ['reviewed', 'published'].includes(summary.value.summary_status),
 )
 function toggleReviewed(value: boolean) {
+  if (invalid.value) return
   if (value) review.mutate()
   else if (summary.value.summary_status === 'reviewed') save.mutate()
 }
 const canPublish = computed(
-  () => props.isTeacher && !dirty.value && summary.value.summary_status === 'reviewed',
+  () =>
+    props.isTeacher &&
+    !invalid.value &&
+    !dirty.value &&
+    summary.value.summary_status === 'reviewed',
 )
 
 const grouped = computed(() => summary.value.groups.reduce((n, g) => n + g.count, 0))
@@ -146,7 +168,15 @@ const date = computed(() =>
       :meta="meta"
     >
       <template #text>
-        <p class="text-body text-foreground">{{ summary.overview }}</p>
+        <LongTextField
+          v-if="canEdit"
+          v-model="overview"
+          :maxlength="limit"
+          :label="t('report.summary')"
+          :rows="3"
+          :error="overview.length > limit ? t('errors.maxChars', { max: limit }) : ''"
+        />
+        <p v-else class="text-body text-foreground">{{ summary.overview }}</p>
         <p v-if="!canEdit" class="text-body-lg text-muted-foreground">
           {{ summary.viewpoint_summary }}
         </p>
@@ -154,19 +184,17 @@ const date = computed(() =>
           v-if="canEdit"
           v-model="text"
           :label="t('report.viewpointSummary')"
-          hide-label
+          :maxlength="limit"
+          :error="text.length > limit ? t('errors.maxChars', { max: limit }) : ''"
           :rows="4"
         />
         <div v-if="canEdit && dirty" class="flex items-center gap-3">
-          <Button variant="secondary" :disabled="busy" @click="save.mutate()">{{
+          <Button variant="secondary" :disabled="busy || invalid" @click="save.mutate()">{{
             t('perspective.saveChanges')
           }}</Button>
-          <Button
-            variant="ghost-muted"
-            :disabled="busy"
-            @click="text = summary.viewpoint_summary"
-            >{{ t('perspective.revert') }}</Button
-          >
+          <Button variant="ghost-muted" :disabled="busy" @click="revert">{{
+            t('perspective.revert')
+          }}</Button>
         </div>
       </template>
     </SummaryOverview>
@@ -194,7 +222,7 @@ const date = computed(() =>
     >
       <AppCheckbox
         :model-value="reviewed"
-        :disabled="busy"
+        :disabled="busy || invalid"
         :label="t('perspective.confirmReviewed')"
         @update:model-value="toggleReviewed"
       />

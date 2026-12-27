@@ -279,11 +279,15 @@ _GENERATED = {
 }
 
 
+@pytest.mark.parametrize(
+    "description", [_CREATE_BODY["course_description"], "校園午餐的食物浪費"]
+)
 def test_create_topic_fills_eight_fields_from_the_description(
     auth_client: TestClient,
     store: FakeStore,
     course_route_db: AsyncMock,
     monkeypatch: pytest.MonkeyPatch,
+    description: str,
 ) -> None:
     bearer, user = _login(auth_client, store, "teach", UserRole.TEACHER)
     course = _course()
@@ -304,7 +308,7 @@ def test_create_topic_fills_eight_fields_from_the_description(
     response = auth_client.post(
         f"/api/v1/courses/{course.id}/topics",
         headers={"Authorization": bearer},
-        json=_CREATE_BODY,
+        json={**_CREATE_BODY, "course_description": description},
     )
 
     assert response.status_code == 200
@@ -319,7 +323,7 @@ def test_create_topic_fills_eight_fields_from_the_description(
         course_id=course.id,
         created_by=user.id,
         title="generated topic",
-        description=_CREATE_BODY["course_description"],
+        description=description,
     )
     course_route_db.commit.assert_awaited_once()
 
