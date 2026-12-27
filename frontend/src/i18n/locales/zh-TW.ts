@@ -620,7 +620,7 @@ export default {
     university_plus: '大學以上',
   },
   setupFields: {
-    topic: '主題',
+    topic: '活動標題',
     core_question: '核心問題',
     inquiry_focus: '探究重點',
     background_info: '背景資訊',
@@ -804,7 +804,8 @@ export default {
     confirmTitle: '確認活動設定',
     title: '活動設定',
     courseDescription: '課程描述',
-    descriptionPlaceholder: '這次想讓學生探究什麼？例如課程單元、學生程度、想討論的爭議',
+    descriptionPlaceholder:
+      '請盡量詳細描述活動設定，說明情境、可選的做法、各自的後果，以及希望學生探究的問題。\n\n範例｜電車難題\n一輛失控的電車正朝五名工人駛去。你站在轉轍器旁，拉下拉桿就能讓電車轉入另一條軌道，但那裡有一名工人。你來不及警告任何人。\n你會拉下拉桿嗎？請學生比較救下更多人與主動讓一人陷入危險的責任，並說明什麼情況會改變自己的選擇。',
     descriptionRequired: '請輸入課程描述',
     generating: 'AI 正在整理活動設定，請稍候…',
     generate: '產生設定',

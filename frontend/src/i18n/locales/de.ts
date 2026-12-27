@@ -636,7 +636,7 @@ export default {
     university_plus: 'Hochschule und älter',
   },
   setupFields: {
-    topic: 'Thema',
+    topic: 'Aktivitätstitel',
     core_question: 'Leitfrage',
     inquiry_focus: 'Forschungsschwerpunkt',
     background_info: 'Hintergrund',
@@ -835,7 +835,7 @@ export default {
     title: 'Aktivität einrichten',
     courseDescription: 'Kursbeschreibung',
     descriptionPlaceholder:
-      'Was sollen die Schüler/innen erforschen? Z. B. Lerneinheit, Niveau, Streitfragen zur Diskussion',
+      'Beschreiben Sie die Situation, die Handlungsoptionen, ihre Folgen und die Leitfrage möglichst genau.\n\nBeispiel: Das Weichenproblem\nEine außer Kontrolle geratene Straßenbahn fährt auf fünf Arbeiter zu. Mit einem Hebel können Sie sie auf ein Gleis mit einem Arbeiter umleiten. Niemand kann rechtzeitig gewarnt werden.\nWürden Sie den Hebel ziehen? Lassen Sie die Lernenden abwägen, ob es gerechtfertigt ist, einen Menschen zu gefährden, um fünf zu retten.',
     descriptionRequired: 'Bitte Kursbeschreibung eingeben',
     generating: 'Die KI erstellt die Einrichtung der Aktivität. Bitte warten…',
     generate: 'Einrichtung erzeugen',

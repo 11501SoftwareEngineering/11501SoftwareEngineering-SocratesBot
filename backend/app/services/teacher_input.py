@@ -1,6 +1,6 @@
 """Mechanical checks on a teacher's course description, before any model call.
 
-These checks refuse only obvious non-topics: too short, too long, keyboard mash,
+These checks refuse only obvious non-topics: too long, keyboard mash,
 repeated filler, or text without letters. Meaning is left to the model, so an
 unusual claim or a topic about prompt injection is still allowed.
 """
@@ -11,10 +11,9 @@ import re
 import unicodedata
 from typing import Literal
 
-TOPIC_MIN = 20
 TOPIC_MAX = 6000
 
-TopicIssue = Literal["too_short", "too_long", "unreadable"]
+TopicIssue = Literal["too_long", "unreadable"]
 
 _REPEATED_BLOCK = re.compile(r"^(.{1,10})\1{3,}$")
 _KEYBOARD_RUN = re.compile(
@@ -35,8 +34,6 @@ def _compact(text: str) -> str:
 def topic_issue(value: str) -> TopicIssue | None:
     """Return why the description cannot form a course, or None if it may proceed."""
     text = value.strip()
-    if len(text) < TOPIC_MIN:
-        return "too_short"
     if len(text) > TOPIC_MAX:
         return "too_long"
     compact = _compact(text)
@@ -57,12 +54,7 @@ def topic_issue(value: str) -> TopicIssue | None:
     return None
 
 
-def topic_issue_message(issue: TopicIssue, count: int) -> str:
-    if issue == "too_short":
-        return (
-            f"Enter at least {TOPIC_MIN} characters ({count} entered). "
-            "Describe the topic or question students should discuss."
-        )
+def topic_issue_message(issue: TopicIssue) -> str:
     if issue == "too_long":
         return f"Keep the description within {TOPIC_MAX} characters."
     return (

@@ -615,7 +615,7 @@ export default {
     university_plus: '大学以上',
   },
   setupFields: {
-    topic: '主题',
+    topic: '活动标题',
     core_question: '内核问题',
     inquiry_focus: '探究重点',
     background_info: '背景信息',
@@ -799,7 +799,8 @@ export default {
     confirmTitle: '确认活动设置',
     title: '活动设置',
     courseDescription: '课程描述',
-    descriptionPlaceholder: '这次想让学生探究什么？例如课程单元、学生程度、想讨论的争议',
+    descriptionPlaceholder:
+      '请尽量详细描述活动设置，说明情境、可选的做法、各自的后果，以及希望学生探究的问题。\n\n示例｜电车难题\n一辆失控的电车正朝五名工人驶去。你站在道岔旁，拉下拉杆就能让电车转入另一条轨道，但那里有一名工人。你来不及警告任何人。\n你会拉下拉杆吗？请学生比较救下更多人与主动让一人陷入危险的责任，并说明什么情况会改变自己的选择。',
     descriptionRequired: '请输入课程描述',
     generating: 'AI 正在整理活动设置，请稍候…',
     generate: '产生设置',

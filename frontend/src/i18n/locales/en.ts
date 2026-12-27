@@ -627,7 +627,7 @@ export default {
     university_plus: 'University and above',
   },
   setupFields: {
-    topic: 'Topic',
+    topic: 'Activity title',
     core_question: 'Core question',
     inquiry_focus: 'Inquiry focus',
     background_info: 'Background',
@@ -821,7 +821,7 @@ export default {
     title: 'Activity settings',
     courseDescription: 'Course description',
     descriptionPlaceholder:
-      'What should students explore? For example: the unit, students’ level, or the issue to discuss',
+      'Describe the activity in detail. Include the situation, the choices, their consequences and the question you want students to explore.\n\nExample: The trolley problem\nA runaway trolley is heading toward five workers. You can pull a lever to divert it onto a track where one worker stands. There is no time to warn anyone.\nWould you pull the lever? Ask students to weigh saving more lives against putting one person in danger and explain what might change their choice.',
     descriptionRequired: 'Please enter a course description',
     generating: 'AI is preparing the activity settings, please wait…',
     generate: 'Generate settings',

@@ -626,7 +626,7 @@ export default {
     university_plus: '大学以上',
   },
   setupFields: {
-    topic: 'テーマ',
+    topic: 'アクティビティ名',
     core_question: '中心となる問い',
     inquiry_focus: '探究のポイント',
     background_info: '背景情報',
@@ -817,7 +817,8 @@ export default {
     confirmTitle: 'アクティビティ設定の確認',
     title: 'アクティビティ設定',
     courseDescription: 'コースの説明',
-    descriptionPlaceholder: '何を探究させたいですか？例：単元、生徒のレベル、話し合いたい論点',
+    descriptionPlaceholder:
+      '活動の設定をできるだけ詳しく書いてください。状況、選択肢、それぞれの結果、生徒に考えてほしい問いを具体的に示しましょう。\n\n例：トロッコ問題\n暴走するトロッコが作業員5人に向かっています。レバーを引くと別の線路に進みますが、そこには作業員が1人います。誰にも知らせる時間はありません。\nあなたならレバーを引きますか。5人を救うために1人を危険にさらすことについて、生徒に理由を挙げて考えてもらいましょう。',
     descriptionRequired: 'コースの説明を入力してください',
     generating: 'AI がアクティビティ設定を作成しています。お待ちください…',
     generate: '設定を作成',

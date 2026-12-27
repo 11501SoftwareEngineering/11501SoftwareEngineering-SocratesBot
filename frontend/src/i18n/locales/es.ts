@@ -631,7 +631,7 @@ export default {
     university_plus: 'Universidad o más',
   },
   setupFields: {
-    topic: 'Tema',
+    topic: 'Título de la actividad',
     core_question: 'Pregunta central',
     inquiry_focus: 'Foco de indagación',
     background_info: 'Contexto',
@@ -827,7 +827,7 @@ export default {
     title: 'Configuración de la actividad',
     courseDescription: 'Descripción del curso',
     descriptionPlaceholder:
-      '¿Qué quieres que exploren? Por ejemplo: la unidad, el nivel de los estudiantes o el debate',
+      'Describe con detalle la situación, las opciones, sus consecuencias y la pregunta que quieres que explore el alumnado.\n\nEjemplo: El dilema del tranvía\nUn tranvía sin control se dirige hacia cinco trabajadores. Puedes accionar una palanca para desviarlo a otra vía donde hay un trabajador. No hay tiempo para avisarles.\n¿Accionarías la palanca? Pide al alumnado que valore si se justifica poner en peligro a una persona para salvar a cinco.',
     descriptionRequired: 'Escribe una descripción del curso',
     generating: 'La IA está preparando la configuración, espera un momento…',
     generate: 'Generar configuración',

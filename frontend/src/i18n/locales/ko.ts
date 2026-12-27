@@ -627,7 +627,7 @@ export default {
     university_plus: '대학생 이상',
   },
   setupFields: {
-    topic: '주제',
+    topic: '활동 제목',
     core_question: '핵심 질문',
     inquiry_focus: '탐구 초점',
     background_info: '배경 정보',
@@ -818,7 +818,7 @@ export default {
     title: '활동 설정',
     courseDescription: '강좌 설명',
     descriptionPlaceholder:
-      '학생들이 무엇을 탐구하길 원하나요? 예: 단원, 학생 수준, 토론하고 싶은 쟁점',
+      '활동 설정을 최대한 자세히 작성하세요. 상황, 선택지, 각 선택의 결과와 학생들이 탐구할 질문을 구체적으로 적어 주세요.\n\n예시: 트롤리 딜레마\n폭주하는 전차가 작업자 다섯 명을 향해 달리고 있습니다. 레버를 당기면 다른 선로로 방향을 바꿀 수 있지만 그곳에는 작업자 한 명이 있습니다. 누구에게도 알릴 시간이 없습니다.\n레버를 당기겠습니까? 다섯 명을 구하기 위해 한 명을 위험에 빠뜨리는 선택이 정당한지 학생들이 근거를 들어 토론하도록 하세요.',
     descriptionRequired: '강좌 설명을 입력해 주세요',
     generating: 'AI가 활동 설정을 만들고 있습니다. 잠시 기다려 주세요…',
     generate: '설정 만들기',
