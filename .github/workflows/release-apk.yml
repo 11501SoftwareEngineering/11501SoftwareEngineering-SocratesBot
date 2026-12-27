@@ -63,7 +63,7 @@ jobs:
   frontend:
     name: Frontend quality
     needs: tag
-    uses: ./.github/workflows/frontend-quality.yml
+    uses: $/.github/workflows/frontend-quality.yml
 
   apk:
     name: Build the Android APK
