@@ -8,10 +8,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.core.enums import UserRole
+from app.schemas.course import CourseJoinRequest
 from scripts.seed.catalog import (
     ACCOUNT_ADMIN,
     ACCOUNT_TA,
     CORE_ACCOUNTS,
+    INVITATION_CODE,
     SHARED_PASSWORD,
     TOPIC_ID,
     credential_summary_lines,
@@ -76,6 +78,10 @@ def test_require_development_allows_development(
 
     monkeypatch.setattr(settings, "APP_ENV", "development")
     require_development()
+
+
+def test_catalog_invitation_code_is_joinable() -> None:
+    assert CourseJoinRequest(invite_code=INVITATION_CODE).invite_code == INVITATION_CODE
 
 
 def test_catalog_shared_password_and_topic_id() -> None:

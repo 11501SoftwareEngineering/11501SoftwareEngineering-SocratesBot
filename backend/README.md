@@ -80,7 +80,7 @@ make -C backend db-reset CONFIRM=1   # 非互動（腳本用）
 ```
 
 - 帳號：`dev-student` / `dev-teacher` / `dev-admin`；共用密碼 `password1`
-- 邀請碼：`DEVJOIN01`；topic id：`00000000-0000-4000-8000-000000000201`
+- 邀請碼：`DEVSEED2`；topic id：`00000000-0000-4000-8000-000000000201`
 - `make seed` 可重複執行（已存在的列會跳過）；改 `config.yaml` 後需**重啟** server
 - 可選：在 `.env` 設 `SEED_DEV_DATA=true`，`make -C backend dev` 啟動時（migration 後）只灌 DB、**不**寫 `config.yaml`；預設 `false`
 
