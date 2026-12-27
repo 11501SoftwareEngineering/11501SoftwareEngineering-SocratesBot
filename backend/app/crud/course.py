@@ -10,6 +10,7 @@ from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.core.enums import STUDENT_VISIBLE_TOPIC_STAGES
 from app.models.course import (
     Course,
     CourseInstructor,
@@ -24,7 +25,8 @@ MEMBERSHIP_STUDENT = "STUDENT"
 MEMBERSHIP_TA = "TA"
 
 # (course, teacher_name, topic_count, student_count, db_role, ta_permissions)
-# topic_count is the total topics in the course; student_count is active students;
+# topic_count is the topics the viewer can open (all for staff, student-visible
+# stages for students); student_count is active students;
 # db_role is "TEACHER" / "TA" / "STUDENT"; ta_permissions is unordered.
 MyCourseRow = tuple[Course, str, int, int, str, list[str]]
 
@@ -90,7 +92,7 @@ async def is_active_ta_anywhere(db: AsyncSession, user_id: UUID) -> bool:
     return bool(await db.scalar(statement))
 
 
-def _course_count_subqueries():
+def _course_count_subqueries(user_id: UUID, is_instructor):
     student_count = (
         select(func.count())
         .select_from(CourseMembership)
@@ -101,10 +103,20 @@ def _course_count_subqueries():
         .correlate(Course)
         .scalar_subquery()
     )
+    is_ta = Course.id.in_(
+        select(CourseMembership.course_id).where(
+            CourseMembership.user_id == user_id,
+            CourseMembership.role == MEMBERSHIP_TA,
+            CourseMembership.left_at.is_(None),
+        )
+    )
     topic_count = (
         select(func.count())
         .select_from(Topic)
-        .where(Topic.course_id == Course.id)
+        .where(
+            Topic.course_id == Course.id,
+            or_(is_instructor, is_ta, Topic.stage.in_(STUDENT_VISIBLE_TOPIC_STAGES)),
+        )
         .correlate(Course)
         .scalar_subquery()
     )
@@ -119,7 +131,6 @@ async def list_my_course_rows(db: AsyncSession, user_id: UUID) -> list[MyCourseR
     """
     creator = aliased(User)
     membership = aliased(CourseMembership)
-    student_count, topic_count = _course_count_subqueries()
     is_instructor = (
         select(CourseInstructor.course_id)
         .where(
@@ -128,6 +139,7 @@ async def list_my_course_rows(db: AsyncSession, user_id: UUID) -> list[MyCourseR
         )
         .exists()
     )
+    student_count, topic_count = _course_count_subqueries(user_id, is_instructor)
     role = case((is_instructor, "TEACHER"), else_=membership.role)
     permissions = (
         select(func.array_agg(CourseTaPermission.permission))

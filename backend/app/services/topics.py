@@ -7,7 +7,14 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.enums import CourseRole, SessionStatus, TaPermission, TopicStage, UserRole
+from app.core.enums import (
+    STUDENT_VISIBLE_TOPIC_STAGES,
+    CourseRole,
+    SessionStatus,
+    TaPermission,
+    TopicStage,
+    UserRole,
+)
 from app.crud import course as course_crud
 from app.crud import topic as topic_crud
 from app.models.topic import Topic
@@ -67,9 +74,6 @@ async def delete_topic(db: AsyncSession, user: User, topic_id: UUID) -> None:
         raise
 
 
-_STUDENT_VISIBLE_STAGES = frozenset({TopicStage.CONVERSATION, TopicStage.SUMMARY})
-
-
 def _topic_fields(topic: Topic) -> dict:
     """Fields every caller sees; set explicitly so exclude_unset keeps them."""
     return {
@@ -96,7 +100,7 @@ async def _student_topics(
             session_id=session_id,
         )
         for topic, session_status, session_id in session_rows
-        if topic.stage in _STUDENT_VISIBLE_STAGES
+        if topic.stage in STUDENT_VISIBLE_TOPIC_STAGES
     ]
 
 
@@ -166,7 +170,7 @@ async def get_topic_explanation(
     role = await courses_service.get_my_course_role(db, user, topic.course_id)
     if role is None:
         raise _topic_not_found()
-    if role is CourseRole.STUDENT and topic.stage not in _STUDENT_VISIBLE_STAGES:
+    if role is CourseRole.STUDENT and topic.stage not in STUDENT_VISIBLE_TOPIC_STAGES:
         raise _topic_not_found()
     return TopicExplanationResponse(
         topic_id=topic.id,
