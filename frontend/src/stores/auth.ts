@@ -29,6 +29,7 @@ export const useAuthStore = defineStore(
     const token = ref<string | null>(null)
     const mock = import.meta.env.VITE_USE_MOCK === 'true'
     const sessionKey = mock ? 'mock:session' : 'session:active'
+    const expiredTabKey = 'session:expired-tab'
 
     // 瀏覽器若禁用儲存，仍允許在本頁使用記憶體中的登入狀態。
     function withStorage<T>(action: () => T) {
@@ -99,6 +100,7 @@ export const useAuthStore = defineStore(
       withStorage(() => {
         if (mock) sessionStorage.setItem(sessionKey, newToken)
         else localStorage.setItem(sessionKey, '1')
+        sessionStorage.removeItem(expiredTabKey)
       })
     }
 
@@ -123,16 +125,18 @@ export const useAuthStore = defineStore(
       return userData
     }
 
-    /** keepMarker：保留所有分頁共用的登入標記（見 logout） */
-    function clearAuth(keepMarker = false) {
+    /** expired：保留所有分頁共用的登入標記，只在這個分頁記下已過期（見 logout） */
+    function clearAuth(expired = false) {
       token.value = null
       user.value = null
       initialPassword.value = null
       hasTaAssignments.value = false
       withStorage(() => {
         if (mock) sessionStorage.removeItem(sessionKey)
-        else if (!keepMarker) localStorage.removeItem(sessionKey)
+        else if (!expired) localStorage.removeItem(sessionKey)
         clearConsent()
+        if (expired) sessionStorage.setItem(expiredTabKey, '1')
+        else sessionStorage.removeItem(expiredTabKey)
       })
       // 換帳號前把快取清掉，避免看到上一個人的資料
       queryClient.clear()
@@ -145,7 +149,7 @@ export const useAuthStore = defineStore(
       }
       const wasLoggedIn = !!token.value
       // 過期的可能只有這個分頁：別的分頁也許已經換帳號登入，清掉標記會讓它重新整理後被登出。
-      // cookie 真的失效時，下次載入 restoreSession 收到 401 就會清掉。
+      // 這個分頁要重新登入才能繼續用，重新整理也不能變成別的帳號。
       clearAuth(options.expired)
       sessionExpired.value = !!options.expired && wasLoggedIn
       const current = router.currentRoute.value
@@ -155,6 +159,7 @@ export const useAuthStore = defineStore(
 
     // 啟動時只信任後端確認的身分，舊版儲存的 token 和個資直接移除。
     async function restoreSession() {
+      const expiredHere = withStorage(() => sessionStorage.getItem(expiredTabKey))
       const marker = withStorage(() => {
         const legacy = localStorage.getItem('access_token') !== null
         localStorage.removeItem('auth')
@@ -164,7 +169,7 @@ export const useAuthStore = defineStore(
         if (legacy) localStorage.setItem(sessionKey, '1')
         return localStorage.getItem(sessionKey)
       })
-      if (!marker) return
+      if (!marker || expiredHere) return
       const mockToken = mock ? marker : null
       try {
         const session = await authApi.restore(mockToken)

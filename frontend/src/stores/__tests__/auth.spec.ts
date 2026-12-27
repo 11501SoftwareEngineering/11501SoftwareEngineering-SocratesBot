@@ -43,6 +43,7 @@ describe('session cleanup', () => {
 
   beforeEach(async () => {
     localStorage.clear()
+    sessionStorage.clear()
     queryClient.clear()
     pinia = createPinia().use(piniaPluginPersistedstate)
     createApp({}).use(pinia)
@@ -129,10 +130,6 @@ describe('session cleanup', () => {
       // A page reload must not restore the expired session from persisted Pinia state.
       expect(localStorage.getItem('chat:consent-declined:s1')).toBeNull()
       expect(localStorage.getItem('ui:language')).toBe('en')
-      const expired = errorResponse(401)
-      vi.spyOn(authApi, 'restore').mockRejectedValue(
-        Object.assign(expired.error, { response: { status: 401 } }),
-      )
       await authStore.restoreSession()
       expect(authStore.token).toBeNull()
       expect(authStore.user).toBeNull()
@@ -178,12 +175,29 @@ describe('session cleanup', () => {
     await endSession['API 401']()
     expect(authStore.token).toBeNull()
     expect(localStorage.getItem('session:active')).toBe('1')
+  })
 
-    // 別的分頁已經換帳號登入：重新整理後仍是那個帳號
+  it('an expired tab goes back to login on reload instead of restoring the shared login', async () => {
+    await endSession['API 401']()
+    const restore = vi.spyOn(authApi, 'restore')
+    await authStore.restoreSession()
+    expect(restore).not.toHaveBeenCalled()
+    expect(authStore.token).toBeNull()
+  })
+
+  it('a new tab still restores the login another tab left behind', async () => {
+    await endSession['API 401']()
+    sessionStorage.clear()
     const user = { ...student, account_id: 'student-2' }
     vi.spyOn(authApi, 'restore').mockResolvedValue({ token: 'other-tab', user })
     await authStore.restoreSession()
     expect(authStore.user?.account_id).toBe('student-2')
+  })
+
+  it('signing in again in the expired tab clears its expired mark', async () => {
+    await endSession['API 401']()
+    authStore.setAuth('new-token', student)
+    expect(sessionStorage.getItem('session:expired-tab')).toBeNull()
   })
 
   it('manual logout clears the shared login marker', async () => {
