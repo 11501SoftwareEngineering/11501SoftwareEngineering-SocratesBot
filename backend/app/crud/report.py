@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import GenerationStatus, MessageSender
+from app.crud.session import get_topic_course_id, is_course_student
 from app.models.course import CourseMembership
 from app.models.message import DialogueMessage
 from app.models.report_attempt import ReportAttempt
@@ -161,8 +162,14 @@ async def mark_failed(db: AsyncSession, attempt_id: UUID) -> None:
 async def owned_session(
     db: AsyncSession, *, session_id: UUID, user_id: UUID
 ) -> Session | None:
+    """Return the session only for its owner while they are a student of the course."""
     session = await db.get(Session, session_id)
     if session is None or session.user_id != user_id:
+        return None
+    course_id = await get_topic_course_id(db, session.topic_id)
+    if course_id is None or not await is_course_student(
+        db, user_id=user_id, course_id=course_id
+    ):
         return None
     return session
 

@@ -445,7 +445,7 @@ version: 0.2
 - 輸入資料: query `original`（選填，預設 `false`）。開場訊息預設翻成學生偏好的語言；`original=true` 時不翻譯、直接回老師原文，不呼叫模型，供翻譯失敗時「載入原文」使用
 - 成功回應: `messages`[`message_id`, `sender`（`ai` / `student`）, `content`, `created_at`], `session_status`, `max_turns`, `completed_turns`, `goal_reached`, `awaiting_end_consent`, `current_progress`, `report_eligible`, `ending_reason`, `can_finish_early`
 - 錯誤:
-    - 查無此對話或非本人 (404)
+    - 查無此對話、非本人，或已不是該課程的學生 (404)
     - 開場翻譯失敗 (502)；翻譯暫時無法使用：模型忙碌、等待共用譯文逾時或 Redis 無法使用 (503)。前端顯示「再試一次翻譯」與「載入原文」
 
 ### 發送回答並串流接收 AI 回覆 (SSE)
@@ -462,7 +462,7 @@ version: 0.2
     - 學生中途斷線時，後端仍會把這一回合產生完並存好；之後用同一個 `request_id` 重送會重播已存的回覆
 - 錯誤:
     - 訊息內容為空或超過上限 (422)
-    - 查無此對話或非本人 (404)
+    - 查無此對話、非本人，或已不是該課程的學生 (404)
     - 對話已完成、已達回合上限，或題目已進入 `summary` (400)
     - 同一 Session 有其他請求進行中，或生成期間狀態已變更 (409)
     - 超過上下文預算 (413)
@@ -477,7 +477,7 @@ version: 0.2
 - 成功回應: `session_id`, `session_status`, `message`, `goal_reached`, `report_eligible`, `ending_reason`, `can_finish_early`
 - 錯誤:
     - 動作值無效 (422)
-    - 查無此對話或非本人 (404)
+    - 查無此對話、非本人，或已不是該課程的學生 (404)
     - 重複相同結束動作為200；已結束後要求不相容動作為409
     - 尚未達成探究目標就要求 `complete`，或其他回覆仍在進行中 (409)
 
@@ -492,7 +492,7 @@ version: 0.2
 - 輸入資料: 無
 - 成功回應: `messages`[`message_id`, `sender`（`ai` / `student`）, `content`, `quote`（學生選取的對話文字，只有學生的問題會有）, `created_at`], `remaining`（還能問幾次）, `can_ask`（對話已結束或次數用完為 `false`）
 - 錯誤:
-    - 查無此對話或非本人 (404)
+    - 查無此對話、非本人，或已不是該課程的學生 (404)
 
 ### 查詢對話中的名詞或內容（#309）
 - 功能說明: 學生對對話內容不理解時，詢問名詞、概念、背景或導師的問題在問什麼。AI 只負責解釋、幫助學生看懂，不替學生回答探究問題、不提供可照抄的理由，也不評論學生的回答。送給模型的是題目背景、最近的對話（太長時只保留後段）與這次的問題；之前的查詢紀錄不會送給模型，不包含探究焦點（`inquiry_focus`）。使用課程擁有者的 key，計入 dialogue 用量。同一筆重試沿用相同 `request_id`，已存的回答會直接回傳、不再呼叫模型
@@ -502,7 +502,7 @@ version: 0.2
 - 成功回應: `question`、`answer`（欄位同查詢紀錄的 `messages` 元素）, `remaining`
 - 錯誤:
     - 內容為空或超過上限 (422)
-    - 查無此對話或非本人 (404)
+    - 查無此對話、非本人，或已不是該課程的學生 (404)
     - 對話已結束、題目不在 `conversation` 階段，或本次對話已達查詢上限 30 次 (400)
     - 同一 Session 有其他查詢進行中 (409)
     - AI 服務失敗 (502／503)
@@ -513,7 +513,7 @@ version: 0.2
 - 輸入資料: 無
 - 成功回應: HTTP 200，`report_status`, `report`
 - 無 attempt、最新失敗或 pending/processing lease 過期：新增 attempt 並排程。仍有效的 pending/processing 或 ready：直接沿用，不強制重新生成
-- 錯誤: 未授權 (401／403)、查無此對話或非本人 (404)、outcome 非 completed/ended (409)、UUID 驗證錯誤 (422)
+- 錯誤: 未授權 (401／403)、查無此對話、非本人，或已不是該課程的學生 (404)、outcome 非 completed/ended (409)、UUID 驗證錯誤 (422)
 - 啟動後以 GET 同一路徑輪詢；GET 本身不啟動生成
 
 ### 取得本人個人報告
@@ -531,7 +531,7 @@ version: 0.2
     - 新報告保留 timeline.evidence 字串，另提供 evidence_reference {message_id, turn, quote} 並查核學生訊息來源、回合、原文；舊報告維持可讀但未追溯驗證。此時間線是證據索引，不推定立場改變或因果關係。
     - 不包含學生姓名
 - 錯誤:
-    - 查無此對話或非本人 (404)
+    - 查無此對話、非本人，或已不是該課程的學生 (404)
     - outcome 非 completed/ended (409)
     - 可產生報告但尚未建立 report attempt (404)
 

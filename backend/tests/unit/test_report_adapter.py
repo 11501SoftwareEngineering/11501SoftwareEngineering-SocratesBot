@@ -302,7 +302,7 @@ async def test_source_is_committed_before_use_and_reused_without_reload(monkeypa
     monkeypatch.setattr(report_runner, "AsyncSessionLocal", lambda: db)
     monkeypatch.setattr(report_crud, "get_attempt", AsyncMock(return_value=attempt))
     load = AsyncMock(return_value=(session, topic, messages))
-    monkeypatch.setattr(message_crud, "load_owned_dialogue", load)
+    monkeypatch.setattr(message_crud, "load_dialogue", load)
     store = AsyncMock()
     monkeypatch.setattr(report_crud, "save_source", store)
     snapshot = await report_runner._source(attempt_id, session.id, None)

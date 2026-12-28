@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import DialogueOutcome, MessageSender, SessionStatus
+from app.crud.session import is_course_student
 from app.models.message import DialogueMessage
 from app.models.session import Session
 from app.models.topic import Topic
@@ -17,9 +18,28 @@ async def load_owned_dialogue(
     session_id: UUID,
     user_id: UUID,
 ) -> tuple[Session, Topic, list[DialogueMessage]] | None:
-    """Return the dialogue only for its owner. Anyone else looks the same as missing."""
+    """Return the dialogue only for its owner while they are a student of the course.
+
+    Anyone else, including a student who left or was removed, looks the same as
+    missing.
+    """
+    loaded = await load_dialogue(db, session_id=session_id)
+    if loaded is None or loaded[0].user_id != user_id:
+        return None
+    if not await is_course_student(db, user_id=user_id, course_id=loaded[1].course_id):
+        return None
+    return loaded
+
+
+async def load_dialogue(
+    db: AsyncSession, *, session_id: UUID
+) -> tuple[Session, Topic, list[DialogueMessage]] | None:
+    """Return a dialogue with no access check, for background work.
+
+    A report still has to be generated after its student has left the course.
+    """
     session = await db.get(Session, session_id)
-    if session is None or session.user_id != user_id:
+    if session is None:
         return None
     topic = await db.get(Topic, session.topic_id)
     if topic is None:
