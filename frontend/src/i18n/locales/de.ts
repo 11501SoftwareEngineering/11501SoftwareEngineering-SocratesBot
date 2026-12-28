@@ -173,7 +173,7 @@ export default {
       taNotFound: 'Tutor nicht gefunden',
       apiKeyUnreadable: 'Der API-Schlüssel der Lehrkraft ist nicht lesbar. Bitte neu einrichten.',
       apiKeyDuplicate: 'Dieser API-Schlüssel ist bereits hinterlegt',
-      apiKeyLimit: 'Maximal 5 API-Schlüssel möglich. Entfernen Sie zuerst einen.',
+      apiKeyLimit: 'Maximal 10 API-Schlüssel möglich. Entfernen Sie zuerst einen.',
       apiKeysChanged: 'Die API-Schlüssel wurden gerade geändert. Bitte erneut versuchen.',
       staffRequired: 'Nur für Lehrkräfte und Tutoren',
       staffCannotLeave: 'Lehrkräfte und Tutoren können einen Kurs nicht auf diese Weise verlassen',
@@ -1003,7 +1003,7 @@ export default {
     keyFormat: 'Ungültiges Schlüsselformat. OpenRouter-Schlüssel beginnen mit sk-or-',
     keyRequired: 'Bitte API-Schlüssel eingeben',
     keyOrderHint:
-      'Zuerst wird der oberste Schlüssel verwendet. Ist sein Guthaben aufgebraucht, ist er begrenzt oder ungültig, folgen die unteren der Reihe nach. Maximal 5 Schlüssel.',
+      'Zuerst wird der oberste Schlüssel verwendet. Ist sein Guthaben aufgebraucht, ist er begrenzt oder ungültig, folgen die unteren der Reihe nach. Maximal 10 Schlüssel.',
     keyDragHint: 'Zum Ändern der Reihenfolge ziehen.',
     keyMove: '{key} verschieben. Mit den Pfeiltasten nach oben und unten bewegen.',
     keyRemoveNamed: '{key} entfernen',

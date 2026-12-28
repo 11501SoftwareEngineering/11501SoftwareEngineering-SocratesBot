@@ -264,16 +264,20 @@ describe('teacher AiSettingsView（P14）', () => {
     expect(aiApi.removeApiKey).toHaveBeenCalledWith('k2')
   })
 
-  it('已有 5 把時不能再新增', async () => {
+  it.each([
+    [9, false],
+    [10, true],
+  ])('有 %i 把時，不能再新增：%s', async (length, full) => {
     vi.mocked(aiApi.settings).mockResolvedValue({
       ...configured,
-      api_keys: Array.from({ length: 5 }, (_, i) => ({
+      api_keys: Array.from({ length }, (_, i) => ({
         id: `k${i}`,
         masked_key: `sk-...000${i}`,
         created_at: '2026-12-01T00:00:00Z',
       })),
     })
     const w = await mountView()
-    expect(w.find('form button[type=submit]').attributes('disabled')).toBeDefined()
+    const add = w.find<HTMLButtonElement>('form button[type=submit]')
+    expect(add.element.disabled).toBe(full)
   })
 })

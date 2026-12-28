@@ -171,7 +171,7 @@ export default {
       taNotFound: 'No se encontró el asistente',
       apiKeyUnreadable: 'No se puede leer la clave API del docente. Configúrala de nuevo.',
       apiKeyDuplicate: 'Esta clave de API ya está añadida',
-      apiKeyLimit: 'Puedes guardar hasta 5 claves de API. Quita una primero.',
+      apiKeyLimit: 'Puedes guardar hasta 10 claves de API. Quita una primero.',
       apiKeysChanged: 'Las claves de API acaban de cambiar. Inténtalo de nuevo.',
       staffRequired: 'Solo docentes o asistentes pueden usar esto',
       staffCannotLeave: 'Docentes y asistentes no pueden salir de un curso de esta forma',
@@ -993,7 +993,7 @@ export default {
     keyFormat: 'Clave no válida. Las claves de OpenRouter empiezan por sk-or-',
     keyRequired: 'Escribe una clave de API',
     keyOrderHint:
-      'Se usa primero la clave de arriba. Si se queda sin saldo, llega a su límite o deja de funcionar, se usan las siguientes en orden. Máximo 5 claves.',
+      'Se usa primero la clave de arriba. Si se queda sin saldo, llega a su límite o deja de funcionar, se usan las siguientes en orden. Máximo 10 claves.',
     keyDragHint: 'Arrastra para cambiar el orden.',
     keyMove: 'Reordenar {key}. Usa las flechas arriba y abajo para moverla.',
     keyRemoveNamed: 'Quitar {key}',

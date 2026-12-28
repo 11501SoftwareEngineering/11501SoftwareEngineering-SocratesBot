@@ -166,7 +166,7 @@ export default {
       taNotFound: '조교를 찾을 수 없습니다',
       apiKeyUnreadable: '교사의 API 키를 읽을 수 없습니다. 다시 설정해 주세요',
       apiKeyDuplicate: '이미 추가된 API 키입니다',
-      apiKeyLimit: 'API 키는 최대 5개까지 저장할 수 있습니다. 먼저 하나를 삭제해 주세요',
+      apiKeyLimit: 'API 키는 최대 10개까지 저장할 수 있습니다. 먼저 하나를 삭제해 주세요',
       apiKeysChanged: 'API 키 목록이 방금 변경되었습니다. 다시 시도해 주세요',
       staffRequired: '교사 또는 조교만 사용할 수 있습니다',
       staffCannotLeave: '교사와 조교는 이 방법으로 수업을 나갈 수 없습니다',
@@ -977,7 +977,7 @@ export default {
     keyFormat: 'API 키 형식이 올바르지 않습니다. OpenRouter 키는 sk-or-로 시작합니다',
     keyRequired: 'API 키를 입력해 주세요',
     keyOrderHint:
-      '평소에는 맨 위의 키를 사용합니다. 잔액이 부족하거나 사용이 제한되거나 무효가 되면 아래 키를 순서대로 사용합니다. 최대 5개.',
+      '평소에는 맨 위의 키를 사용합니다. 잔액이 부족하거나 사용이 제한되거나 무효가 되면 아래 키를 순서대로 사용합니다. 최대 10개.',
     keyDragHint: '드래그해서 사용 순서를 바꿀 수 있습니다.',
     keyMove: '{key} 순서 변경. 위아래 화살표 키로 이동할 수 있습니다',
     keyRemoveNamed: '{key} 삭제',

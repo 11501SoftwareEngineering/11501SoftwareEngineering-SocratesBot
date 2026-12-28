@@ -49,15 +49,15 @@ def test_concurrent_adds_keep_the_limit_and_order_is_used() -> None:
                 return await service.add_api_key(db, user, _key(name))
 
         results = await asyncio.gather(
-            *(add(name) for name in "abcdefgh"), return_exceptions=True
+            *(add(name) for name in "abcdefghijklm"), return_exceptions=True
         )
         refused = [r for r in results if isinstance(r, HTTPException)]
         assert [r.detail for r in refused] == ["API key limit reached"] * 3
-        assert len(results) - len(refused) == 5
+        assert len(results) - len(refused) == 10
 
         async with AsyncSessionLocal() as db:
             rows = await keys_crud.list_keys(db, teacher_id)
-            assert [row.position for row in rows] == [0, 1, 2, 3, 4]
+            assert [row.position for row in rows] == list(range(10))
             wanted = [row.id for row in reversed(rows)]
             last = service.decrypt_api_key(rows[-1].ciphertext)
             user = await user_crud.get_user_by_id(db, teacher_id)
@@ -65,10 +65,10 @@ def test_concurrent_adds_keep_the_limit_and_order_is_used() -> None:
         async with AsyncSessionLocal() as db:
             assert [r.id for r in await keys_crud.list_keys(db, teacher_id)] == wanted
             key = await service.openrouter_api_key(db, teacher_id)
-            assert key == last and len(key.backups) == 4
+            assert key == last and len(key.backups) == 9
             user = await user_crud.get_user_by_id(db, teacher_id)
             await service.delete_api_key(db, user, wanted[0])
-            assert len(await keys_crud.list_keys(db, teacher_id)) == 4
+            assert len(await keys_crud.list_keys(db, teacher_id)) == 9
             await db.execute(
                 text("DELETE FROM users WHERE id = :id"), {"id": teacher_id}
             )

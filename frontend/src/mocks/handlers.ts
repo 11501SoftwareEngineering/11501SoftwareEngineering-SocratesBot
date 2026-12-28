@@ -2224,7 +2224,7 @@ export const handlers = [
     if (!/^sk-or-\S{8,}$/.test(key)) return validationError('api_key', 'Invalid API key format')
     const settings = aiSettingsOf(user)
     if (settings.api_keys.some((k) => k.key === key)) return fail(409, 'API key already added')
-    if (settings.api_keys.length >= 5) return fail(409, 'API key limit reached')
+    if (settings.api_keys.length >= 10) return fail(409, 'API key limit reached')
     settings.api_keys.push({ id: crypto.randomUUID(), key, created_at: now() })
     return HttpResponse.json(apiKeysOf(settings), { status: 201 })
   }),

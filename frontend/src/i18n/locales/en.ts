@@ -168,7 +168,7 @@ export default {
       taNotFound: 'TA not found',
       apiKeyUnreadable: "The teacher's API key can't be read. Please set it again.",
       apiKeyDuplicate: 'This API key is already added',
-      apiKeyLimit: 'You can store up to 5 API keys. Remove one first.',
+      apiKeyLimit: 'You can store up to 10 API keys. Remove one first.',
       apiKeysChanged: 'The API keys have just changed. Please try again.',
       staffRequired: 'Only teachers or TAs can use this',
       staffCannotLeave: "Teachers and TAs can't leave a course this way",
@@ -985,7 +985,7 @@ export default {
     keyFormat: 'Invalid API key. OpenRouter keys start with sk-or-',
     keyRequired: 'Please enter an API key',
     keyOrderHint:
-      'The top key is used first. If it runs out of credit, is rate limited or stops working, the ones below take over in order. Up to 5 keys.',
+      'The top key is used first. If it runs out of credit, is rate limited or stops working, the ones below take over in order. Up to 10 keys.',
     keyDragHint: 'Drag to change the order.',
     keyMove: 'Reorder {key}. Use the up and down arrow keys to move it.',
     keyRemoveNamed: 'Remove {key}',

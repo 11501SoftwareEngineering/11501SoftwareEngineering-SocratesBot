@@ -166,7 +166,7 @@ export default {
       taNotFound: 'TAが見つかりません',
       apiKeyUnreadable: '教員のAPIキーを読み取れません。もう一度設定してください',
       apiKeyDuplicate: 'この API キーは追加済みです',
-      apiKeyLimit: 'API キーは 5 個までです。先に 1 つ削除してください',
+      apiKeyLimit: 'API キーは 10 個までです。先に 1 つ削除してください',
       apiKeysChanged: 'API キーの一覧が変更されました。もう一度お試しください',
       staffRequired: '教員またはTAだけが使える機能です',
       staffCannotLeave: '教員とTAはこの方法で授業を退出できません',
@@ -978,7 +978,7 @@ export default {
     keyFormat: 'API キーの形式が正しくありません。OpenRouter のキーは sk-or- で始まります',
     keyRequired: 'API キーを入力してください',
     keyOrderHint:
-      '通常は一番上のキーを使います。残高不足、利用制限、無効の場合は、下のキーを順に使います。最大 5 個。',
+      '通常は一番上のキーを使います。残高不足、利用制限、無効の場合は、下のキーを順に使います。最大 10 個。',
     keyDragHint: 'ドラッグで使用順を変更できます。',
     keyMove: '{key} の順番を変更。上下の矢印キーで移動できます',
     keyRemoveNamed: '{key} を削除',

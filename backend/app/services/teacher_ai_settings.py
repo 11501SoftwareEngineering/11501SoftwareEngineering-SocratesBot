@@ -28,7 +28,7 @@ from app.services.ai_usage import AttributedKey
 from app.services.key_pool import forget_teacher_pool
 
 _MIN_MASKED = 20
-MAX_API_KEYS = 5
+MAX_API_KEYS = 10
 
 
 def mask_api_key(api_key: str) -> str:

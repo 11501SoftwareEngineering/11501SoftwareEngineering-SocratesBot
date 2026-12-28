@@ -165,7 +165,7 @@ export default {
       taNotFound: '找不到这位助教',
       apiKeyUnreadable: '读不到老师设置的 API 密钥，请重新设置',
       apiKeyDuplicate: '这把 API key 已经添加过了',
-      apiKeyLimit: '最多只能放 5 把 API key，请先移除一把',
+      apiKeyLimit: '最多只能放 10 把 API key，请先移除一把',
       apiKeysChanged: 'API key 列表刚刚有变动，请再试一次',
       staffRequired: '只有老师或助教可以使用这个功能',
       staffCannotLeave: '老师和助教不能用这种方式退出课程',
@@ -958,7 +958,7 @@ export default {
     keyFormat: 'API key 格式不正确，OpenRouter 的 key 是 sk-or- 开头',
     keyRequired: '请输入 API key',
     keyOrderHint:
-      '平时使用最上面的 key；额度用完、被限流或失效时，会依次改用下面的 key。最多 5 把。',
+      '平时使用最上面的 key；额度用完、被限流或失效时，会依次改用下面的 key。最多 10 把。',
     keyDragHint: '拖动可调整使用顺序。',
     keyMove: '调整 {key} 的顺序，可按上下方向键移动',
     keyRemoveNamed: '移除 {key}',

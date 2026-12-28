@@ -4,7 +4,7 @@ import AppBanner from '@/components/common/AppBanner.vue'
  * 老師：AI 用量與金鑰。對應 Figma「P14_Teacher_AI」（node 750:2506）、「P14_NoKey」（1022:3121）、
  * 「P14_RemoveKey」（750:2599）。
  *   本月用量：月份、更新時間、「更新」；總 Token／輸入／輸出／請求次數／本月花費；各階段用量；新活動預設模型
- *   API key：最多 5 把，由上往下依序使用；新增、拖曳調整順序、移除（先確認）
+ *   API key：最多 10 把，由上往下依序使用；新增、拖曳調整順序、移除（先確認）
  *   模型價格（#model-prices，老師首頁的「查看模型價格」會連到這裡；捲動在 router 的 scrollBehavior）
  * API：GET /users/me/ai/usage、GET /users/me/ai/settings、POST /users/me/ai/api-keys、
  *      PUT /users/me/ai/api-keys/order、DELETE /users/me/ai/api-keys/{id}、
@@ -90,7 +90,7 @@ const setModel = useMutation({
 const defaultModelId = computed(() => settings.data.value?.default_model?.id ?? '')
 
 // API key
-const MAX_KEYS = 5
+const MAX_KEYS = 10
 // 放開後先照新順序顯示，等重新讀取完再以後端為準，畫面才不會跳回舊順序
 const newOrder = ref<string[]>()
 const apiKeys = computed(() => {

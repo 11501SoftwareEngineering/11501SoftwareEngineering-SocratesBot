@@ -701,7 +701,7 @@ version: 0.2
 - 成功回應: HTTP 201；`configured`, `api_keys`[]{id, masked_key, created_at}
 - 錯誤:
     - key 格式不符 (422)
-    - 已經加過這把 key，或已有 5 把 (409)
+    - 已經加過這把 key，或已有 10 把 (409)
     - 非老師身分 (403)
 
 ### 調整 API key 順序

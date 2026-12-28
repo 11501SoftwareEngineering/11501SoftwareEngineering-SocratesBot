@@ -397,15 +397,15 @@ def test_keys_are_listed_in_the_order_the_teacher_sets(
         assert response.json()["detail"] == "API keys changed"
 
 
-def test_duplicate_and_sixth_key_are_409(auth_client, store, monkeypatch) -> None:
+def test_duplicate_and_eleventh_key_are_409(auth_client, store, monkeypatch) -> None:
     memory, headers = _teacher(auth_client, store, monkeypatch, "ai-many")
-    for name in "abcde":
+    for name in "abcdefghij":
         assert _add(auth_client, headers, _named(name)).status_code == 201
     again = _add(auth_client, headers, _named("a"))
     assert (again.status_code, again.json()["detail"]) == (409, "API key already added")
-    sixth = _add(auth_client, headers, _named("f"))
-    assert (sixth.status_code, sixth.json()["detail"]) == (409, "API key limit reached")
-    assert sum(len(rows) for rows in memory.keys.values()) == 5
+    extra = _add(auth_client, headers, _named("k"))
+    assert (extra.status_code, extra.json()["detail"]) == (409, "API key limit reached")
+    assert sum(len(rows) for rows in memory.keys.values()) == 10
 
 
 def test_a_teacher_cannot_delete_another_teachers_key(

@@ -170,7 +170,7 @@ export default {
       taNotFound: 'Assistant introuvable',
       apiKeyUnreadable: "La clé API de l'enseignant est illisible. Configurez-la à nouveau.",
       apiKeyDuplicate: 'Cette clé API est déjà ajoutée',
-      apiKeyLimit: 'Vous pouvez enregistrer 5 clés API au maximum. Supprimez-en une d’abord.',
+      apiKeyLimit: 'Vous pouvez enregistrer 10 clés API au maximum. Supprimez-en une d’abord.',
       apiKeysChanged: 'Les clés API viennent de changer. Réessayez.',
       staffRequired: 'Réservé aux enseignants et aux assistants',
       staffCannotLeave: 'Les enseignants et assistants ne peuvent pas quitter un cours ainsi',
@@ -993,7 +993,7 @@ export default {
     keyFormat: 'Format de clé invalide. Les clés OpenRouter commencent par sk-or-',
     keyRequired: 'Saisissez une clé API',
     keyOrderHint:
-      'La clé du haut est utilisée en premier. Si elle est épuisée, limitée ou invalide, les suivantes prennent le relais dans l’ordre. 5 clés au maximum.',
+      'La clé du haut est utilisée en premier. Si elle est épuisée, limitée ou invalide, les suivantes prennent le relais dans l’ordre. 10 clés au maximum.',
     keyDragHint: "Faites glisser pour changer l'ordre.",
     keyMove: 'Réordonner {key}. Utilisez les flèches haut et bas pour la déplacer.',
     keyRemoveNamed: 'Supprimer {key}',

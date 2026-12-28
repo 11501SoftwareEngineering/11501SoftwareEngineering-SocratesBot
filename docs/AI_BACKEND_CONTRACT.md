@@ -834,7 +834,7 @@ Suggested live checks for the same AI-misinformation question: the quoted premis
 
 ## Teacher key failover
 
-A teacher stores up to five OpenRouter keys (`teacher_api_keys`), ordered by `position`. Each model call starts with the first key that is not resting.
+A teacher stores up to ten OpenRouter keys (`teacher_api_keys`), ordered by `position`. Each model call starts with the first key that is not resting.
 
 - 401, 402, 429, and a 403 whose body has `error.metadata.limit_source` (a spending limit) rest that key and move to the next one: 60 seconds for 429, 300 for the others, or `Retry-After` when sent. At most three keys are tried per model call, within the task's one deadline.
 - Any other 403 (moderation, region), 400, 5xx, a timeout or invalid output stays on the same key.
