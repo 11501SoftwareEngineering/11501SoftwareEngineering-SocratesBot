@@ -2,3 +2,5 @@ allowBuilds:
   esbuild: true
   msw: false
   vue-demi: false
+overrides:
+  cross-spawn: ^7.1.2
