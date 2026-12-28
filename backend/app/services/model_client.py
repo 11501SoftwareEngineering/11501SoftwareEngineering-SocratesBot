@@ -16,13 +16,18 @@ import httpx
 from app.core.config import settings
 from app.core.model_catalog import INQUIRY_CATALOG_MODELS
 from app.services import ai_diagnostics, ai_usage
-from app.services.key_pool import cooldown_seconds, server_key_pool
+from app.services.key_pool import (
+    cooldown_seconds,
+    server_key_pool,
+    teacher_key_pool,
+)
 
 logger = logging.getLogger("app.model")
 # Receives each raw piece of the model's JSON output while it streams.
 ContentSink = Callable[[str], Awaitable[None]]
 # A provider can ask for a long pause. This request does not wait past two seconds.
 _MAX_RETRY_SECONDS = 2.0
+_MAX_KEYS_PER_CALL = 3
 
 # Streamed calls use two limits instead of one fixed budget: a long reply plus
 # reasoning time can be legitimately slow, but a stalled stream must not hang.
@@ -528,9 +533,64 @@ class OpenAIChatClient:
             return await self._send_pool(
                 payload, timeout_s, usage_key, usage_task, pool, on_content
             )
+        if isinstance(usage_key, ai_usage.AttributedKey) and usage_key.backups:
+            return await self._send_teacher_pool(
+                payload, timeout_s, usage_key, usage_task, on_content
+            )
         return await self._send_with_retry(
             payload, usage_key, timeout_s, usage_key, usage_task, on_content
         )
+
+    async def _send_teacher_pool(
+        self,
+        payload: dict[str, Any],
+        timeout_s: float,
+        usage_key: ai_usage.AttributedKey,
+        usage_task: str,
+        on_content: ContentSink | None,
+    ) -> httpx.Response:
+        """Try the teacher's keys in their order until one is not refused.
+
+        When every key is cooling, the one that recovers first is still tried:
+        the teacher may have added credit since.
+        """
+        pool = teacher_key_pool(
+            usage_key.teacher_id, (str(usage_key), *usage_key.backups)
+        )
+        attempted: set[int] = set()
+        response: httpx.Response | None = None
+        for attempt in range(1, min(len(pool), _MAX_KEYS_PER_CALL) + 1):
+            selected = pool.pick(attempted)
+            if selected is None:
+                if response is not None:
+                    break
+                selected = pool.soonest()
+            index, key = selected
+            attempted.add(index)
+            response = await self._send_one(
+                payload,
+                {"Authorization": f"Bearer {key}"},
+                timeout_s,
+                usage_key,
+                usage_task,
+                attempt,
+                on_content,
+            )
+            if not _key_refused(response):
+                return response
+            seconds = cooldown_seconds(
+                response.status_code, response.headers.get("Retry-After")
+            )
+            pool.cool(index, seconds)
+            ai_diagnostics.emit(
+                "teacher_key_cooling",
+                key_slot=index,
+                attempt=attempt,
+                http_status=response.status_code,
+                cooldown_seconds=seconds,
+            )
+        assert response is not None  # noqa: S101 - narrows the type
+        return response
 
     async def _send_with_retry(
         self,
@@ -647,7 +707,7 @@ class OpenAIChatClient:
     ):
         attempted = set()
         response = None
-        for attempt in range(1, min(len(pool), 3) + 1):
+        for attempt in range(1, min(len(pool), _MAX_KEYS_PER_CALL) + 1):
             selected = pool.pick(attempted)
             if selected is None:
                 break
@@ -815,6 +875,24 @@ def _raise_stream_error(response: httpx.Response) -> None:
     status = code if type(code) is int and 400 <= code <= 599 else None
     logger.info("model provider stream error %s", status)
     raise ModelCallError(status, reason="provider_error")
+
+
+def _key_refused(response: httpx.Response) -> bool:
+    """Whether the provider turned down this key, so another key may work.
+
+    401: invalid or revoked; 402: no credit; 429: rate limited. A 403 counts only
+    when it names a spending limit (``error.metadata.limit_source``): other 403s
+    are about the content or the region and fail the same with any key.
+    """
+    if response.status_code in {401, 402, 429}:
+        return True
+    if response.status_code != 403:
+        return False
+    try:
+        limit = response.json()["error"]["metadata"]["limit_source"]
+    except (ValueError, KeyError, TypeError):
+        return False
+    return isinstance(limit, str)
 
 
 def _retry_delay(response: httpx.Response) -> float | None:

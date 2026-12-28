@@ -832,6 +832,17 @@ Verification: the deterministic turn regression checks that a scripted YES with 
 
 Suggested live checks for the same AI-misinformation question: the quoted premise challenge,「我不知道怎麼設界線」and「應該允許」should return YES;「今天晚餐吃什麼」should return NO. Preserve the actual model/prompt version and diagnostics when evaluating. This correction addresses false off-topic rejection separately from the reproduced502 truncation.
 
+## Teacher key failover
+
+A teacher stores up to five OpenRouter keys (`teacher_api_keys`), ordered by `position`. Each model call starts with the first key that is not resting.
+
+- 401, 402, 429, and a 403 whose body has `error.metadata.limit_source` (a spending limit) rest that key and move to the next one: 60 seconds for 429, 300 for the others, or `Retry-After` when sent. At most three keys are tried per model call, within the task's one deadline.
+- Any other 403 (moderation, region), 400, 5xx, a timeout or invalid output stays on the same key.
+- When every key is resting, the one that recovers first is still tried, because the teacher may have added credit.
+- A teacher with one key gets no resting, only the single retry on429/503 when numeric `Retry-After` is at most two seconds.
+- Keys that cannot be decrypted are skipped; if none can be read the call returns 503. Teacher calls never use the server's keys.
+- Resting state is per worker and is dropped when the teacher changes their keys. Every attempt has its own usage row.
+
 ## Server key rotation
 
 This PR adds server credential rotation above PR277; it is not evidence of deployed adoption. No public endpoint, DTO, migration, frontend field, prompt or selected-model change is required. All AI tasks share the model-client dispatch path, including Stage1, Stage2, context summaries, personal reports and Stage3 classification.

@@ -1,8 +1,9 @@
-"""Schemas for a teacher's provider key and default model."""
+"""Schemas for a teacher's provider keys and default model."""
 
+import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _MIN_KEY = 20
 _MAX_KEY = 256
@@ -13,10 +14,24 @@ class DefaultModelResponse(BaseModel):
     name: str
 
 
-class AiSettingsResponse(BaseModel):
+class ApiKeyResponse(BaseModel):
+    """A stored key. The full key is never returned."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    masked_key: str
+    created_at: datetime
+
+
+class ApiKeysResponse(BaseModel):
+    """The teacher's keys. The first is used; the others are backups, in order."""
+
     configured: bool
-    masked_key: str | None = None
-    updated_at: datetime | None = None
+    api_keys: list[ApiKeyResponse]
+
+
+class AiSettingsResponse(ApiKeysResponse):
     default_model: DefaultModelResponse | None = None
 
 
@@ -37,10 +52,10 @@ class ApiKeyRequest(BaseModel):
         return stripped
 
 
-class ApiKeyResponse(BaseModel):
-    configured: bool
-    masked_key: str
-    updated_at: datetime
+class ApiKeyOrderRequest(BaseModel):
+    """Every stored key's id, first choice first."""
+
+    key_ids: list[uuid.UUID] = Field(max_length=20)
 
 
 class DefaultModelRequest(BaseModel):

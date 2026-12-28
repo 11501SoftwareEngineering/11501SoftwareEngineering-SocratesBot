@@ -16,7 +16,8 @@ vi.mock('@/api/ai', async (importOriginal) => {
     aiApi: {
       usage: vi.fn<AiModule['aiApi']['usage']>(),
       settings: vi.fn<AiModule['aiApi']['settings']>(),
-      setApiKey: vi.fn<AiModule['aiApi']['setApiKey']>(),
+      addApiKey: vi.fn<AiModule['aiApi']['addApiKey']>(),
+      orderApiKeys: vi.fn<AiModule['aiApi']['orderApiKeys']>(),
       removeApiKey: vi.fn<AiModule['aiApi']['removeApiKey']>(),
       setDefaultModel: vi.fn<AiModule['aiApi']['setDefaultModel']>(),
     },
@@ -49,8 +50,10 @@ const usage: AiUsage = {
 }
 const configured: AiSettings = {
   configured: true,
-  masked_key: 'sk-or-****ABCD',
-  updated_at: null,
+  api_keys: [
+    { id: 'k1', masked_key: 'sk-...ABCD', created_at: '2026-12-01T00:00:00Z' },
+    { id: 'k2', masked_key: 'sk-...EFGH', created_at: '2026-12-02T00:00:00Z' },
+  ],
   default_model: { id: 'm1', name: '模型一' },
 }
 
@@ -99,7 +102,8 @@ describe('teacher AiSettingsView（P14）', () => {
     expect(w.text()).toContain('2026 年 11 月')
     expect(w.text()).toContain('1,500')
     expect(w.text()).toContain('已設定')
-    expect(w.text()).toContain('sk-or-****ABCD')
+    expect(w.text()).toContain('主要sk-...ABCD')
+    expect(w.text()).toContain('備用 1sk-...EFGH')
     expect(w.text()).toContain('目前預設')
     const dialogueRow = w.findAll('tbody tr').find((tr) => tr.text().includes('學生對話'))
     expect(dialogueRow?.text()).toContain('1,000')
@@ -116,28 +120,67 @@ describe('teacher AiSettingsView（P14）', () => {
     vi.mocked(aiApi.settings).mockResolvedValue({
       ...configured,
       configured: false,
-      masked_key: null,
+      api_keys: [],
     })
     const w = await mountView()
     expect(w.text()).toContain('尚未設定')
     expect(w.findAll('button').some((b) => b.text() === '移除')).toBe(false)
     await w.find('form').trigger('submit')
     expect(w.text()).toContain('請輸入 API key')
-    expect(aiApi.setApiKey).not.toHaveBeenCalled()
+    expect(aiApi.addApiKey).not.toHaveBeenCalled()
   })
 
   it('輸入新的 key 後儲存', async () => {
     vi.mocked(aiApi.settings).mockResolvedValue(configured)
-    vi.mocked(aiApi.setApiKey).mockResolvedValue({
-      configured: true,
-      masked_key: 'x',
-      updated_at: null,
-    })
+    vi.mocked(aiApi.addApiKey).mockResolvedValue(configured)
     const w = await mountView()
     await w.find('#api-key').setValue(' sk-or-new-key-123 ')
     await w.find('form').trigger('submit')
     await flushPromises()
-    expect(aiApi.setApiKey).toHaveBeenCalledWith('sk-or-new-key-123')
-    expect(w.text()).toContain('API key 已儲存')
+    expect(aiApi.addApiKey).toHaveBeenCalledWith('sk-or-new-key-123')
+    expect(w.text()).toContain('API key 已新增')
+  })
+
+  const button = (w: VueWrapper, label: string) => w.find(`button[aria-label="${label}"]`)
+
+  it('調整順序時送出完整的新順序；第一把不能往前、最後一把不能往後', async () => {
+    vi.mocked(aiApi.settings).mockResolvedValue(configured)
+    vi.mocked(aiApi.orderApiKeys).mockResolvedValue(configured)
+    const w = await mountView()
+    expect(button(w, '將 sk-...ABCD 往前移').attributes('disabled')).toBeDefined()
+    expect(button(w, '將 sk-...EFGH 往後移').attributes('disabled')).toBeDefined()
+    await button(w, '將 sk-...EFGH 往前移').trigger('click')
+    await flushPromises()
+    expect(vi.mocked(aiApi.orderApiKeys).mock.calls[0]?.[0]).toEqual(['k2', 'k1'])
+    expect(w.text()).toContain('使用順序已更新')
+  })
+
+  it('移除時只移除選到的那一把', async () => {
+    vi.mocked(aiApi.settings).mockResolvedValue(configured)
+    const w = await mountView()
+    await button(w, '移除 sk-...EFGH').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('會從系統移除 sk-...EFGH')
+    const confirm = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[role=alertdialog] button, [role=dialog] button',
+      ),
+    ]
+    confirm.find((b) => b.textContent?.trim() === '移除')!.click()
+    await flushPromises()
+    expect(aiApi.removeApiKey).toHaveBeenCalledWith('k2')
+  })
+
+  it('已有 5 把時不能再新增', async () => {
+    vi.mocked(aiApi.settings).mockResolvedValue({
+      ...configured,
+      api_keys: Array.from({ length: 5 }, (_, i) => ({
+        id: `k${i}`,
+        masked_key: `sk-...000${i}`,
+        created_at: '2026-12-01T00:00:00Z',
+      })),
+    })
+    const w = await mountView()
+    expect(w.find('form button[type=submit]').attributes('disabled')).toBeDefined()
   })
 })

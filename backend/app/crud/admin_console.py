@@ -27,7 +27,7 @@ from app.crud.course import MEMBERSHIP_STUDENT
 from app.models.ai_usage import AiUsageEvent, AiUsagePayload
 from app.models.course import Course, CourseInstructor, CourseMembership
 from app.models.session import Session
-from app.models.teacher_ai_settings import TeacherAiSettings
+from app.models.teacher_api_key import TeacherApiKey
 from app.models.topic import Topic
 from app.models.user import User, UserPassword
 
@@ -561,8 +561,8 @@ async def list_ai_teacher_usage(
         .group_by(AiUsageEvent.teacher_id)
         .subquery()
     )
-    configured = TeacherAiSettings.api_key_ciphertext.is_not(None) & (
-        TeacherAiSettings.api_key_ciphertext != ""
+    configured = (
+        select(TeacherApiKey.id).where(TeacherApiKey.user_id == User.id).exists()
     )
     is_teacher = User.role == UserRole.TEACHER.value
     rows = (
@@ -571,7 +571,7 @@ async def list_ai_teacher_usage(
                 User.id,
                 User.account_id,
                 User.name,
-                func.coalesce(configured, False).label("api_key_configured"),
+                configured.label("api_key_configured"),
                 func.coalesce(usage.c.request_count, 0).label("request_count"),
                 case(
                     (usage.c.teacher_id.is_(None), 0), else_=usage.c.total_tokens
@@ -584,7 +584,6 @@ async def list_ai_teacher_usage(
                 usage.c.last_used_at,
             )
             .outerjoin(usage, usage.c.teacher_id == User.id)
-            .outerjoin(TeacherAiSettings, TeacherAiSettings.user_id == User.id)
             .where(is_teacher | usage.c.teacher_id.is_not(None))
             .order_by(User.created_at, User.id)
         )

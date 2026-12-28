@@ -1,3 +1,4 @@
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
@@ -13,8 +14,9 @@ from app.schemas.preferences import (
 )
 from app.schemas.teacher_ai_settings import (
     AiSettingsResponse,
+    ApiKeyOrderRequest,
     ApiKeyRequest,
-    ApiKeyResponse,
+    ApiKeysResponse,
     DefaultModelRequest,
     DefaultModelUpdateResponse,
 )
@@ -70,27 +72,45 @@ async def read_ai_settings(
     current_user: TeacherUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AiSettingsResponse:
-    """Return the teacher's key status and default model. The raw key stays stored."""
+    """Return the masked keys, first choice first, and the default model."""
     return await teacher_ai_settings_service.read_settings(db, current_user)
 
 
-@router.put("/me/ai/api-key", response_model=ApiKeyResponse)
-async def save_ai_api_key(
+@router.post(
+    "/me/ai/api-keys",
+    response_model=ApiKeysResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_ai_api_key(
     payload: ApiKeyRequest,
     current_user: TeacherUser,
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> ApiKeyResponse:
-    """Store the teacher's provider key and return only its mask."""
-    return await teacher_ai_settings_service.save_api_key(db, current_user, payload)
+) -> ApiKeysResponse:
+    """Add a provider key as the last backup and return the masked list.
+
+    409 if the key is already stored or the teacher has the maximum number.
+    """
+    return await teacher_ai_settings_service.add_api_key(db, current_user, payload)
 
 
-@router.delete("/me/ai/api-key", status_code=status.HTTP_204_NO_CONTENT)
+@router.put("/me/ai/api-keys/order", response_model=ApiKeysResponse)
+async def order_ai_api_keys(
+    payload: ApiKeyOrderRequest,
+    current_user: TeacherUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ApiKeysResponse:
+    """Set the order the keys are tried in. 409 if the stored keys have changed."""
+    return await teacher_ai_settings_service.order_api_keys(db, current_user, payload)
+
+
+@router.delete("/me/ai/api-keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_ai_api_key(
+    key_id: uuid.UUID,
     current_user: TeacherUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
-    """Remove the stored key. The default model stays. Missing key is still 204."""
-    await teacher_ai_settings_service.clear_api_key(db, current_user)
+    """Remove one stored key. A key that is already gone is still 204."""
+    await teacher_ai_settings_service.delete_api_key(db, current_user, key_id)
 
 
 @router.patch("/me/ai/model", response_model=DefaultModelUpdateResponse)
