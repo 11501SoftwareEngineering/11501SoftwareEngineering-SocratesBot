@@ -41,7 +41,7 @@ httpyac --version
 3. 灌入開發假資料，取得 seed 老師 `dev-teacher`：`make -C backend seed`（帳密見 [測試資料](../../docs/測試資料.md)）
 4. 啟動後端：`make -C backend dev`
 5. 在要執行的 journey 資料夾，把 `.env.example` 複製成 `.env`（`.env` 已被 git 忽略）
-6. 需要 AI 的 journey（`topic-lifecycle`、`negative-topic-lifecycle`）還需要後端有可用的 LLM 設定：課程老師（建課者）儲存的 key，或伺服器的 `OPENAI_API_KEY`。題目的 AI 呼叫一律使用課程老師的 key，不是操作者自己的。未設定時只有這兩組會在建題那一步失敗（502），其餘不受影響
+6. 需要 AI 的 journey（`topic-lifecycle`、`negative-topic-lifecycle`）還需要後端有可用的 LLM 設定：課程老師（建課者）儲存的 key，或伺服器的 `OPENROUTER_API_KEYS`。題目的 AI 呼叫一律使用課程老師的 key，不是操作者自己的。未設定時只有這兩組會在建題那一步失敗（503），其餘不受影響
 7. `admin-and-ai-settings` 需要 `dev-admin` 列在後端的 `SUPER_ADMIN_ACCOUNTS` 中（`make -C backend seed` 會寫入 `config.yaml`）。
 
 ## 環境變數

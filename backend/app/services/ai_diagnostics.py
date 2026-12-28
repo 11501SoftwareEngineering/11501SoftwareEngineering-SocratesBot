@@ -238,8 +238,7 @@ def write_trace(response, metadata, secret):
                 value = value.replace(secret, "[REDACTED]") if secret else value
                 from app.services.key_pool import parse_keys
 
-                secrets = parse_keys(settings.OPENAI_API_KEYS.get_secret_value())
-                secrets += (settings.OPENAI_API_KEY.get_secret_value(),)
+                secrets = parse_keys(settings.OPENROUTER_API_KEYS.get_secret_value())
                 for configured_key in sorted(secrets, key=len, reverse=True):
                     if configured_key:
                         value = value.replace(configured_key, "[REDACTED]")

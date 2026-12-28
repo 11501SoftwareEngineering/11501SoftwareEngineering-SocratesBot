@@ -139,11 +139,8 @@ async def attach_topic(topic_id: UUID) -> None:
 def _configured_secrets() -> list[str]:
     from app.services.key_pool import parse_keys
 
-    keys = [
-        *parse_keys(settings.OPENAI_API_KEYS.get_secret_value()),
-        settings.OPENAI_API_KEY.get_secret_value(),
-    ]
-    return sorted((key for key in keys if key), key=len, reverse=True)
+    keys = parse_keys(settings.OPENROUTER_API_KEYS.get_secret_value())
+    return sorted(keys, key=len, reverse=True)
 
 
 def redact(text: str, secret: str | None = None) -> str:

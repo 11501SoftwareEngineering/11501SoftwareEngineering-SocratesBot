@@ -42,7 +42,7 @@ async def _loaded_default(
     db: AsyncSession, row: TeacherAiSettings | None
 ) -> DefaultModelResponse | None:
     model_id = (
-        settings.OPENAI_MODEL
+        settings.OPENROUTER_DEFAULT_MODEL
         if row is None or row.default_model_id is None
         else row.default_model_id
     )
@@ -99,7 +99,7 @@ async def openrouter_api_key(
     stored = None if row is None else row.api_key_ciphertext
     if not isinstance(stored, str) or stored == "":
         return AttributedKey(
-            settings.OPENAI_API_KEY.get_secret_value(),
+            "",
             user_id,
             "server",
             course_id,
@@ -149,7 +149,7 @@ async def effective_default_model(db: AsyncSession, teacher_id: uuid.UUID) -> st
     row = await settings_crud.get_settings(db, teacher_id)
     selected = None if row is None else row.default_model_id
     if selected is None:
-        return settings.OPENAI_MODEL
+        return settings.OPENROUTER_DEFAULT_MODEL
     if await settings_crud.get_inquiry_model(db, selected) is None:
         raise HTTPException(
             status_code=422, detail="Saved default model is unavailable"

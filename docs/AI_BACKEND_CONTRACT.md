@@ -28,7 +28,7 @@ Generation/refinement feedback: `assessments`, `clarification_questions`, `sugge
 
 Generation errors include 400 outside setup, 422 for request/semantic rejection, 502 for invalid provider output, 503 for unavailable service/incomplete substantive output, and 504 for the task timeout. See per-route OpenAPI for examples. Opening generation sends the effective content language and requests only `opening_message` using a dedicated schema (45-second timeout, at most500 output tokens). Missing/blank/malformed opening output returns502 without replacing the saved opening.
 
-All course AI calls use the course owner's stored OpenRouter key when configured, including requests triggered by TAs/students and background report/synthesis jobs. Otherwise they use the configured OPENAI_API_KEYS server pool, or legacy OPENAI_API_KEY when the pool is unset. Missing course/topic records or unreadable personal keys fail closed; teacher-key provider failures never switch to server billing. The server pool rotates healthy keys and fails over on429/402; see the server rotation contract below. For teacher- and TA-created activities, model selection is explicit creation override → course owner (`Course.created_by`) saved default → server default. Explicit and saved selections must exist in the catalog; stale saved defaults return422. Language defaults to server configuration. These defaults affect only new topics. Generate/refine return the effective language/model; to adopt a generated selection, send it explicitly on Save/Publish. Model/language changes are recorded in inquiry revisions. No key belongs in a frontend payload, trace or example beyond the dedicated existing key-settings flow.
+All course AI calls use the course owner's stored OpenRouter key when configured, including requests triggered by TAs/students and background report/synthesis jobs. Otherwise they use the OPENROUTER_API_KEYS server pool. Missing course/topic records or unreadable personal keys fail closed; teacher-key provider failures never switch to server billing. The server pool rotates healthy keys and fails over on429/402; see the server rotation contract below. For teacher- and TA-created activities, model selection is explicit creation override → course owner (`Course.created_by`) saved default → server default. Explicit and saved selections must exist in the catalog; stale saved defaults return422. Language defaults to server configuration. These defaults affect only new topics. Generate/refine return the effective language/model; to adopt a generated selection, send it explicitly on Save/Publish. Model/language changes are recorded in inquiry revisions. No key belongs in a frontend payload, trace or example beyond the dedicated existing key-settings flow.
 
 ```mermaid
 sequenceDiagram
@@ -199,9 +199,9 @@ Progress references must identify an existing positive student exchange. Invalid
 
 ## Default model selection
 
-The configured defaults for `OPENAI_MODEL` and `OPENAI_VALIDITY_MODEL` are `openai/gpt-6-luna`, as selected by the project owner. Existing environment overrides still win. Saved teacher/topic selections also remain unchanged. Validity, status, planning, context compression, progress catch-up, personal reports and class synthesis use the saved activity model, falling back to OPENAI_MODEL only when absent. OPENAI_VALIDITY_MODEL remains accepted for configuration compatibility but no longer controls course dialogue. New report source snapshots and summary requests retain the resolved model; legacy pending snapshots acquire it once from their topic. Credentials are looked up at execution and never frozen in evidence/attempt JSON. This is configuration compatibility with the existing catalog/tokenizer mapping, not a live OpenRouter availability or output-quality certification.
+The configured default for `OPENROUTER_DEFAULT_MODEL` is `openai/gpt-6-luna`, as selected by the project owner. Existing environment overrides still win. Saved teacher/topic selections also remain unchanged. Validity, status, planning, context compression, progress catch-up, personal reports and class synthesis use the saved activity model, falling back to OPENROUTER_DEFAULT_MODEL only when absent. New report source snapshots and summary requests retain the resolved model; legacy pending snapshots acquire it once from their topic. Credentials are looked up at execution and never frozen in evidence/attempt JSON. This is configuration compatibility with the existing catalog/tokenizer mapping, not a live OpenRouter availability or output-quality certification.
 
-`GET /users/me/ai/settings` returns the effective catalog-backed default model: the teacher's saved choice when present, otherwise `OPENAI_MODEL`. This also applies to new teachers with no settings row and teachers who have saved only an API key. Reads do not persist a model selection or change credentials. If the resolved model is absent from the catalog, `default_model` remains null; stale explicit choices are not silently replaced.
+`GET /users/me/ai/settings` returns the effective catalog-backed default model: the teacher's saved choice when present, otherwise `OPENROUTER_DEFAULT_MODEL`. This also applies to new teachers with no settings row and teachers who have saved only an API key. Reads do not persist a model selection or change credentials. If the resolved model is absent from the catalog, `default_model` remains null; stale explicit choices are not silently replaced.
 
 
 ## Native individual reports (Chunk05)
@@ -232,7 +232,7 @@ sequenceDiagram
     alt Personal credential exists and can be decrypted
         API->>Model: Selected model + personal credential
     else No personal credential configured
-        API->>Model: Selected model + healthy server pool key (or legacy key)
+        API->>Model: Selected model + healthy server pool key
     end
     Model-->>API: Result or failure (personal key never falls back to server)
     API->>DB: Validated result and nonsecret provenance
@@ -424,9 +424,9 @@ Published aggregate fields remain `overview`, `viewpoint_summary`, `groups` (`na
 
 ### 6. Configuration changes, rollout and validation boundaries
 
-Teacher-selected model is used consistently across dialogue tasks, personal reports and class synthesis. Default model is `openai/gpt-6-luna` absent explicit/saved/environment overrides. `OPENAI_VALIDITY_MODEL` remains accepted for configuration compatibility but no longer selects a separate course-dialogue validity model. Report/synthesis attempts capture the selected model; credentials are resolved at execution and never stored in public evidence.
+Teacher-selected model is used consistently across dialogue tasks, personal reports and class synthesis. Default model is `openai/gpt-6-luna` absent explicit/saved/environment overrides. Report/synthesis attempts capture the selected model; credentials are resolved at execution and never stored in public evidence.
 
-Course owner's personal credential takes priority; otherwise the server pool (or legacy single key) is used. No new credential fields are required in these frontend calls, no teacher-to-server failover occurs after provider failure, and pool rotation applies only to server-owned credentials (implemented separately from PR266).
+Course owner's personal credential takes priority; otherwise the server pool is used. No new credential fields are required in these frontend calls, no teacher-to-server failover occurs after provider failure, and pool rotation applies only to server-owned credentials (implemented separately from PR266).
 
 Rollout must include the Chunk06 database migration for the new ending lifecycle; native Stage3 uses existing JSON storage and introduces no additional migration. Keep frontend outcome handling compatible with `ended`, poll job status independently from dialogue/goal state, and account for stricter Stage3 readiness and the temporary409 new-entry gate. Verify the deployed backend schema before adopting PR documentation.
 
@@ -836,7 +836,7 @@ Suggested live checks for the same AI-misinformation question: the quoted premis
 
 This PR adds server credential rotation above PR277; it is not evidence of deployed adoption. No public endpoint, DTO, migration, frontend field, prompt or selected-model change is required. All AI tasks share the model-client dispatch path, including Stage1, Stage2, context summaries, personal reports and Stage3 classification.
 
-Configuration (server secrets only): set `OPENAI_API_KEYS=server-key-a,server-key-b` in `backend/.env`, then restart all backend workers. Values are illustrative placeholders. Entries are comma-separated, trimmed and deduplicated, preserving order; blank entries are ignored. A nonempty pool replaces the legacy server key; `OPENAI_API_KEY` is not implicitly appended. If the pool is absent/blank, the existing single-key path remains in use. Keep the legacy variable present (it may be empty when the pool is configured). Never expose the pool through frontend configuration or commit real values.
+Configuration (server secrets only): set `OPENROUTER_API_KEYS=server-key-a,server-key-b` (one key is also fine) in `backend/.env`, then restart all backend workers. Values are illustrative placeholders. Entries are comma-separated, trimmed and deduplicated, preserving order; blank entries are ignored. The variable must be present, or the backend does not start; it may be empty. With no key, server-owned calls fail with `no_healthy_server_key` and nothing is sent. Never expose the pool through frontend configuration or commit real values.
 
 Credential precedence remains course teacher's stored key first. A personal-key decryption/provider failure does not switch to server billing. Explicit caller-supplied keys also bypass the pool. Server-attributed operations retain their course teacher usage attribution while choosing the actual secret at dispatch; the credential value is never stored in usage rows.
 
@@ -847,7 +847,7 @@ Pool policy:
 - Use finite nonnegative numeric `Retry-After` seconds or a valid future HTTP-date. Otherwise use60 seconds for429 or300 seconds for402. Honor long valid delays without shortening them; repeated failures cannot shorten an existing cooldown. Cooldowns apply across models because credits and some limits are shared. Zero allows eligibility on a later call, but not reuse in the current call.
 - Do not rotate on401/403, other HTTP errors (including503), transport errors/timeouts, or invalid/truncated successful output. Transport errors may be ambiguous about whether generation started. Pool rotation does not replay those calls. The existing overall task deadline covers all attempts; it is not restarted for each key.
 - If all available attempts fail, propagate the last provider failure through existing service error handling. If no healthy key exists before dispatch, raise internal `ModelCallError(503, reason="no_healthy_server_key")` without a provider request/usage row. HTTP endpoint mappings remain the existing ones; the internal503 is not a new universal public503 contract.
-- The legacy/personal-key path keeps its existing single retry on429/503 only when numeric `Retry-After` is at most two seconds. It does not fail over to another account.
+- A personal key, or a pool with a single key, gets one retry on429/503 only when numeric `Retry-After` is at most two seconds. It does not fail over to another account.
 
 ```mermaid
 sequenceDiagram

@@ -109,7 +109,7 @@ def test_settings_show_effective_default_without_saving_a_teacher_selection(
 ) -> None:
     memory = _Memory()
     _install(monkeypatch, memory)
-    monkeypatch.setattr(settings, "OPENAI_MODEL", default_id)
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", default_id)
     teacher = seed_user(store, account_id="ai-default", role=UserRole.TEACHER)
     if has_key:
         memory.rows[teacher.id] = _Row(
@@ -147,7 +147,7 @@ def test_settings_preserve_explicit_teacher_model(
 ) -> None:
     memory = _Memory()
     _install(monkeypatch, memory)
-    monkeypatch.setattr(settings, "OPENAI_MODEL", _KNOWN_MODEL)
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", _KNOWN_MODEL)
     teacher = seed_user(store, account_id="ai-saved", role=UserRole.TEACHER)
     memory.rows[teacher.id] = _Row(default_model_id=saved_id)
     response = auth_client.get(

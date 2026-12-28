@@ -66,5 +66,5 @@ def _pool_for(keys: tuple[str, ...]) -> KeyPool:
 
 
 def server_key_pool() -> KeyPool | None:
-    keys = parse_keys(settings.OPENAI_API_KEYS.get_secret_value())
+    keys = parse_keys(settings.OPENROUTER_API_KEYS.get_secret_value())
     return _pool_for(keys) if keys else None

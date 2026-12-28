@@ -350,7 +350,7 @@ async def _ask_and_store(
         dialogue=reply_prompt,
         ask_for_reason=prompt_for(PromptStage.ASK_FOR_REASON),
     )
-    model_id = topic.model_id or settings.OPENAI_MODEL
+    model_id = topic.model_id or settings.OPENROUTER_DEFAULT_MODEL
     try:
         # The loaded ORM objects remain usable because expire_on_commit is false.
         # Close the read transaction before either provider call.

@@ -267,7 +267,7 @@ def test_default_resolution_fallback_and_stale_selection(monkeypatch, saved, exi
         assert exc.value.status_code == 422
     else:
         assert asyncio.run(effective_default_model(db, uuid4())) == (
-            saved or settings.OPENAI_MODEL
+            saved or settings.OPENROUTER_DEFAULT_MODEL
         )
     if saved is None:
         lookup.assert_not_awaited()

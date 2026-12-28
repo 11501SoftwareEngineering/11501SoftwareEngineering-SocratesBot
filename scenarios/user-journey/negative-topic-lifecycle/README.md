@@ -1,6 +1,6 @@
 # Negative Topic Lifecycle
 
-負面 journey，涵蓋題目存在之後的權限與階段。**會呼叫模型**：建題的那一步需要可用的 LLM 設定，也就是建課老師儲存的 key，或伺服器的 `OPENAI_API_KEY`。
+負面 journey，涵蓋題目存在之後的權限與階段。**會呼叫模型**：建題的那一步需要可用的 LLM 設定，也就是建課老師儲存的 key，或伺服器的 `OPENROUTER_API_KEYS`。
 
 | Case | 檔案 | 驗證內容 |
 | --- | --- | --- |

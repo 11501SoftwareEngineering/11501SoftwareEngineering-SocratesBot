@@ -486,7 +486,7 @@ async def native_request(
             }
             for row in rows
         ],
-        "model_id": model_id or topic.model_id or settings.OPENAI_MODEL,
+        "model_id": model_id or topic.model_id or settings.OPENROUTER_DEFAULT_MODEL,
         "content_language": language
         or topic.content_language
         or settings.DEFAULT_LANGUAGE_CODE,

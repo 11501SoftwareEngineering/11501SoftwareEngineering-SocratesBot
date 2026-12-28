@@ -88,7 +88,9 @@ def _ready(monkeypatch: pytest.MonkeyPatch, topic, *, instructor_id=None) -> Asy
 
     monkeypatch.setattr(course_crud, "is_course_instructor", is_instructor)
     monkeypatch.setattr(topic_crud, "lock_topic", AsyncMock(return_value=topic))
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", type(settings.OPENAI_API_KEY)(KEY))
+    monkeypatch.setattr(
+        settings, "OPENROUTER_API_KEYS", type(settings.OPENROUTER_API_KEYS)(KEY)
+    )
     return recorded
 
 

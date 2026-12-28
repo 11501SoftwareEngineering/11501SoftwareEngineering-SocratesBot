@@ -187,7 +187,10 @@ async def _source(attempt_id: UUID, session_id: UUID, progress: dict | None) -> 
             topic = None if session is None else await db.get(Topic, session.topic_id)
             if topic is None:
                 raise ValueError("Missing historical report topic")
-            saved = {**saved, "model_id": topic.model_id or settings.OPENAI_MODEL}
+            saved = {
+                **saved,
+                "model_id": topic.model_id or settings.OPENROUTER_DEFAULT_MODEL,
+            }
             await report_crud.save_source(db, attempt_id, saved, source_digest(saved))
             await db.commit()
             return saved
