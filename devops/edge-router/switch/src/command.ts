@@ -25,5 +25,6 @@ export function commandFor(state: State, now: number, vm: Vm): Command {
 		id: state.change?.id ?? "",
 		sha: state.sha,
 		fence: state.auto === "on" || state.change !== null || vm !== state.active,
+		revision: state.reports[other(vm)]?.revision ?? "",
 	};
 }

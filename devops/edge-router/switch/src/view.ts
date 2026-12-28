@@ -1,4 +1,5 @@
 import { backupAge, blocker, online, ownDatabaseIsNewer } from "./conditions.ts";
+import { returnWarning } from "./compatibility.ts";
 import { AUTO_MODES, FAILURES_TO_ACT, other, type State, VM_NAMES, type Vm } from "./model.ts";
 
 export type VmView = {
@@ -9,6 +10,8 @@ export type VmView = {
 	disk: string;
 	backup: string | null;
 	error: string;
+	problem: string;
+	revision: string;
 };
 export type View = {
 	vms: VmView[];
@@ -18,6 +21,7 @@ export type View = {
 	blocked: string;
 	forceBlocked: string;
 	forceLoss: string;
+	returnWarning: string;
 	auto: keyof typeof AUTO_MODES;
 	last: string;
 };
@@ -49,6 +53,8 @@ function vmView(state: State, now: number, vm: Vm): VmView {
 		disk: report ? `${report.diskPercent}%` : "未知",
 		backup: active ? null : duration(backupAge(state, now, vm)),
 		error: report?.error ?? "",
+		problem: report?.problem ?? "",
+		revision: report?.revision || "未知",
 	};
 }
 
@@ -77,6 +83,7 @@ export function viewOf(state: State, now: number): View {
 		blocked: blocker(state, now, false),
 		forceBlocked: blocker(state, now, true),
 		forceLoss: forceLoss(state, other(active)),
+		returnWarning: returnWarning(state),
 		auto,
 		last: last
 			? `${taipei(last.at)}由 ${last.by} 切換到${VM_NAMES[last.to]}，花費 ${last.seconds} 秒`

@@ -124,7 +124,7 @@ test("a stuck cancel still offers a switch, and an import offers only cancel", a
 	const change = { id: "1", from: "OLD_VM", to: "NEW_VM", by: "a", lossy: false, confirmed: false, startedAt: 0 } as const;
 	const page = async (phase: "reverting" | "restoring") => {
 		env.controller.view = async () => {
-			const report = { backend: false, fence: true, received: { stamp: "20260101T000000Z", sha: "a" }, drained: null, taken: null, diskPercent: 1, error: "", at: Date.now(), ordered: "standby" } as const;
+			const report = { backend: false, fence: true, received: { stamp: "20260101T000000Z", sha: "a" }, drained: null, taken: null, diskPercent: 1, error: "", revision: "", problem: "", backupTooNew: false, rehearsal: null, at: Date.now(), ordered: "standby" } as const;
 			return viewOf({ ...initialState(), phase, change, reports: { NEW_VM: report } }, Date.now());
 		};
 		return (await get("/admin/", token)).text();
@@ -159,8 +159,10 @@ test("identifies agents by token and rejects malformed reports", async () => {
 	assert.equal((await report("", valid)).status, 401);
 	assert.equal((await report("new-token", { backend: "yes" })).status, 400);
 	assert.equal((await report("new-token", valid)).status, 200);
+	const empty = { received: null, drained: null, taken: null, error: "", problem: "" };
+	const versions = { revision: "", backupTooNew: false, rehearsal: null };
 	assert.deepEqual(calls, [
-		["report", "NEW_VM", { backend: true, fence: false, received: null, drained: null, taken: null, diskPercent: 40, error: "" }],
+		["report", "NEW_VM", { backend: true, fence: false, diskPercent: 40, ...empty, ...versions }],
 	]);
 });
 
