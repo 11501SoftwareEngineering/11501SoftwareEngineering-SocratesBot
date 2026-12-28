@@ -1,8 +1,15 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BeforeValidator, Field, SecretStr, computed_field, model_validator
+from pydantic import (
+    BeforeValidator,
+    Field,
+    SecretStr,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -15,6 +22,8 @@ class Settings(BaseSettings):
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # A startup error is logged, and its input can contain secrets.
+        hide_input_in_errors=True,
     )
 
     # App
@@ -64,7 +73,7 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: Annotated[SecretStr, Field(min_length=32)]
     # Encrypts a teacher's OpenRouter key at rest. Losing it makes stored keys unreadable.
     TEACHER_API_KEY_SECRET: Annotated[SecretStr, Field(min_length=32)]
-    JWT_ALGORITHM: NonEmptyStr
+    JWT_ALGORITHM: Literal["HS256", "HS384", "HS512"]
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     REFRESH_REUSE_GRACE_SECONDS: int = 3
@@ -98,6 +107,22 @@ class Settings(BaseSettings):
     # Raw AI request/response bodies kept for the admin console, then deleted.
     AI_PAYLOAD_RETENTION_DAYS: int = Field(default=30, ge=1)
 
+    @field_validator("CORS_ORIGINS")
+    @classmethod
+    def _no_wildcard_origin(cls, value: list[str]) -> list[str]:
+        # Credentials are allowed, so "*" would trust every website.
+        if "*" in value:
+            raise ValueError('CORS_ORIGINS must list exact origins, not "*"')
+        return value
+
+    @model_validator(mode="after")
+    def _no_example_secrets_when_deployed(self) -> Self:
+        for name in ("JWT_SECRET_KEY", "TEACHER_API_KEY_SECRET"):
+            secret = getattr(self, name).get_secret_value()
+            if not self.is_local and "change_me" in secret:
+                raise ValueError(f"{name} still has the value from .env.example")
+        return self
+
     @model_validator(mode="after")
     def _default_language_must_be_supported(self) -> Self:
         # Late import: locales must not pull settings at module import time.
@@ -112,9 +137,14 @@ class Settings(BaseSettings):
         return self
 
     @property
+    def is_local(self) -> bool:
+        """Local development or tests, not a deployed server."""
+        return self.APP_ENV in {"development", "test"}
+
+    @property
     def cookie_secure(self) -> bool:
         """HttpOnly auth cookies use Secure except local/dev/test HTTP."""
-        return self.APP_ENV not in {"development", "test"}
+        return not self.is_local
 
 
 @lru_cache

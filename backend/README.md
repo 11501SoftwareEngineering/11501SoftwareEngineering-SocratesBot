@@ -128,7 +128,7 @@ SEED_PACKS=auth                 # 只灌帳號
 ```bash
 make -C backend dev
 ```
-API 文件:
+API 文件（只在 `APP_ENV` 為 `development` 或 `test` 時提供）:
 http://localhost:8000/docs 
 http://localhost:8000/redoc
 

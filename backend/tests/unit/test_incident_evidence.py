@@ -133,6 +133,25 @@ def test_frames_from_any_checkout_map_to_our_source() -> None:
     )
 
 
+def test_traceback_paths_cannot_reach_other_files(tmp_path) -> None:
+    source = tmp_path / "app"
+    source.mkdir()
+    (source / "ours.py").write_text("ours")
+    (source / "data.json").write_text("{}")
+    (tmp_path / ".env").write_text("SECRET=1")
+    (tmp_path / "outside.py").write_text("outside")
+    (source / "link.py").symlink_to(tmp_path / ".env")
+
+    assert incident_evidence.our_file("/x/app/ours.py", source) is not None
+    for path in (
+        "/x/app/../.env",
+        "/x/app/../outside.py",
+        "/x/app/data.json",
+        "/x/app/link.py",
+    ):
+        assert incident_evidence.our_file(path, source) is None, path
+
+
 def test_search_ids_without_their_leading_zeros_still_match() -> None:
     analyzed, other = "0" + "a" * 31, "00" + "b" * 30
     found = [_search_hit(analyzed.lstrip("0")), _search_hit(other.lstrip("0"))]

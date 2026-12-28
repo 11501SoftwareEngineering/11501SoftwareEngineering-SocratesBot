@@ -184,15 +184,19 @@ def _time(ns: int) -> datetime:
 
 
 def our_file(path: str, source_dir: Path) -> tuple[str, Path] | None:
-    """Map a traceback path from any checkout or container to our source tree."""
-    if "site-packages" in path:
+    """Map a traceback path from any checkout or container to our source tree.
+
+    The path comes from log text, so it must not lead to any other file.
+    """
+    if "site-packages" in path or not path.endswith(".py"):
         return None
+    root = source_dir.resolve()
     parts = PurePosixPath(path).parts
     for index in reversed(range(len(parts))):
         rest = parts[index + 1 :]
         if parts[index] == "app" and rest:
             candidate = source_dir.joinpath(*rest)
-            if candidate.is_file():
+            if candidate.is_file() and candidate.resolve().is_relative_to(root):
                 return "/".join(("app", *rest)), candidate
     return None
 

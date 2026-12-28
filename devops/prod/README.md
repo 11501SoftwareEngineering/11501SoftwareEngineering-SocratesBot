@@ -4,7 +4,8 @@
 
 需要先準備：
 
-- `backend/.env`：依照 `backend/.env.example`，`APP_ENV=production`
+- `backend/.env`：依照 `backend/.env.example`，`APP_ENV=production`。JWT／Teacher 金鑰仍是範例值，或 `CORS_ORIGINS` 含 `*` 時，backend 不會啟動
+- `backend/config.yaml`：backend 容器以 uid 1000 執行，檔案要讓它讀得到（例如 `chmod 644`）
 - `devops/prod/db_default_user_password.txt`：第一行放 PostgreSQL 密碼，與 `backend/.env` 的 `POSTGRES_PASSWORD` 相同
 - `devops/prod/monitoring.env`：複製 `monitoring.env.example`，三個密碼都用 `openssl rand -hex 24` 產生（見下方「監控」）
 

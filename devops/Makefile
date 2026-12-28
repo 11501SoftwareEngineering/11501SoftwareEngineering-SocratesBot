@@ -24,7 +24,8 @@ prod-check: prod/db_default_user_password.txt ../backend/.env prod/monitoring.en
 	  [[ "$${val}" =~ ^[0-9a-f]{32,}$$ ]] || errors+=("devops/prod/monitoring.env：$${key} 未設定或不是 hex（openssl rand -hex 24）"); \
 	done; \
 	if [ -d ../backend/config.yaml ]; then errors+=("backend/config.yaml 是目錄：掛載時檔案不存在會自動建立目錄，請刪除後放入正確的檔案"); \
-	elif [ ! -f ../backend/config.yaml ]; then echo "[warn] backend/config.yaml 不存在，SUPER_ADMIN_ACCOUNTS 將為空" >&2; fi; \
+	elif [ ! -f ../backend/config.yaml ]; then echo "[warn] backend/config.yaml 不存在，SUPER_ADMIN_ACCOUNTS 將為空" >&2; \
+	elif [ -z "$$(find -L ../backend/config.yaml \( -perm -004 -o -user 1000 -perm -400 \))" ]; then errors+=("backend/config.yaml：backend 容器以 uid 1000 執行，讀不到這個檔案（chmod 644 backend/config.yaml）"); fi; \
 	if [ $${#errors[@]} -gt 0 ]; then printf '[error] %s\n' "$${errors[@]}" >&2; exit 1; fi
 
 # Only commits with a version tag have published images; any other commit is built here.
