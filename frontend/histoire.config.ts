@@ -5,9 +5,9 @@ import { HstVue } from '@histoire/plugin-vue'
 export default defineConfig({
   plugins: [HstVue()],
   setupFile: './src/histoire.setup.ts',
-  // 用 # 路由；Histoire 1.0.0-beta.7 的 build 只接受絕對路徑 base（./ 會報錯），要放在子路徑時改成例如 '/stories/'
+  // 用 # 路由。Histoire 1.0.0-beta.7 只接受絕對路徑 base（./ 會報錯）；要放在子路徑時用 STORY_BASE=/stories/ pnpm story:build
   routerMode: 'hash',
-  vite: { base: '/' },
+  vite: { base: process.env.STORY_BASE ?? '/' },
   storyMatch: ['src/**/*.story.vue'],
   theme: {
     title: '問導魷 元件庫',
