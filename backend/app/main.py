@@ -58,7 +58,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         shutdown_telemetry()
 
 
-app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
+app = FastAPI(
+    title=settings.APP_NAME,
+    lifespan=lifespan,
+    # Without a schema URL, FastAPI turns off /docs and /redoc too.
+    openapi_url="/openapi.json" if settings.is_local else None,
+)
 setup_telemetry(app)
 
 
