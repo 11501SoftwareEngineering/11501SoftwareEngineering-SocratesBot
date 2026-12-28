@@ -172,7 +172,7 @@ make -C backend db-upgrade                        # upgrade head
 make -C backend db-downgrade                      # 退回一版
 make -C backend db-current                        # 目前 DB revision
 make -C backend db-heads                          # 目前 migration head（應只有一個）
-make -C backend db-migration-check                # 檢查是否對齊 origin/main
+make -C backend db-migration-check                # 檢查是否對齊 origin/main，以及會不會遺失資料
 ```
 
 ### downgrade 必須能執行
@@ -195,6 +195,12 @@ make -C backend db-migration-check                # 檢查是否對齊 origin/ma
 
 	欄位上的索引和約束要在 `downgrade()` 自行重建。保存的資料放在 `archive` schema，確定不會再切回後，用另一個 migration 刪除。
 - **補回 `NOT NULL` 欄位**：要有 `server_default`，否則新版期間新增的資料會讓降版失敗。
+
+`make -C backend db-migration-check` 會在新增的 migration 裡檢查這些規則，CI 和 pre-commit 也會執行。確定要刪除資料時，在同一行寫下原因：
+
+```python
+op.drop_table("old_table")  # allow-data-loss: 資料已搬到 new_table
+```
 
 ## Python 環境
 請不要直接使用 python 或 python3 指令，用 `uv run <.py file>`。這樣才會使用 uv 的建立環境

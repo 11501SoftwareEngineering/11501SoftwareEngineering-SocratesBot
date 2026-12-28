@@ -97,6 +97,7 @@ db-heads:
 db-migration-check:
 	git fetch origin main
 	uv run --locked scripts/check_migrations_align_with_main.py --base origin/main
+	uv run --locked python -m scripts.lint_migrations --base origin/main
 
 # OUT defaults to ../docs/openapi (export → …/openapi.json).
 # openapi-site: files stay in OUT; default preview mounts them at /docs/ via a temp site root.
