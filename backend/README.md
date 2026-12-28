@@ -175,6 +175,27 @@ make -C backend db-heads                          # 目前 migration head（應�
 make -C backend db-migration-check                # 檢查是否對齊 origin/main
 ```
 
+### downgrade 必須能執行
+
+正式環境切回舊版時會執行 `downgrade()`（見 `devops/edge-router/README.md`），`tests/integration/test_migration_round_trip.py` 會檢查每個 migration 都能來回執行。
+
+- **改名**：`downgrade()` 改回原本的名稱，資料不受影響。
+- **刪除欄位**：不要直接用 `op.drop_column`，改用 `app.core.column_archive`，切回時才能還原資料：
+
+	```python
+	def upgrade() -> None:
+	    drop_column_keeping_data("users", "nickname")
+
+
+	def downgrade() -> None:
+	    restore_dropped_column(
+	        "users", sa.Column("nickname", sa.Text(), nullable=False, server_default="")
+	    )
+	```
+
+	欄位上的索引和約束要在 `downgrade()` 自行重建。保存的資料放在 `archive` schema，確定不會再切回後，用另一個 migration 刪除。
+- **補回 `NOT NULL` 欄位**：要有 `server_default`，否則新版期間新增的資料會讓降版失敗。
+
 ## Python 環境
 請不要直接使用 python 或 python3 指令，用 `uv run <.py file>`。這樣才會使用 uv 的建立環境
 要新增修改任何套件，也請使用 uv 操作，不要直接使用 pip
