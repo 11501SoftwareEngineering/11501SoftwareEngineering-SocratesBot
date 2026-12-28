@@ -562,6 +562,8 @@ export default {
     loadError: 'Could not load activities',
     completedPercent: '{n}% completed',
     completedCount: 'Completed',
+    model: 'Model: {name}',
+    modelSystem: 'System default',
     status: {
       completed: 'Completed',
       closed: 'Closed',

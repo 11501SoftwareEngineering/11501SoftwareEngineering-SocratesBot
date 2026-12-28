@@ -24,6 +24,7 @@ import { isPreparing, reportGroups, summariesApi, summaryKeys } from '@/api/summ
 import { topicKeys, topicsApi } from '@/api/topics'
 import ComingSoon from '@/components/common/ComingSoon.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import ActivityModel from '@/components/teacher/ActivityModel.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import TabNav from '@/components/common/TabNav.vue'
@@ -278,6 +279,7 @@ const closeDescription = computed(() =>
         {{ generateLabel }}
       </Button>
     </div>
+    <ActivityModel v-if="setup.data.value" class="mt-1" :model-id="setup.data.value.model_id" />
     <!-- 核心問題放在標題列外面，填滿整個寬度，不跟按鈕搶位置 -->
     <template v-if="coreQuestion">
       <p

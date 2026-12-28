@@ -549,6 +549,8 @@ export default {
     loadError: '无法取得探究活动',
     completedPercent: '完成 {n}%',
     completedCount: '完成人数',
+    model: '使用模型：{name}',
+    modelSystem: '系统默认',
     status: {
       completed: '已完成',
       closed: '已结束',

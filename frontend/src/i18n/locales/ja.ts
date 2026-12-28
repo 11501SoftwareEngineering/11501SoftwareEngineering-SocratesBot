@@ -560,6 +560,8 @@ export default {
     loadError: 'アクティビティを取得できませんでした',
     completedPercent: '{n}% 完了',
     completedCount: '完了人数',
+    model: '使用モデル：{name}',
+    modelSystem: 'システムの既定',
     status: {
       completed: '完了',
       closed: '終了',

@@ -571,6 +571,8 @@ export default {
     loadError: 'Aktivitäten konnten nicht geladen werden',
     completedPercent: '{n} % abgeschlossen',
     completedCount: 'Abgeschlossen',
+    model: 'Modell: {name}',
+    modelSystem: 'Systemstandard',
     status: {
       completed: 'Abgeschlossen',
       closed: 'Geschlossen',

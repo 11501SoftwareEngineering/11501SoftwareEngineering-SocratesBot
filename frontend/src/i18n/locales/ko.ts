@@ -560,6 +560,8 @@ export default {
     loadError: '활동을 불러오지 못했습니다',
     completedPercent: '{n}% 완료',
     completedCount: '완료 인원',
+    model: '사용 모델: {name}',
+    modelSystem: '시스템 기본값',
     status: {
       completed: '완료',
       closed: '종료',
