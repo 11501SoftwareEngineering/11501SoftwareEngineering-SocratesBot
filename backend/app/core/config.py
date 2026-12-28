@@ -88,9 +88,9 @@ class Settings(BaseSettings):
 
     # LLM API via OpenRouter. The model id stays in server config; clients never send or read it.
     # Stripped: whitespace in a header value fails the request and puts the key in its span.
-    # One or more system OpenRouter keys, separated by commas. Required so that a
-    # missing or renamed setting stops the start; it may be empty.
-    OPENROUTER_API_KEYS: SecretStr
+    # One or more system OpenRouter keys, separated by commas. Without one, the
+    # backend still starts and logs a warning.
+    OPENROUTER_API_KEYS: SecretStr = SecretStr("")
     OPENROUTER_DEFAULT_MODEL: NonEmptyStr = "openai/gpt-6-luna"
     OPENROUTER_BASE_URL: NonEmptyStr = "https://openrouter.ai/api/v1"
     # AI incident analysis (admin console): where the backend reads its own traces and logs.

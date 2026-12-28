@@ -11,8 +11,9 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from pydantic import SecretStr, ValidationError
+from pydantic import SecretStr
 
+from app import main
 from app.core.config import Settings, settings
 from app.services import ai_diagnostics, ai_usage
 from app.services.ai_usage import AttributedKey
@@ -234,13 +235,32 @@ async def test_a_lone_key_waits_out_a_short_pause(monkeypatch):
     assert seen == ["Bearer only", "Bearer only"]
 
 
-def test_a_missing_key_setting_stops_the_start(monkeypatch):
-    # An old .env that still says OPENAI_API_KEY must not start without a key.
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("keys", "warned"), [(None, True), (" , ", True), ("k", False)]
+)
+async def test_a_missing_system_key_only_warns_at_startup(
+    monkeypatch, caplog, keys, warned
+):
     monkeypatch.delenv("OPENROUTER_API_KEYS", raising=False)
-    monkeypatch.setenv("OPENAI_API_KEY", "old-name")
-    with pytest.raises(ValidationError) as caught:
-        Settings(_env_file=None)
-    assert ("OPENROUTER_API_KEYS",) in [e["loc"] for e in caught.value.errors()]
+    if keys is not None:
+        monkeypatch.setenv("OPENROUTER_API_KEYS", keys)
+    loaded = Settings(
+        _env_file=None,
+        **settings.model_dump(exclude={"OPENROUTER_API_KEYS"}),
+    )
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", loaded.OPENROUTER_API_KEYS)
+
+    class Started(Exception):
+        pass
+
+    # The warning comes before any work on the database or Redis.
+    monkeypatch.setattr(settings, "APP_ENV", "test")
+    monkeypatch.setattr(main, "reclaim_open_attempts", AsyncMock(side_effect=Started))
+    with pytest.raises(Started):
+        async with main.lifespan(main.app):
+            pass
+    assert ("OPENROUTER_API_KEYS is not set" in caplog.text) is warned
 
 
 @pytest.mark.anyio
