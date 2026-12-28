@@ -18,7 +18,20 @@ pnpm typecheck
 
 每個檔案不超過 200 行。
 
-## 部署 proxy
+## 從 GitHub 部署
+
+有 repo 寫入權限的組員都能部署 `main` 上的版本：Actions → **Deploy Workers** → Run workflow，選擇 `switch` 或 `proxy`。
+
+- `switch`：先確認切換頁的自動切換是「關閉」。只有擁有者能改這個設定。
+- `proxy`：會沿用線上的 `ACTIVE_VM`。切換進行中時會拒絕部署，等切換完成再執行一次。
+
+第一次使用前，由 repo 管理員設定一次：
+
+1. 建立 Cloudflare 的 account API token：Workers `Editor`，範圍只選 `squicrates-edge-proxy` 和 `squicrates-edge-switch`。不要和切換頁的 `CF_API_TOKEN` 共用。
+2. 在 GitHub 建立 environment `edge-workers`，Deployment branches 只允許 `main`。
+3. 在這個 environment 加入 secrets `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`。
+
+## 手動部署 proxy
 
 部署會覆寫 `ACTIVE_VM`。先到 Cloudflare dashboard 或切換頁確認目前的值，再帶入：
 
