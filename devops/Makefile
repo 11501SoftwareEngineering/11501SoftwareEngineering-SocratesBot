@@ -178,7 +178,7 @@ agent-uninstall:
 
 .PHONY: agent-test
 agent-test:
-	cd edge-router/agent && python3 -B -m unittest test_agent
+	cd edge-router/agent && python3 -B -m unittest test_agent test_preflight
 	edge-router/agent/test.sh
 
 # ---------------------------------------------------------------------------
