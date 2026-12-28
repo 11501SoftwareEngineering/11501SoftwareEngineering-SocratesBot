@@ -119,13 +119,13 @@ test("shows why a switch is not possible", async () => {
 	assert.match(await response.text(), /正在切換中/);
 });
 
-test("a stuck cancel still offers a switch, and an import offers only cancel", async () => {
+test("shows the stage of a switch and the actions that are possible in it", async () => {
 	const token = await owner();
 	const change = { id: "1", from: "OLD_VM", to: "NEW_VM", by: "a", lossy: false, confirmed: false, startedAt: 0 } as const;
-	const page = async (phase: "reverting" | "restoring") => {
+	const page = async (phase: "draining" | "reverting" | "restoring" | "opening", closed = true) => {
 		env.controller.view = async () => {
 			const report = { backend: false, fence: true, received: { stamp: "20260101T000000Z", sha: "a" }, drained: null, taken: null, diskPercent: 1, error: "", revision: "", problem: "", backupTooNew: false, rehearsal: null, at: Date.now(), ordered: "standby" } as const;
-			return viewOf({ ...initialState(), phase, change, reports: { NEW_VM: report } }, Date.now());
+			return viewOf({ ...initialState(), phase, closed, change, reports: { NEW_VM: report } }, Date.now());
 		};
 		return (await get("/admin/", token)).text();
 	};
@@ -135,6 +135,14 @@ test("a stuck cancel still offers a switch, and an import offers only cancel", a
 	const restoring = await page("restoring");
 	assert.doesNotMatch(restoring, /href="\/admin\/switch"/);
 	assert.match(restoring, /取消切換/);
+
+	const current = (text: string) => text.match(/aria-current="step">([^<]+)/)?.[1];
+	assert.equal(current(await page("draining", false)), "進入維護");
+	assert.equal(current(await page("draining")), "最後備份");
+	assert.equal(current(restoring), "匯入啟動");
+	assert.equal(restoring.match(/class="done"/g)?.length, 2);
+	assert.equal(current(await page("opening")), "開放流量");
+	assert.doesNotMatch(reverting, /class="stages"/);
 });
 
 test("escapes token names so they cannot inject HTML", async () => {

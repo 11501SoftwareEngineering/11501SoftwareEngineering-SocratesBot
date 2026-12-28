@@ -16,7 +16,7 @@ export type VmView = {
 export type View = {
 	vms: VmView[];
 	target: string;
-	progress: { step: string; canCancel: boolean; canSwitch: boolean; by: string } | null;
+	progress: { step: string; stage: number | null; canCancel: boolean; canSwitch: boolean; by: string } | null;
 	health: { label: string; failing: boolean };
 	blocked: string;
 	forceBlocked: string;
@@ -33,6 +33,14 @@ const STEPS = {
 	opening: "把流量導向新主機",
 	reverting: "取消中，等待原本的主機恢復服務",
 };
+
+export const STAGES = ["進入維護", "最後備份", "匯入啟動", "開放流量"];
+
+function stageOf({ phase, closed }: State): number | null {
+	if (phase === "draining") return closed ? 1 : 0;
+	if (phase === "restoring") return 2;
+	return phase === "opening" ? 3 : null;
+}
 
 function duration(ms: number): string {
 	if (!Number.isFinite(ms)) return "還沒收到";
@@ -72,6 +80,7 @@ export function viewOf(state: State, now: number): View {
 		target: VM_NAMES[other(active)],
 		progress: change && {
 			step: STEPS[phase],
+			stage: stageOf(state),
 			canCancel,
 			canSwitch: phase === "reverting",
 			by: change.by,

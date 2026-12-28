@@ -2,7 +2,7 @@ import { html, raw } from "hono/html";
 import { LOGO } from "./logo.ts";
 import { AUTO_MODES } from "./model.ts";
 import { STYLE } from "./style.ts";
-import type { View, VmView } from "./view.ts";
+import { STAGES, type View, type VmView } from "./view.ts";
 
 export type Content = ReturnType<typeof html>;
 export type Viewer = { name: string; owner: boolean };
@@ -54,8 +54,16 @@ const vmCard = (vm: VmView) => html`<section class="card">
 	${vm.problem ? html`<p role="alert"><strong>無法接手：</strong>${vm.problem}</p>` : ""}
 </section>`;
 
-const progressCard = ({ step, canCancel, by }: NonNullable<View["progress"]>) => html`<section class="card" role="status">
+const stageList = (stage: number) => html`<ol class="stages" aria-label="切換進度">
+	${STAGES.map((name, index) => {
+		if (index === stage) return html`<li class="current" aria-current="step">${name}</li>`;
+		return html`<li class="${index < stage ? "done" : ""}">${name}</li>`;
+	})}
+</ol>`;
+
+const progressCard = ({ step, stage, canCancel, by }: NonNullable<View["progress"]>) => html`<section class="card" role="status">
 	<h2>切換中</h2>
+	${stage === null ? "" : stageList(stage)}
 	<p>${step}</p>
 	<p class="muted">由 ${by} 開始，本頁每 5 秒更新。</p>
 	${
