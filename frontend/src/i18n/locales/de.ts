@@ -172,6 +172,8 @@ export default {
       summaryNotFound: 'Zusammenfassung nicht gefunden',
       taNotFound: 'Tutor nicht gefunden',
       apiKeyUnreadable: 'Der API-Schlüssel der Lehrkraft ist nicht lesbar. Bitte neu einrichten.',
+      apiKeyMissing:
+        'Die Lehrkraft des Kurses hat noch keinen API-Schlüssel hinterlegt. KI-Funktionen sind derzeit nicht verfügbar',
       apiKeyDuplicate: 'Dieser API-Schlüssel ist bereits hinterlegt',
       apiKeyLimit: 'Maximal 10 API-Schlüssel möglich. Entfernen Sie zuerst einen.',
       apiKeysChanged: 'Die API-Schlüssel wurden gerade geändert. Bitte erneut versuchen.',
@@ -430,7 +432,7 @@ export default {
         events: 'Ereignisliste',
       },
       attributionNote:
-        'Jeder Aufruf zählt für die Lehrkraft, die den Kurs erstellt hat. Kosten umfassen nur den Systemschlüssel (vom Projekt bezahlt); die Kosten eines eigenen Schlüssels sieht nur die Lehrkraft selbst',
+        'Jeder Aufruf zählt für die Lehrkraft, die den Kurs erstellt hat. Kosten umfassen nur den Systemschlüssel (vom Projekt bezahlt; nur ältere Einträge, da Lehrkräfte ihn nicht mehr nutzen); die Kosten eines eigenen Schlüssels sieht nur die Lehrkraft selbst',
       dateRange: 'Zeitraum',
       dateFrom: 'Startdatum',
       dateTo: 'Enddatum',
@@ -838,7 +840,7 @@ export default {
   },
   setup: {
     apiKeyReminder:
-      'Sie haben noch keinen eigenen API-Schlüssel festgelegt. Aktivitäten und Dialoge verwenden den Systemschlüssel.',
+      'Sie haben noch keinen API-Schlüssel hinterlegt. Er wird benötigt, um Aktivitäten zu erstellen und zu veröffentlichen.',
     apiKeyReminderLink: 'API-Schlüssel festlegen',
     newTitle: 'Neue Aktivität',
     confirmTitle: 'Einrichtung prüfen',

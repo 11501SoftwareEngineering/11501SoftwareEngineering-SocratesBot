@@ -522,10 +522,10 @@ class OpenAIChatClient:
         usage_task: str = "dialogue_reply",
         on_content: ContentSink | None = None,
     ) -> httpx.Response:
-        if usage_key is None or (
-            isinstance(usage_key, ai_usage.AttributedKey)
-            and usage_key.source == "server"
-        ):
+        if not usage_key:
+            # Never fall back to the system key: whose key pays is the caller's choice.
+            raise ModelCallError(None, reason="missing_credential")
+        if isinstance(usage_key, ai_usage.SystemKey):
             pool = server_key_pool()
             if pool is None:
                 ai_diagnostics.emit("server_key_pool_exhausted")

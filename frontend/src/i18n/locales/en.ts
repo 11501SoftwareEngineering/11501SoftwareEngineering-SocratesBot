@@ -167,6 +167,8 @@ export default {
       summaryNotFound: 'Summary not found',
       taNotFound: 'TA not found',
       apiKeyUnreadable: "The teacher's API key can't be read. Please set it again.",
+      apiKeyMissing:
+        "The course teacher hasn't set an API key, so AI features are unavailable for now",
       apiKeyDuplicate: 'This API key is already added',
       apiKeyLimit: 'You can store up to 10 API keys. Remove one first.',
       apiKeysChanged: 'The API keys have just changed. Please try again.',
@@ -422,7 +424,7 @@ export default {
         events: 'Event list',
       },
       attributionNote:
-        "Every call counts toward the course creator. Cost covers the system key only (paid by the project); spending on a teacher's own key is visible only to that teacher",
+        "Every call counts toward the course creator. Cost covers the system key only (paid by the project; only past records, since teacher calls no longer use it); spending on a teacher's own key is visible only to that teacher",
       dateRange: 'Date range',
       dateFrom: 'Start date',
       dateTo: 'End date',
@@ -823,8 +825,7 @@ export default {
     viewGroupAria: 'View reports in “{name}”',
   },
   setup: {
-    apiKeyReminder:
-      "You haven't set your own API key, so activities and dialogues will use the system key.",
+    apiKeyReminder: "You haven't set an API key yet. Set one to create and publish activities.",
     apiKeyReminderLink: 'Set API key',
     newTitle: 'New activity',
     confirmTitle: 'Review activity settings',

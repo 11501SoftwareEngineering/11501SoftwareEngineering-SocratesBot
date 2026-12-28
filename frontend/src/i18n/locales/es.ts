@@ -170,6 +170,8 @@ export default {
       summaryNotFound: 'No se encontró el resumen',
       taNotFound: 'No se encontró el asistente',
       apiKeyUnreadable: 'No se puede leer la clave API del docente. Configúrala de nuevo.',
+      apiKeyMissing:
+        'El docente del curso aún no configuró una clave API; las funciones de IA no están disponibles por ahora',
       apiKeyDuplicate: 'Esta clave de API ya está añadida',
       apiKeyLimit: 'Puedes guardar hasta 10 claves de API. Quita una primero.',
       apiKeysChanged: 'Las claves de API acaban de cambiar. Inténtalo de nuevo.',
@@ -426,7 +428,7 @@ export default {
         events: 'Lista de eventos',
       },
       attributionNote:
-        'Cada llamada se atribuye al docente que creó el curso. El costo cubre solo la clave del sistema (pagada por el proyecto); el gasto de la clave propia solo lo ve el propio docente',
+        'Cada llamada se atribuye al docente que creó el curso. El costo cubre solo la clave del sistema (pagada por el proyecto; solo registros antiguos, porque los docentes ya no la usan); el gasto de la clave propia solo lo ve el propio docente',
       dateRange: 'Rango de fechas',
       dateFrom: 'Fecha inicial',
       dateTo: 'Fecha final',
@@ -830,7 +832,7 @@ export default {
   },
   setup: {
     apiKeyReminder:
-      'Aún no configuraste tu propia clave API; las actividades y los diálogos usarán la clave del sistema.',
+      'Aún no configuraste una clave API. Configúrala para crear y publicar actividades.',
     apiKeyReminderLink: 'Configurar clave API',
     newTitle: 'Nueva actividad',
     confirmTitle: 'Revisar la configuración',

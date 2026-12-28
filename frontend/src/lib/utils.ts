@@ -79,6 +79,7 @@ const API_ERROR_KEYS = new Map<string, string>([
   ['Already a teacher or TA of this course', 'alreadyStaff'],
   ['TA not found', 'taNotFound'],
   ['Teacher API key cannot be read', 'apiKeyUnreadable'],
+  ['Teacher API key is not configured', 'apiKeyMissing'],
   ['API key already added', 'apiKeyDuplicate'],
   ['API key limit reached', 'apiKeyLimit'],
   ['API keys changed', 'apiKeysChanged'],

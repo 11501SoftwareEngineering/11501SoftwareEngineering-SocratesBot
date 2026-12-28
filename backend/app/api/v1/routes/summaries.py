@@ -106,7 +106,7 @@ async def start_summary(
         403: {"description": "Teacher role and course instructor membership required."},
         404: {"description": "Topic or summary not found."},
         409: {
-            "description": "Personal reports no longer match the class summary input."
+            "description": "Personal reports no longer match the class summary input, or the course creator has no API key."
         },
         413: json_detail_example(
             "The latest turn alone exceeds the model budget.",

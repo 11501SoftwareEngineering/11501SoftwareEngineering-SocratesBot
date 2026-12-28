@@ -140,14 +140,17 @@ async def openrouter_api_key(
     course_id: uuid.UUID | None = None,
     topic_id: uuid.UUID | None = None,
 ) -> str:
-    """Return the teacher's keys, or a server credential the pool fills at dispatch.
+    """Return the teacher's keys. The system's keys never stand in for them.
 
     ``course_id`` and ``topic_id`` are recorded with each call so the admin
     console can show its activity.
     """
     rows = await keys_crud.list_keys(db, user_id)
     if not rows:
-        return AttributedKey("", user_id, "server", course_id, topic_id=topic_id)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Teacher API key is not configured",
+        )
     readable = _readable(rows)
     if not readable:
         raise HTTPException(

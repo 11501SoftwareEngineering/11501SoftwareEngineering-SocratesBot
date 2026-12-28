@@ -164,6 +164,7 @@ export default {
       summaryNotFound: '找不到这份摘要',
       taNotFound: '找不到这位助教',
       apiKeyUnreadable: '读不到老师设置的 API 密钥，请重新设置',
+      apiKeyMissing: '课程老师还没有设置 API 密钥，暂时无法使用 AI 功能',
       apiKeyDuplicate: '这把 API key 已经添加过了',
       apiKeyLimit: '最多只能放 10 把 API key，请先移除一把',
       apiKeysChanged: 'API key 列表刚刚有变动，请再试一次',
@@ -411,7 +412,7 @@ export default {
         events: '事件列表',
       },
       attributionNote:
-        '每次调用都计入课程创建老师；成本只计算系统 key（由项目支付），老师自有 key 的花费只有老师本人看得到',
+        '每次调用都计入课程创建老师；成本只计算系统 key（由项目支付；老师调用已不再使用系统 key，只有旧记录会有），老师自有 key 的花费只有老师本人看得到',
       dateRange: '日期范围',
       dateFrom: '开始日期',
       dateTo: '结束日期',
@@ -803,7 +804,7 @@ export default {
     viewGroupAria: '查看「{name}」的报告',
   },
   setup: {
-    apiKeyReminder: '你还没有设置自己的 API 密钥，生成活动和对话会使用系统的密钥。',
+    apiKeyReminder: '你还没有设置 API 密钥，设置后才能添加和发布活动。',
     apiKeyReminderLink: '设置 API 密钥',
     newTitle: '添加活动',
     confirmTitle: '确认活动设置',

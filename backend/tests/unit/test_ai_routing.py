@@ -119,9 +119,13 @@ async def test_course_owner_not_caller_selects_key(monkeypatch, stored):
     monkeypatch.setattr(keys.keys_crud, "list_keys", lookup)
     monkeypatch.setattr(keys, "decrypt_api_key", lambda value: "teacher-secret")
     monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr("server-secret"))
-    assert await keys.course_api_key(db, course_id) == (
-        "teacher-secret" if stored else ""
-    )
+    if stored:
+        assert await keys.course_api_key(db, course_id) == "teacher-secret"
+    else:
+        with pytest.raises(HTTPException) as caught:
+            await keys.course_api_key(db, course_id)
+        assert caught.value.status_code == 409
+        assert caught.value.detail == "Teacher API key is not configured"
     lookup.assert_awaited_once_with(db, owner)
 
 

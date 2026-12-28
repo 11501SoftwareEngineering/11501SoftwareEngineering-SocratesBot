@@ -40,7 +40,7 @@
     cp backend/config.yaml.example backend/config.yaml
     ```
     `.env` 放密鑰；`config.yaml` 放非密鑰本機設定（見下方 Super Admin）。
-    老師自備的 OpenRouter key 會加密後存進資料庫。`.env` 的 `TEACHER_API_KEY_SECRET` 是解密用的伺服器金鑰，至少 32 字元，可用 `openssl rand -hex 32` 產生。所有課程 AI 工作（含助教／學生觸發與背景報告）使用課程擁有者的 key；沒設時使用 `OPENROUTER_API_KEYS`（系統 key，可用逗號隔開多把，輪流使用）。老師 key 解密或呼叫失敗不會改用伺服器額度；伺服器池支援 429/402 冷卻與有限次故障轉移。換掉 `TEACHER_API_KEY_SECRET` 之後，已存的老師 key 無法解密。
+    老師自備的 OpenRouter key 會加密後存進資料庫。`.env` 的 `TEACHER_API_KEY_SECRET` 是解密用的伺服器金鑰，至少 32 字元，可用 `openssl rand -hex 32` 產生。所有課程 AI 工作（含助教／學生觸發與背景報告）使用課程擁有者的 key；沒設時不能建立、發布活動或呼叫 AI（409）。`OPENROUTER_API_KEYS`（系統 key，可用逗號隔開多把，輪流使用）只供「AI 事件分析」使用，不會替老師付費。換掉 `TEACHER_API_KEY_SECRET` 之後，已存的老師 key 無法解密。
 
 3. 在 repo 根目錄安裝鎖定的 Python 套件並啟用 pre-commit：
     ```bash
@@ -282,7 +282,7 @@ Stage2 truncation follow-up: status prompt `stage2_status-1.0.1` provides3000 ou
 
 Stage2 relevance follow-up: validity prompt `stage2_validity-1.0.2` accepts relevant answers without reasons, including uncertainty and premise challenges. Status still evaluates evidence and goal readiness. See [gate correction and verification limits](../docs/AI_BACKEND_CONTRACT.md#stage2-relevance-gate-correction-pr275). Restart to load the new prompt.
 
-Server key rotation: set OPENROUTER_API_KEYS to one key or several separated by commas, and restart. Teacher keys keep priority;429/402 cool the failed server key and try another, at most3 distinct keys per model call. With one key, a429/503 that asks for a pause of at most two seconds is retried once. See [configuration, sequence and operational limits](../docs/AI_BACKEND_CONTRACT.md#server-key-rotation). State is per worker; additional keys do not guarantee extra OpenRouter capacity.
+Server key rotation: set OPENROUTER_API_KEYS to one key or several separated by commas, and restart. These keys serve only the admin incident analysis, never course AI;429/402 cool the failed server key and try another, at most3 distinct keys per model call. With one key, a429/503 that asks for a pause of at most two seconds is retried once. See [configuration, sequence and operational limits](../docs/AI_BACKEND_CONTRACT.md#server-key-rotation). State is per worker; additional keys do not guarantee extra OpenRouter capacity.
 
 ## AI 事件分析
 

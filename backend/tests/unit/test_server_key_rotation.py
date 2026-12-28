@@ -16,7 +16,7 @@ from pydantic import SecretStr
 from app import main
 from app.core.config import Settings, settings
 from app.services import ai_diagnostics, ai_usage
-from app.services.ai_usage import AttributedKey
+from app.services.ai_usage import SYSTEM_KEY, AttributedKey
 from app.services.key_pool import KeyPool, cooldown_seconds, parse_keys
 from app.services.model_client import ModelCallError, OpenAIChatClient
 from tests.conftest import messages_and_fields
@@ -38,7 +38,7 @@ def completion():
     return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
 
 
-async def call(client, key=None):
+async def call(client, key=SYSTEM_KEY):
     return await client.complete_object(
         name="dialogue_status",
         schema={},
@@ -102,8 +102,7 @@ async def test_failover_same_payload_metered_and_attributed(monkeypatch, failed_
         requests.append(request)
         return httpx.Response(failed_status) if len(requests) == 1 else completion()
 
-    key = AttributedKey("", uuid4(), "server")
-    await call(OpenAIChatClient(transport=httpx.MockTransport(handler)), key)
+    await call(OpenAIChatClient(transport=httpx.MockTransport(handler)))
     assert [r.headers["Authorization"] for r in requests] == [
         "Bearer alpha",
         "Bearer beta",
@@ -111,7 +110,7 @@ async def test_failover_same_payload_metered_and_attributed(monkeypatch, failed_
     assert requests[0].content == requests[1].content
     assert json.loads(requests[0].content)["model"] == "openai/gpt-6-luna"
     assert all(
-        c.args == (key, "dialogue_status", "openai/gpt-6-luna")
+        c.args == (SYSTEM_KEY, "dialogue_status", "openai/gpt-6-luna")
         for c in begin.call_args_list
     )
     assert finish.await_count == 2
@@ -233,6 +232,21 @@ async def test_a_lone_key_waits_out_a_short_pause(monkeypatch):
 
     await call(OpenAIChatClient(transport=httpx.MockTransport(handler)))
     assert seen == ["Bearer only", "Bearer only"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "key",
+    [None, "", AttributedKey("", uuid4(), "teacher")],
+    ids=["none", "empty", "teacher"],
+)
+async def test_a_call_without_a_key_never_uses_the_system_key(key):
+    def handler(request):
+        pytest.fail("a teacher's call must not reach the provider on the system key")
+
+    with pytest.raises(ModelCallError) as caught:
+        await call(OpenAIChatClient(transport=httpx.MockTransport(handler)), key)
+    assert caught.value.reason == "missing_credential"
 
 
 @pytest.mark.anyio

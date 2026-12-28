@@ -12,7 +12,7 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from app.services import ai_diagnostics, ai_usage, model_client
-from app.services.ai_usage import AttributedKey, aggregate, usage_fields
+from app.services.ai_usage import SYSTEM_KEY, AttributedKey, aggregate, usage_fields
 from app.services.model_client import ModelCallError, OpenAIChatClient
 from tests.conftest import messages_and_fields
 
@@ -182,7 +182,11 @@ async def test_start_write_failure_stops_before_provider_call(monkeypatch):
 
     with pytest.raises(ModelCallError) as caught:
         await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
-            name="dialogue_status", schema={}, instructions="x", material="x"
+            name="dialogue_status",
+            schema={},
+            instructions="x",
+            material="x",
+            api_key=SYSTEM_KEY,
         )
     assert caught.value.status_code == 503 and not dispatched
 
@@ -198,7 +202,11 @@ async def test_transport_failure_records_failed_attempt(monkeypatch):
 
     with pytest.raises(ModelCallError):
         await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
-            name="dialogue_status", schema={}, instructions="x", material="x"
+            name="dialogue_status",
+            schema={},
+            instructions="x",
+            material="x",
+            api_key=SYSTEM_KEY,
         )
     finish.assert_awaited_once()
     assert finish.await_args.args == (ident, None)
@@ -399,7 +407,11 @@ async def test_rejected_output_marks_the_attempt_failed(monkeypatch):
 
     with pytest.raises(ModelCallError):
         await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
-            name="dialogue_status", schema={}, instructions="x", material="x"
+            name="dialogue_status",
+            schema={},
+            instructions="x",
+            material="x",
+            api_key=SYSTEM_KEY,
         )
     await asyncio.sleep(0)
     mark.assert_awaited_once_with(ident, "model_refusal")
@@ -438,7 +450,11 @@ async def test_timeout_marks_the_attempt_timeout(monkeypatch):
 
     with pytest.raises(ModelCallError) as caught:
         await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
-            name="dialogue_status", schema={}, instructions="x", material="x"
+            name="dialogue_status",
+            schema={},
+            instructions="x",
+            material="x",
+            api_key=SYSTEM_KEY,
         )
     assert caught.value.reason == "timeout"
     mark.assert_awaited_once_with(ident, "timeout")
@@ -463,7 +479,11 @@ async def test_httpx_timeout_is_recorded_as_timeout(monkeypatch):
 
     with pytest.raises(model_client.ModelTimeoutError):
         await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
-            name="dialogue_status", schema={}, instructions="x", material="x"
+            name="dialogue_status",
+            schema={},
+            instructions="x",
+            material="x",
+            api_key=SYSTEM_KEY,
         )
     assert finish.await_args.kwargs["failure"] == "timeout"
 

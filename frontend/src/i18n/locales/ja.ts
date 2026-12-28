@@ -165,6 +165,7 @@ export default {
       summaryNotFound: 'まとめが見つかりません',
       taNotFound: 'TAが見つかりません',
       apiKeyUnreadable: '教員のAPIキーを読み取れません。もう一度設定してください',
+      apiKeyMissing: 'コースの教員が API キーを設定していないため、現在 AI 機能を利用できません',
       apiKeyDuplicate: 'この API キーは追加済みです',
       apiKeyLimit: 'API キーは 10 個までです。先に 1 つ削除してください',
       apiKeysChanged: 'API キーの一覧が変更されました。もう一度お試しください',
@@ -420,7 +421,7 @@ export default {
         events: 'イベント一覧',
       },
       attributionNote:
-        'すべての呼び出しはコース作成者の教師に計上されます。費用はシステムキー（プロジェクト負担）のみ集計し、教師自身のキーの費用は本人だけが確認できます',
+        'すべての呼び出しはコース作成者の教師に計上されます。費用はシステムキー（プロジェクト負担。教員の呼び出しでは使われなくなり、過去の記録のみ）を集計し、教師自身のキーの費用は本人だけが確認できます',
       dateRange: '期間',
       dateFrom: '開始日',
       dateTo: '終了日',
@@ -820,8 +821,7 @@ export default {
     viewGroupAria: '「{name}」のレポートを見る',
   },
   setup: {
-    apiKeyReminder:
-      'まだ自分の API キーを設定していないため、活動の作成と対話にはシステムのキーが使われます。',
+    apiKeyReminder: 'API キーがまだ設定されていません。設定すると活動を作成・公開できます。',
     apiKeyReminderLink: 'API キーを設定',
     newTitle: '新しいアクティビティ',
     confirmTitle: 'アクティビティ設定の確認',

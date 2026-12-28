@@ -10,9 +10,9 @@ import AppBanner from '@/components/common/AppBanner.vue'
  * API：POST /courses/{courseId}/topics（docs/API功能規格.md v0.2「建立題目」）
  *   規格還要 content_language、model_id，但 Figma 沒有這兩個欄位：
  *   送目前的介面語言，模型送老師的預設模型（拿得到才送）。
- * 課程老師還沒設定自己的 API 金鑰（GET /users/me/ai/settings 的 configured 是 false）時，
- * 上方提醒可以到「AI 用量與金鑰」設定；不擋，後端會改用系統的金鑰。
- * 助教看不到：AI 費用算課程老師的，助教自己的設定跟這門課無關。
+ * AI 費用由課程建立者的 API 金鑰支付。他還沒設定（課程的 ai_key_configured 是 false）時不能送出：
+ *   建立者本人：上方提醒並連到「AI 用量與金鑰」設定
+ *   助教、共同授課老師：說明要等課程老師設定，自己的金鑰跟這門課無關
  */
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -46,7 +46,9 @@ const modelId = computed(
   () => settings.data.value?.default_model?.id ?? course.value?.default_model?.id,
 )
 
-const showKeyReminder = computed(
+const keyMissing = computed(() => course.value?.ai_key_configured === false)
+// 自己已經有金鑰卻還是缺，代表這門課是別的老師建立的，設定自己的沒有用
+const canSetKey = computed(
   () => course.value?.my_role === 'teacher' && settings.data.value?.configured === false,
 )
 
@@ -82,7 +84,7 @@ const create = useMutation({
 function handleSubmit() {
   descriptionError.value = form.course_description.trim() ? '' : t('setup.descriptionRequired')
   formError.value = ''
-  if (!descriptionError.value) create.mutate()
+  if (!descriptionError.value && !keyMissing.value) create.mutate()
 }
 
 const turnOptions = computed(() =>
@@ -106,9 +108,10 @@ const turnOptions = computed(() =>
       :class="[cardClass, 'mt-4 flex flex-col gap-4 p-5 sm:px-8']"
       @submit.prevent="handleSubmit"
     >
-      <AppBanner v-if="showKeyReminder" type="info">
-        {{ t('setup.apiKeyReminder') }}
+      <AppBanner v-if="keyMissing" type="info">
+        {{ canSetKey ? t('setup.apiKeyReminder') : t('errors.api.apiKeyMissing') }}
         <RouterLink
+          v-if="canSetKey"
           :to="{ name: 'TeacherAiSettings' }"
           class="font-bold underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >{{ t('setup.apiKeyReminderLink') }}</RouterLink
@@ -146,7 +149,7 @@ const turnOptions = computed(() =>
       </p>
       <AppBanner v-if="formError" type="error">{{ formError }}</AppBanner>
       <div class="flex justify-end">
-        <Button type="submit" :disabled="create.isPending.value">
+        <Button type="submit" :disabled="create.isPending.value || keyMissing">
           {{ create.isPending.value ? t('common.processing') : t('setup.generate') }}
         </Button>
       </div>

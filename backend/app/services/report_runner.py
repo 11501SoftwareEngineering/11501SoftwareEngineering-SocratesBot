@@ -231,7 +231,7 @@ async def _ready(
         await db.commit()
 
 
-async def _api_key(session_id: UUID) -> str | None:
+async def _api_key(session_id: UUID) -> str:
     """Resolve credentials separately; never place them in the frozen evidence."""
     from app.models.session import Session
     from app.models.topic import Topic

@@ -496,9 +496,11 @@ async def publish_inquiry(
 
     Raises:
         HTTPException: 404 if the topic is missing; 403 if not an instructor;
-            400 if the topic is not in setup; 422 if setup is incomplete.
+            400 if the topic is not in setup; 422 if setup is incomplete; 409 if
+            the course teacher has no API key, so students could not start.
     """
     topic = await get_instructed_topic(db, teacher, topic_id)
+    await course_api_key(db, topic.course_id, topic_id=topic.id)
     try:
         topic = await _locked_setup(db, topic.id)
         await _apply_selection(db, topic, payload)

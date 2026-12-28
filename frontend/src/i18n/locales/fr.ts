@@ -169,6 +169,8 @@ export default {
       summaryNotFound: 'Synthèse introuvable',
       taNotFound: 'Assistant introuvable',
       apiKeyUnreadable: "La clé API de l'enseignant est illisible. Configurez-la à nouveau.",
+      apiKeyMissing:
+        "L'enseignant du cours n'a pas encore défini de clé API : les fonctions d'IA sont indisponibles pour le moment",
       apiKeyDuplicate: 'Cette clé API est déjà ajoutée',
       apiKeyLimit: 'Vous pouvez enregistrer 10 clés API au maximum. Supprimez-en une d’abord.',
       apiKeysChanged: 'Les clés API viennent de changer. Réessayez.',
@@ -425,7 +427,7 @@ export default {
         events: 'Liste des événements',
       },
       attributionNote:
-        "Chaque appel est attribué à l'enseignant qui a créé le cours. Le coût ne concerne que la clé système (payée par le projet) ; les dépenses d'une clé personnelle ne sont visibles que par l'enseignant",
+        "Chaque appel est attribué à l'enseignant qui a créé le cours. Le coût ne concerne que la clé système (payée par le projet ; uniquement les anciens enregistrements, car les enseignants ne l'utilisent plus) ; les dépenses d'une clé personnelle ne sont visibles que par l'enseignant",
       dateRange: 'Période',
       dateFrom: 'Date de début',
       dateTo: 'Date de fin',
@@ -829,7 +831,7 @@ export default {
   },
   setup: {
     apiKeyReminder:
-      "Vous n'avez pas encore défini votre propre clé API : les activités et les dialogues utiliseront la clé du système.",
+      "Vous n'avez pas encore défini de clé API. Définissez-en une pour créer et publier des activités.",
     apiKeyReminderLink: 'Définir la clé API',
     newTitle: 'Nouvelle activité',
     confirmTitle: 'Vérifier la configuration',

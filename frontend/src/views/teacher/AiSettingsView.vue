@@ -15,6 +15,7 @@ import { isAxiosError } from 'axios'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { GripVertical } from '@lucide/vue'
 import { aiApi, aiKeys, formatUsd, USAGE_STAGES, type ApiKey } from '@/api/ai'
+import { courseKeys } from '@/api/courses'
 import { topicKeys, topicsApi } from '@/api/topics'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
@@ -108,6 +109,8 @@ const saveKey = useMutation({
     keyError.value = ''
     keyNotice.value = t('ai.keySaved')
     void queryClient.invalidateQueries({ queryKey: aiKeys.settings })
+    // 課程的 ai_key_configured 跟著變
+    void queryClient.invalidateQueries({ queryKey: courseKeys.all })
   },
   onError: (err) => {
     keyNotice.value = ''
@@ -162,6 +165,8 @@ const removeKey = useMutation({
     keyError.value = ''
     keyNotice.value = t('ai.keyRemoved')
     void queryClient.invalidateQueries({ queryKey: aiKeys.settings })
+    // 課程的 ai_key_configured 跟著變
+    void queryClient.invalidateQueries({ queryKey: courseKeys.all })
   },
   onError: (err) => {
     removeOpen.value = false

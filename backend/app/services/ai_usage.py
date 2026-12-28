@@ -75,6 +75,13 @@ class AttributedKey(str):
         return obj
 
 
+class SystemKey(str):
+    """Marks a call the project pays for. The system key pool supplies the key."""
+
+
+SYSTEM_KEY = SystemKey("system")
+
+
 def task_stage(name: str) -> str:
     if name.startswith("inquiry_"):
         return "setup"

@@ -165,6 +165,7 @@ export default {
       summaryNotFound: '요약을 찾을 수 없습니다',
       taNotFound: '조교를 찾을 수 없습니다',
       apiKeyUnreadable: '교사의 API 키를 읽을 수 없습니다. 다시 설정해 주세요',
+      apiKeyMissing: '강좌 교사가 아직 API 키를 설정하지 않아 지금은 AI 기능을 사용할 수 없습니다',
       apiKeyDuplicate: '이미 추가된 API 키입니다',
       apiKeyLimit: 'API 키는 최대 10개까지 저장할 수 있습니다. 먼저 하나를 삭제해 주세요',
       apiKeysChanged: 'API 키 목록이 방금 변경되었습니다. 다시 시도해 주세요',
@@ -421,7 +422,7 @@ export default {
         events: '이벤트 목록',
       },
       attributionNote:
-        '모든 호출은 강좌를 만든 교사에게 집계됩니다. 비용은 시스템 키(프로젝트 부담)만 계산하며, 교사 본인 키의 비용은 본인만 볼 수 있습니다',
+        '모든 호출은 강좌를 만든 교사에게 집계됩니다. 비용은 시스템 키(프로젝트 부담, 교사 호출에는 더 이상 쓰이지 않아 과거 기록만 해당)만 계산하며, 교사 본인 키의 비용은 본인만 볼 수 있습니다',
       dateRange: '기간',
       dateFrom: '시작일',
       dateTo: '종료일',
@@ -821,7 +822,7 @@ export default {
     viewGroupAria: '「{name}」의 보고서 보기',
   },
   setup: {
-    apiKeyReminder: '아직 내 API 키를 설정하지 않아 활동 생성과 대화에 시스템 키가 사용됩니다.',
+    apiKeyReminder: '아직 API 키를 설정하지 않았습니다. 설정해야 활동을 만들고 게시할 수 있습니다.',
     apiKeyReminderLink: 'API 키 설정',
     newTitle: '새 활동',
     confirmTitle: '활동 설정 확인',

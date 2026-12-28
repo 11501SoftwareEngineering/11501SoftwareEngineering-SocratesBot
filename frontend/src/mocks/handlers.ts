@@ -387,6 +387,12 @@ const reportOf = (sessionId: string) => db.reports.find((r) => r.session_id === 
 const turnsOf = (session: DbSession) =>
   session.messages.filter((m) => m.sender === 'student').length
 
+/** AI 費用由課程建立者的 key 支付；沒有 key 就跟後端一樣回 409，不會改用系統 key */
+const hasTeacherKey = (course: DbCourse) =>
+  Boolean(db.aiSettings.find((s) => s.user_id === course.teacher_id)?.api_keys.length)
+const needTeacherKey = (course?: DbCourse) =>
+  !course || hasTeacherKey(course) ? undefined : fail(409, 'Teacher API key is not configured')
+
 function courseJson(course: DbCourse, access: { role: CourseRole; permissions: TaPermission[] }) {
   const canSeeCount = canDo(access, 'view_members')
   return {
@@ -1191,6 +1197,7 @@ export const handlers = [
     return HttpResponse.json({
       ...json,
       default_model: settings ? modelRef(settings.default_model_id) : null,
+      ai_key_configured: access.role === 'student' ? null : hasTeacherKey(course),
     })
   }),
 
@@ -1486,6 +1493,8 @@ export const handlers = [
     const description = (data.course_description ?? '').trim()
     if (!description) return validationError('course_description', 'Field required')
     if (description.length > 6000) return validationError('course_description', 'Too long')
+    const noKey = needTeacherKey(course)
+    if (noKey) return noKey
     await sleep(2500)
     const teacher = userById(course.teacher_id) ?? user
     const topic: DbTopic = {
@@ -1554,6 +1563,8 @@ export const handlers = [
     if (!feedback) return validationError('feedback', 'Field required')
     const current = checkSetup(data.setup ?? topic.setup, false)
     if (current instanceof Response) return current
+    const noKey = needTeacherKey(course)
+    if (noKey) return noKey
     await sleep(2000)
     useAi(userById(course.teacher_id) ?? user, 'setup', 1500, 600)
     // 只回傳結果、不存檔
@@ -1571,6 +1582,8 @@ export const handlers = [
     const data = await body<{ setup: TopicSetup }>(request)
     const setup = checkSetup(data.setup, false)
     if (setup instanceof Response) return setup
+    const noKey = needTeacherKey(course)
+    if (noKey) return noKey
     await sleep(1200)
     useAi(userById(course.teacher_id) ?? user, 'setup', 600, 120)
     return HttpResponse.json({ opening_message: mockOpening(setup) })
@@ -1581,8 +1594,10 @@ export const handlers = [
     if (user instanceof Response) return user
     const found = topicFor(user, params.topicId)
     if (found instanceof Response) return found
-    const [topic, , access] = found
+    const [topic, course, access] = found
     if (access.role !== 'teacher') return fail(403, 'Not the course teacher')
+    const noKey = needTeacherKey(course)
+    if (noKey) return noKey
     if (topic.status !== 'setup') return fail(400, 'Topic is not in setup')
     const data = await body<{ setup: TopicSetup }>(request)
     const setup = checkSetup(data.setup, true)
@@ -1687,6 +1702,8 @@ export const handlers = [
     if (content.length > 6000) return validationError('content', 'Too long')
     const max = topic.setup.max_turns
     if (turnsOf(session) >= max) return fail(400, 'Turn cap reached')
+    const noKey = needTeacherKey(db.courses.find((c) => c.id === topic.course_id))
+    if (noKey) return noKey
 
     session.messages.push({ id: newId('m'), sender: 'student', content, created_at: now() })
     const turns = turnsOf(session)
@@ -1838,6 +1855,10 @@ export const handlers = [
     }
     if (!lookupOpen(session)) return fail(400, 'Dialogue is not accepting lookups')
     if (lookupAsked(list) >= MAX_LOOKUPS) return fail(400, 'Lookup limit reached')
+    const topic = db.topics.find((t) => t.id === session.topic_id)
+    const course = db.courses.find((c) => c.id === topic?.course_id)
+    const noKey = needTeacherKey(course)
+    if (noKey) return noKey
     // 真的模型通常要幾秒：等久一點，才看得到「小幫手正在查詢 · N 秒」的秒數在跑
     await sleep(scenarios.typingSpeed * 100)
     const question: LookupMessage = {
@@ -1855,8 +1876,7 @@ export const handlers = [
       created_at: now(),
     }
     list.push(question, answer)
-    const topic = db.topics.find((t) => t.id === session.topic_id)
-    const teacher = userById(db.courses.find((c) => c.id === topic?.course_id)?.teacher_id ?? '')
+    const teacher = userById(course?.teacher_id ?? '')
     if (teacher) useAi(teacher, 'dialogue', 300, 100)
     return HttpResponse.json({
       question,
@@ -1990,6 +2010,8 @@ export const handlers = [
     const latest = latestSummary(topic.id)
     if (!latest) return fail(404, 'Summary not found')
     const course = db.courses.find((c) => c.id === topic.course_id)
+    const noKey = needTeacherKey(course)
+    if (noKey) return noKey
     const teacher = course && userById(course.teacher_id)
     if (teacher) useAi(teacher, 'summary', 1800, 300)
     // 模擬 AI 思考的時間（測試把 latency 設成 0 就不等）

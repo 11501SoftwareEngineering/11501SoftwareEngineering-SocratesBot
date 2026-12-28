@@ -160,7 +160,7 @@ async def build_bounded_context(
 ) -> BoundedDialogueContext:
     """Compact complete older turns until the request, schema, and output reserve fit.
 
-    ``api_key`` is the course teacher's key; None uses the single server key.
+    ``api_key`` is the course teacher's key.
     ``language`` is the student's preferred language; None uses the topic's.
     """
     budget = settings.DIALOGUE_CONTEXT_TOKEN_BUDGET - planning_reserve

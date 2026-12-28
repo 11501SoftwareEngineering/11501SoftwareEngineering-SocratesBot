@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from app.core.config import settings
 from app.services import ai_diagnostics as diagnostics
+from app.services.ai_usage import SYSTEM_KEY
 from app.services.dialogue_turn import StatusOut, _parse
 from app.services.model_client import ModelCallError, OpenAIChatClient
 from tests.conftest import messages_and_fields
@@ -128,6 +129,7 @@ async def test_model_call_span_has_genai_attributes(monkeypatch, telemetry):
         material="x",
         model="openai/gpt-6-luna",
         max_tokens=1000,
+        api_key=SYSTEM_KEY,
     )
     (span,) = telemetry.spans.get_finished_spans()
     call_id = next(r["call_id"] for r in events(telemetry))
@@ -157,7 +159,11 @@ async def test_failed_model_call_span_has_error_type(monkeypatch, telemetry):
 
     with pytest.raises(ModelCallError):
         await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
-            name="dialogue_status", schema={}, instructions="x", material="x"
+            name="dialogue_status",
+            schema={},
+            instructions="x",
+            material="x",
+            api_key=SYSTEM_KEY,
         )
     (span,) = telemetry.spans.get_finished_spans()
     assert span.status.status_code is StatusCode.ERROR
@@ -239,7 +245,11 @@ async def test_bad_provider_metadata_does_not_break_valid_completion(monkeypatch
 
     assert (
         await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
-            name="dialogue_status", schema={}, instructions="x", material="x"
+            name="dialogue_status",
+            schema={},
+            instructions="x",
+            material="x",
+            api_key=SYSTEM_KEY,
         )
         == {}
     )

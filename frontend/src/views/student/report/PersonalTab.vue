@@ -87,7 +87,10 @@ const displayReport = computed(() => {
 const BLOCKED_STATUSES = [401, 403, 404, 409]
 const blocked = computed(
   () =>
-    axios.isAxiosError(error.value) && BLOCKED_STATUSES.includes(error.value.response?.status ?? 0),
+    axios.isAxiosError(error.value) &&
+    // 翻譯失敗也可能是 409（老師沒有 key），但原文仍然讀得到
+    !translationError(error.value) &&
+    BLOCKED_STATUSES.includes(error.value.response?.status ?? 0),
 )
 const translationFailed = computed(
   () =>
