@@ -50,7 +50,7 @@ export interface ApiKey {
 
 export interface ApiKeys {
   configured: boolean
-  /** 依使用順序：第一把是主要 key，其餘是備用 */
+  /** 依使用順序：第一把優先，其餘依序備用 */
   api_keys: ApiKey[]
 }
 

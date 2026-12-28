@@ -60,6 +60,9 @@ const configured: AiSettings = {
 describe('teacher AiSettingsView（P14）', () => {
   let wrapper: VueWrapper | undefined
 
+  const byText = (w: VueWrapper, text: string) =>
+    w.findAll('button').find((b) => b.text() === text)!
+
   async function mountView() {
     const router = createRouter({
       history: createMemoryHistory(),
@@ -102,8 +105,8 @@ describe('teacher AiSettingsView（P14）', () => {
     expect(w.text()).toContain('2026 年 11 月')
     expect(w.text()).toContain('1,500')
     expect(w.text()).toContain('已設定')
-    expect(w.text()).toContain('主要sk-...ABCD')
-    expect(w.text()).toContain('備用 1sk-...EFGH')
+    expect(w.text()).toContain('sk-...ABCD')
+    expect(w.text()).toContain('sk-...EFGH')
     expect(w.text()).toContain('目前預設')
     const dialogueRow = w.findAll('tbody tr').find((tr) => tr.text().includes('學生對話'))
     expect(dialogueRow?.text()).toContain('1,000')
@@ -143,16 +146,106 @@ describe('teacher AiSettingsView（P14）', () => {
 
   const button = (w: VueWrapper, label: string) => w.find(`button[aria-label="${label}"]`)
 
-  it('調整順序時送出完整的新順序；第一把不能往前、最後一把不能往後', async () => {
-    vi.mocked(aiApi.settings).mockResolvedValue(configured)
+  // jsdom 沒有版面，給每一列固定的位置：高 50、間隔 10
+  async function mountKeys(n = 3) {
+    const keys = Array.from({ length: n }, (_, i) => ({
+      id: `k${i + 1}`,
+      masked_key: `sk-...${i + 1}`,
+      created_at: '2026-12-01T00:00:00Z',
+    }))
+    vi.mocked(aiApi.settings).mockResolvedValue({ ...configured, api_keys: keys })
     vi.mocked(aiApi.orderApiKeys).mockResolvedValue(configured)
     const w = await mountView()
-    expect(button(w, '將 sk-...ABCD 往前移').attributes('disabled')).toBeDefined()
-    expect(button(w, '將 sk-...EFGH 往後移').attributes('disabled')).toBeDefined()
-    await button(w, '將 sk-...EFGH 往前移').trigger('click')
+    const rows = () => w.findAll('li').filter((row) => row.text().includes('sk-...'))
+    rows().forEach((row, i) => {
+      row.element.getBoundingClientRect = () => new DOMRect(0, i * 60, 300, 50)
+    })
+    const fire = async (target: EventTarget, type: string, y: number, pointerType = 'mouse') => {
+      const event = new PointerEvent(type, { pointerId: 1, pointerType, clientY: y, bubbles: true })
+      Object.defineProperty(event, 'pageY', { value: y })
+      target.dispatchEvent(event)
+      await flushPromises()
+    }
+    const order = () => rows().map((row) => /sk-\.\.\.(\d)/.exec(row.text())?.[1])
+    return { w, rows, fire, order }
+  }
+  const sentOrders = () => vi.mocked(aiApi.orderApiKeys).mock.calls.map((call) => call[0])
+
+  it('滑鼠按住整列拖曳，放開才送出完整的新順序', async () => {
+    const { w, rows, fire, order } = await mountKeys()
+    let finish = () => {}
+    vi.mocked(aiApi.orderApiKeys).mockReturnValue(
+      new Promise((resolve) => (finish = () => resolve(configured))),
+    )
+    await fire(rows()[2]!.element, 'pointerdown', 145)
+    await fire(window, 'pointermove', 80)
+    // 越過第二列的中線，第二列讓位；還沒放開，不送出
+    expect(rows()[1]!.attributes('style')).toContain('translateY(60px)')
+    expect(rows()[0]!.attributes('style')).toContain('translateY(0px)')
+    expect(sentOrders()).toEqual([])
+    await fire(window, 'pointerup', 80)
+    expect(sentOrders()).toEqual([['k1', 'k3', 'k2']])
+    // 後端還沒回應就先顯示新順序；回應前不能再拖
+    expect(order()).toEqual(['1', '3', '2'])
+    await fire(rows()[0]!.element, 'pointerdown', 25)
+    await fire(window, 'pointerup', 145)
+    expect(sentOrders()).toHaveLength(1)
+    finish()
     await flushPromises()
-    expect(vi.mocked(aiApi.orderApiKeys).mock.calls[0]?.[0]).toEqual(['k2', 'k1'])
     expect(w.text()).toContain('使用順序已更新')
+  })
+
+  it('拖出清單外會停在頭尾；沒有移動、按 Esc 或中斷都不送出', async () => {
+    const { rows, fire, w } = await mountKeys()
+    const row = () => rows()[0]!.element
+    await fire(row(), 'pointerdown', 25)
+    await fire(window, 'pointerup', 25)
+    await fire(row(), 'pointerdown', 25)
+    await fire(window, 'pointermove', 145)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await fire(window, 'pointerup', 145)
+    await fire(row(), 'pointerdown', 25)
+    await fire(window, 'pointermove', 145)
+    await fire(window, 'pointercancel', 145)
+    await fire(byText(w, '移除').element, 'pointerdown', 25)
+    await fire(window, 'pointermove', 145)
+    await fire(window, 'pointerup', 145)
+    expect(sentOrders()).toEqual([])
+    await fire(row(), 'pointerdown', 25)
+    await fire(window, 'pointermove', 9999)
+    await fire(window, 'pointerup', 9999)
+    expect(sentOrders()).toEqual([['k2', 'k3', 'k1']])
+  })
+
+  it('觸控只有按把手才會拖曳，按其他地方仍可捲動頁面', async () => {
+    const { rows, fire } = await mountKeys()
+    await fire(rows()[0]!.element, 'pointerdown', 25, 'touch')
+    await fire(window, 'pointermove', 85, 'touch')
+    await fire(window, 'pointerup', 85, 'touch')
+    expect(sentOrders()).toEqual([])
+    await fire(rows()[0]!.find('[data-drag-handle]').element, 'pointerdown', 25, 'touch')
+    await fire(window, 'pointermove', 85, 'touch')
+    await fire(window, 'pointerup', 85, 'touch')
+    expect(sentOrders()).toEqual([['k2', 'k1', 'k3']])
+  })
+
+  it('鍵盤在把手上按上下鍵移動，焦點跟著那一把；到頭尾就不動', async () => {
+    const { rows } = await mountKeys(2)
+    await rows()[0]!.find('[data-drag-handle]').trigger('keydown', { key: 'ArrowUp' })
+    expect(sentOrders()).toEqual([])
+    await rows()[1]!.find('[data-drag-handle]').trigger('keydown', { key: 'ArrowUp' })
+    await flushPromises()
+    expect(sentOrders()).toEqual([['k2', 'k1']])
+    expect(document.activeElement?.getAttribute('aria-label')).toContain('sk-...2')
+  })
+
+  it('只有一把 key 時沒有把手，也不能拖曳', async () => {
+    const { w, rows, fire } = await mountKeys(1)
+    expect(w.find('[data-drag-handle]').exists()).toBe(false)
+    expect(w.text()).not.toContain('拖曳可調整使用順序')
+    await fire(rows()[0]!.element, 'pointerdown', 25)
+    expect(rows()[0]!.attributes('style')).toBeUndefined()
+    expect(byText(w, '移除').exists()).toBe(true)
   })
 
   it('移除時只移除選到的那一把', async () => {

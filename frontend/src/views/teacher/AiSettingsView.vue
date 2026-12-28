@@ -4,16 +4,16 @@ import AppBanner from '@/components/common/AppBanner.vue'
  * 老師：AI 用量與金鑰。對應 Figma「P14_Teacher_AI」（node 750:2506）、「P14_NoKey」（1022:3121）、
  * 「P14_RemoveKey」（750:2599）。
  *   本月用量：月份、更新時間、「更新」；總 Token／輸入／輸出／請求次數／本月花費；各階段用量；新活動預設模型
- *   API key：最多 5 把，第一把是主要、其餘備用；新增、調整順序、移除（先確認）
+ *   API key：最多 5 把，由上往下依序使用；新增、拖曳調整順序、移除（先確認）
  *   模型價格（#model-prices，老師首頁的「查看模型價格」會連到這裡；捲動在 router 的 scrollBehavior）
  * API：GET /users/me/ai/usage、GET /users/me/ai/settings、POST /users/me/ai/api-keys、
  *      PUT /users/me/ai/api-keys/order、DELETE /users/me/ai/api-keys/{id}、
  *      PATCH /users/me/ai/model、GET /inquiry-models
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { ChevronDown, ChevronUp } from '@lucide/vue'
+import { GripVertical } from '@lucide/vue'
 import { aiApi, aiKeys, formatUsd, USAGE_STAGES, type ApiKey } from '@/api/ai'
 import { topicKeys, topicsApi } from '@/api/topics'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -23,6 +23,7 @@ import AppSelect from '@/components/form/AppSelect.vue'
 import { RefreshIcon, SpinnerIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useDragOrder } from '@/composables/useDragOrder'
 import { getApiErrorMessage } from '@/lib/utils'
 import { cardClass, pageClass } from '@/lib/ui'
 import { useI18n } from 'vue-i18n'
@@ -90,9 +91,13 @@ const defaultModelId = computed(() => settings.data.value?.default_model?.id ?? 
 
 // API key
 const MAX_KEYS = 5
-const apiKeys = computed(() => settings.data.value?.api_keys ?? [])
-const keyRole = (index: number) =>
-  index === 0 ? t('ai.keyPrimary') : t('ai.keyBackup', { n: index })
+// 放開後先照新順序顯示，等重新讀取完再以後端為準，畫面才不會跳回舊順序
+const newOrder = ref<string[]>()
+const apiKeys = computed(() => {
+  const keys = settings.data.value?.api_keys ?? []
+  const order = newOrder.value
+  return order ? [...keys].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)) : keys
+})
 const newKey = ref('')
 const keyError = ref('')
 const keyNotice = ref('')
@@ -124,14 +129,25 @@ const orderKeys = useMutation({
     keyError.value = getApiErrorMessage(err, t('errors.saveFailed'))
   },
   // 失敗（例如另一個分頁改過）也要重新讀取；等讀完才能再按，避免用舊的順序送出
-  onSettled: () => queryClient.invalidateQueries({ queryKey: aiKeys.settings }),
+  onSettled: async () => {
+    await queryClient.invalidateQueries({ queryKey: aiKeys.settings })
+    newOrder.value = undefined
+  },
 })
-function moveKey(index: number, step: -1 | 1) {
-  const ids = apiKeys.value.map((key) => key.id)
-  const [id] = ids.splice(index, 1)
-  if (!id) return
-  ids.splice(index + step, 0, id)
-  orderKeys.mutate(ids)
+const { dragging, start, move, rowStyle } = useDragOrder({
+  ids: computed(() => apiKeys.value.map((key) => key.id)),
+  disabled: orderKeys.isPending,
+  onReorder: (ids) => {
+    newOrder.value = ids
+    orderKeys.mutate(ids)
+  },
+})
+async function moveByKeyboard(event: KeyboardEvent, index: number, step: -1 | 1) {
+  const handle = event.currentTarget as HTMLElement
+  if (!move(index, index + step)) return
+  // 這一列在 DOM 裡搬了位置，焦點要跟著它
+  await nextTick()
+  handle.focus()
 }
 const removeOpen = ref(false)
 const removing = ref<ApiKey>()
@@ -250,6 +266,7 @@ function submitKey() {
         <template v-if="settings.data.value.configured">
           <StatusTag>{{ t('ai.configured') }}</StatusTag>
           <span>{{ t('ai.keyOrderHint') }}</span>
+          <span v-if="apiKeys.length > 1">{{ t('ai.keyDragHint') }}</span>
         </template>
         <template v-else>
           <StatusTag tone="secondary">{{ t('ai.notConfigured') }}</StatusTag>
@@ -261,30 +278,29 @@ function submitKey() {
           v-for="(key, index) in apiKeys"
           :key="key.id"
           class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-background px-4 py-3 text-body text-foreground"
+          :class="{
+            'cursor-grab select-none': apiKeys.length > 1 && dragging === undefined,
+            'relative z-10 cursor-grabbing select-none shadow-elevated': dragging === index,
+            'select-none transition-transform motion-reduce:transition-none':
+              dragging !== undefined && dragging !== index,
+          }"
+          :style="rowStyle(index)"
+          @pointerdown="start($event, index)"
         >
-          <StatusTag size="sm" :tone="index === 0 ? undefined : 'secondary'">{{
-            keyRole(index)
-          }}</StatusTag>
+          <Button
+            v-if="apiKeys.length > 1"
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-drag-handle
+            class="-ml-2 cursor-[inherit] touch-none"
+            :aria-label="t('ai.keyMove', { key: key.masked_key })"
+            @keydown.up.prevent="moveByKeyboard($event, index, -1)"
+            @keydown.down.prevent="moveByKeyboard($event, index, 1)"
+            ><GripVertical aria-hidden="true"
+          /></Button>
           <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{{ key.masked_key }}</span>
           <div class="flex items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              :aria-label="t('ai.keyMoveUp', { key: key.masked_key })"
-              :disabled="index === 0 || orderKeys.isPending.value"
-              @click="moveKey(index, -1)"
-              ><ChevronUp aria-hidden="true"
-            /></Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              :aria-label="t('ai.keyMoveDown', { key: key.masked_key })"
-              :disabled="index === apiKeys.length - 1 || orderKeys.isPending.value"
-              @click="moveKey(index, 1)"
-              ><ChevronDown aria-hidden="true"
-            /></Button>
             <Button
               type="button"
               variant="destructive"
