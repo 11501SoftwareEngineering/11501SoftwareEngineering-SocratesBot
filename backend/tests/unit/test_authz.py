@@ -8,7 +8,12 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from app.api.deps import require_super_admin, require_teacher, require_user_account
+from app.api.deps import (
+    require_non_admin,
+    require_super_admin,
+    require_teacher,
+    require_user_account,
+)
 from app.core.authz import api_role, is_reserved_super_admin_account, is_super_admin
 from app.core.enums import UserRole
 from app.core.yaml_config import yaml_config
@@ -23,12 +28,11 @@ def test_is_super_admin_uses_yaml_config(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_api_role_elevates_super_admin(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(yaml_config, "SUPER_ADMIN_ACCOUNTS", ["boss"])
     assert api_role(SimpleNamespace(account_id="boss", role=UserRole.USER.value)) == [
-        UserRole.SUPERADMIN,
-        UserRole.USER,
+        UserRole.SUPERADMIN
     ]
     assert api_role(
         SimpleNamespace(account_id="boss", role=UserRole.TEACHER.value)
-    ) == [UserRole.SUPERADMIN, UserRole.TEACHER]
+    ) == [UserRole.SUPERADMIN]
     assert api_role(
         SimpleNamespace(account_id="peon", role=UserRole.TEACHER.value)
     ) == [UserRole.TEACHER]
@@ -47,6 +51,16 @@ def test_require_super_admin(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(HTTPException) as exc:
         asyncio.run(require_super_admin(SimpleNamespace(account_id="peon")))  # type: ignore[arg-type]
+    assert exc.value.status_code == 403
+
+
+def test_require_non_admin(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(yaml_config, "SUPER_ADMIN_ACCOUNTS", ["boss"])
+    ok = SimpleNamespace(account_id="peon")
+    assert asyncio.run(require_non_admin(ok)) is ok  # type: ignore[arg-type]
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(require_non_admin(SimpleNamespace(account_id="boss")))  # type: ignore[arg-type]
     assert exc.value.status_code == 403
 
 

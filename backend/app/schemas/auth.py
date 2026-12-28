@@ -30,8 +30,8 @@ class LoginResponse(BaseModel):
 
     account_id: str = Field(examples=["alice"])
     name: str = Field(examples=["Alice"])
-    # ``[USER]`` / ``[TEACHER]``, or ``[SUPERADMIN, TEACHER]`` when config-elevated.
-    role: list[UserRole] = Field(examples=[[UserRole.SUPERADMIN, UserRole.TEACHER]])
+    # ``[USER]`` / ``[TEACHER]``, or only ``[SUPERADMIN]`` when config-elevated.
+    role: list[UserRole] = Field(examples=[[UserRole.TEACHER]])
     preferred_language: str = Field(
         default=_DEFAULT_LANGUAGE_CODE,
         examples=[_DEFAULT_LANGUAGE_CODE],
@@ -42,8 +42,8 @@ class LoginResponse(BaseModel):
 class CurrentUserResponse(BaseModel):
     account_id: str = Field(examples=["alice"])
     name: str = Field(examples=["Alice"])
-    # ``[USER]`` / ``[TEACHER]``, or ``[SUPERADMIN, TEACHER]`` when config-elevated.
-    role: list[UserRole] = Field(examples=[[UserRole.SUPERADMIN, UserRole.TEACHER]])
+    # ``[USER]`` / ``[TEACHER]``, or only ``[SUPERADMIN]`` when config-elevated.
+    role: list[UserRole] = Field(examples=[[UserRole.TEACHER]])
     preferred_language: str = Field(
         default=_DEFAULT_LANGUAGE_CODE,
         examples=[_DEFAULT_LANGUAGE_CODE],

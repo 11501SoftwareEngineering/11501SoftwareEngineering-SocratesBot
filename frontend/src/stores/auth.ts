@@ -62,7 +62,7 @@ export const useAuthStore = defineStore(
 
     const isAuthenticated = computed(() => !!token.value)
     const userRole = computed(() => user.value?.role ?? null)
-    /** 全部身分（例如管理員同時也是老師）。舊版存下來的資料沒有 roles，用 role 補 */
+    /** 全部身分（管理員只有 SUPER_ADMIN）。舊版存下來的資料沒有 roles，用 role 補 */
     const userRoles = computed<UserRole[]>(() =>
       user.value ? (user.value.roles ?? [user.value.role]) : [],
     )

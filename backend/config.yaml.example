@@ -1,5 +1,6 @@
 # Copy to config.yaml (gitignored). Schema: app.core.yaml_config.YamlConfig
 #
-# SUPER_ADMIN_ACCOUNTS — list of account_id (admin elevation; DB role unchanged)
+# SUPER_ADMIN_ACCOUNTS — list of account_id (admin only: no student/teacher
+# features; DB role unchanged)
 # Dev seed creates `dev-admin`; `make -C backend seed` can add it here for you.
 SUPER_ADMIN_ACCOUNTS: [alice, bob]

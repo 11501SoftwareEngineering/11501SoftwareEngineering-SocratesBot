@@ -214,7 +214,7 @@ router.beforeEach((to) => {
     return { name: 'Forbidden' }
   }
 
-  // 3. 身分不符（例如學生打開 /teacher）→ 沒有權限頁。管理員同時也是老師時，兩邊都能進
+  // 3. 身分不符（例如學生打開 /teacher）→ 沒有權限頁。管理員只能進 /admin
   if (to.meta.roles && authStore.userRole && !to.meta.roles.some((r) => authStore.hasRole(r))) {
     return { name: 'Forbidden' }
   }

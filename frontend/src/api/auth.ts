@@ -20,11 +20,11 @@ const ROLE_MAP: Record<BackendRole, UserRole> = {
   SUPERADMIN: 'SUPER_ADMIN',
 }
 
-/** 一個人有多個身分時（例如管理員同時也是老師），用權限最高的當「主要身分」 */
+/** 後端的 role 是陣列；萬一有多個身分，用權限最高的當「主要身分」 */
 const ROLE_PRIORITY: UserRole[] = ['SUPER_ADMIN', 'TEACHER', 'STUDENT']
 
 /**
- * 把後端的 `role`（字串陣列，例如 `["SUPERADMIN", "TEACHER"]`）轉成前端角色。
+ * 把後端的 `role`（字串陣列，例如 `["TEACHER"]`；管理員只有 `["SUPERADMIN"]`）轉成前端角色。
  * 也接受單一字串，相容舊版後端。
  */
 export function toUserRoles(role: string | string[]): UserRole[] {

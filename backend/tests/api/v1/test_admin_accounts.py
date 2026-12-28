@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -52,14 +54,14 @@ def _register_and_login(
 def test_elevated_login_and_me_return_superadmin_role(
     elevated_client: TestClient, store: FakeStore
 ) -> None:
-    """Config elevation surfaces as ``[SUPERADMIN, USER]`` on login and /users/me."""
+    """Config elevation surfaces as only ``[SUPERADMIN]`` on login and /users/me."""
     seed_user(store, account_id="admin", password="password1", name="Admin")
     login = elevated_client.post(
         "/api/v1/auth/login",
         json={"account_id": "admin", "password": "password1"},
     )
     assert login.status_code == 200
-    assert login.json()["role"] == ["SUPERADMIN", "USER"]
+    assert login.json()["role"] == ["SUPERADMIN"]
     assert store.users_by_account["admin"].role == UserRole.USER.value
 
     me = elevated_client.get(
@@ -67,7 +69,7 @@ def test_elevated_login_and_me_return_superadmin_role(
         headers={"Authorization": bearer_from(login)},
     )
     assert me.status_code == 200
-    assert me.json()["role"] == ["SUPERADMIN", "USER"]
+    assert me.json()["role"] == ["SUPERADMIN"]
 
 
 def test_non_elevated_login_keeps_db_role(
@@ -83,6 +85,50 @@ def test_non_elevated_login_keeps_db_role(
     )
     assert login.status_code == 200
     assert login.json()["role"] == ["USER"]
+
+
+@pytest.mark.parametrize("db_role", [UserRole.USER, UserRole.TEACHER])
+def test_admin_cannot_use_student_or_teacher_api(
+    elevated_client: TestClient, store: FakeStore, db_role: UserRole
+) -> None:
+    """The stored role gives an admin nothing; account and admin APIs still work."""
+    seed_user(store, account_id="admin", role=db_role)
+    headers = {"Authorization": _login(elevated_client, "admin")}
+    allowed = ("/admin/", "/auth/", "/health")
+    checked = 0
+
+    # Every other endpoint, so a new one that forgets the guard fails here.
+    for path, operations in elevated_client.app.openapi()["paths"].items():
+        route = path.removeprefix("/api/v1")
+        if route == path:
+            continue  # outside the versioned API (root health check)
+        if route.startswith(allowed) or route in ("/users/me", "/users/me/preferences"):
+            continue
+        url = re.sub(r"{\w+}", "00000000-0000-4000-8000-000000000201", path)
+        for method in operations:
+            refused = elevated_client.request(method, url, headers=headers)
+            assert refused.status_code == 403, (method, path, refused.text)
+            assert refused.json()["detail"] == (
+                "Admin accounts cannot use student or teacher features"
+            )
+            checked += 1
+    assert checked > 40
+
+    me = elevated_client.get("/api/v1/users/me", headers=headers)
+    assert me.status_code == 200
+    assert me.json()["role"] == ["SUPERADMIN"]
+    language = elevated_client.patch(
+        "/api/v1/users/me/preferences",
+        headers=headers,
+        json={"preferred_language": "en"},
+    )
+    assert language.status_code == 200
+    created = elevated_client.post(
+        "/api/v1/admin/users",
+        headers=headers,
+        json={"account_id": "t1", "name": "Teacher", "role": "TEACHER"},
+    )
+    assert created.status_code == 200
 
 
 def test_non_elevated_forbidden(elevated_client: TestClient) -> None:
