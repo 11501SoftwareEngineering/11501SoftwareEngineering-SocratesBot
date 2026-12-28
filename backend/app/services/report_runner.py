@@ -191,14 +191,7 @@ async def _source(attempt_id: UUID, session_id: UUID, progress: dict | None) -> 
             await report_crud.save_source(db, attempt_id, saved, source_digest(saved))
             await db.commit()
             return saved
-        from app.models.session import Session
-
-        session = await db.get(Session, session_id)
-        if session is None:
-            raise ValueError("Missing report session")
-        loaded = await message_crud.load_owned_dialogue(
-            db, session_id=session_id, user_id=session.user_id
-        )
+        loaded = await message_crud.load_dialogue(db, session_id=session_id)
         if loaded is None:
             raise ValueError("Missing report dialogue")
         session, topic, messages = loaded

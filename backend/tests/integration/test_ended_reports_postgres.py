@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from app.crud import message as message_crud
+from app.models.course import CourseMembership
 from app.models.report_attempt import ReportAttempt
 from app.models.session import Session
 from app.services import dialogue, report_runner
@@ -23,6 +24,11 @@ def test_finish_persists_one_pending_report_and_preserves_goal(monkeypatch):
     async def run():
         async with session_test_db() as db:
             course, topic = await create_course_and_topic(db, stage="conversation")
+            db.add(
+                CourseMembership(
+                    course_id=course.id, user_id=course.created_by, role="STUDENT"
+                )
+            )
             session = Session(
                 topic_id=topic.id,
                 user_id=course.created_by,

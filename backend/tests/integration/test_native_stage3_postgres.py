@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 from app.crud import session as session_crud
 from app.crud import summary as summary_crud
-from app.models.course import CourseInstructor
+from app.models.course import CourseInstructor, CourseMembership
 from app.models.report_attempt import ReportAttempt
 from app.models.session import Session
 from app.models.user import User
@@ -128,6 +128,11 @@ def test_teacher_cutoff_zero_answer_report_and_automatic_summary(monkeypatch):
             for key, value in vars(inputs()[1]).items():
                 setattr(topic, key, value)
             student = await create_student(db)
+            db.add(
+                CourseMembership(
+                    course_id=course.id, user_id=student.id, role="STUDENT"
+                )
+            )
             session = Session(topic_id=topic.id, user_id=student.id, goal_reached=False)
             db.add(session)
             await db.flush()
