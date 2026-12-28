@@ -44,7 +44,7 @@ class Preflight:
 
     def _run(self, other_revision: str) -> None:
         try:
-            fingerprint = self._check()
+            self._check()
             if self.problem:
                 return
             received = self.host.received()
@@ -54,19 +54,19 @@ class Preflight:
                 )
                 self.backup = received
             if self.older(other_revision):
-                self._rehearse(fingerprint, other_revision)
+                self._rehearse(self.checked[0], other_revision)
             else:
                 self.rehearsal = self.rehearsed = None
         except Exception as error:
             print(f"檢查失敗：{error}", flush=True)
 
-    def _check(self) -> str:
+    def _check(self) -> None:
         fingerprint = ""
         try:
             fingerprint = self.host.fingerprint()
             if self.checked and self.checked[0] == fingerprint:
                 if not self.problem or self.clock() - self.checked[1] < RETRY_SECONDS:
-                    return fingerprint
+                    return
             self.backup = None
             self.known = self.host.revisions()
             self.problem = "" if self.known else "映像檔裡沒有任何 migration"
@@ -74,7 +74,6 @@ class Preflight:
             self.problem = str(error)
             print(f"backend 設定檢查失敗：{error}", flush=True)
         self.checked = (fingerprint, self.clock())
-        return fingerprint
 
     def _rehearse(self, fingerprint: str, target: str) -> None:
         usable = self.backup and not self.backup_too_new
