@@ -1,4 +1,8 @@
-"""Current UTC month usage; unknown counts/cost are null, not fabricated zeros."""
+"""Current UTC month usage.
+
+Totals are null when a successful request lacks the value. Failed and unfinished
+requests without usage count as 0.
+"""
 
 from datetime import datetime
 
@@ -11,13 +15,13 @@ class AiStageUsage(BaseModel):
     stage: AiUsageStage
     request_count: int = 0
     input_tokens: int | None = Field(
-        default=0, description="null if any request has unknown input usage"
+        default=0, description="null if any successful request has unknown input usage"
     )
     output_tokens: int | None = Field(
-        default=0, description="null if any request has unknown output usage"
+        default=0, description="null if any successful request has unknown output usage"
     )
     total_tokens: int | None = Field(
-        default=0, description="null if any request has unknown total usage"
+        default=0, description="null if any successful request has unknown total usage"
     )
     cost_usd: float | None = Field(
         default=None,
