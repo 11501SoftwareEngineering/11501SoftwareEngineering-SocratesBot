@@ -36,7 +36,6 @@ DUMMY_ENV: dict[str, str] = {
     "JWT_ALGORITHM": "HS256",
     "ACCESS_TOKEN_EXPIRE_MINUTES": "15",
     "OPENAI_API_KEY": "unused-for-openapi-export",
-    "ANTHROPIC_API_KEY": "unused-for-openapi-export",
 }
 
 

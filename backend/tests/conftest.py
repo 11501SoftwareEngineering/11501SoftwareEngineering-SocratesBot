@@ -27,7 +27,6 @@ if not (Path(__file__).resolve().parents[1] / ".env").is_file():
         "JWT_ALGORITHM": "HS256",
         "ACCESS_TOKEN_EXPIRE_MINUTES": "15",
         "OPENAI_API_KEY": "",
-        "ANTHROPIC_API_KEY": "",
     }.items():
         os.environ.setdefault(key, value)
 os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = ""

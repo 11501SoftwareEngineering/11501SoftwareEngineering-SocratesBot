@@ -91,7 +91,6 @@ class Settings(BaseSettings):
     # Stripped: whitespace in a header value fails the request and puts the key in its span.
     OPENAI_API_KEY: Annotated[SecretStr, BeforeValidator(str.strip)]
     OPENAI_API_KEYS: SecretStr = SecretStr("")
-    ANTHROPIC_API_KEY: SecretStr
     OPENAI_MODEL: NonEmptyStr = "openai/gpt-6-luna"
     # Legacy configuration compatibility; course validity uses the activity model.
     OPENAI_VALIDITY_MODEL: NonEmptyStr = "openai/gpt-6-luna"
