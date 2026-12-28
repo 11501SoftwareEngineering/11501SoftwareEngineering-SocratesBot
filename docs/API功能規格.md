@@ -310,7 +310,7 @@ version: 0.2
 - 功能說明: 「新增活動」頁送出後，後端以選定模型將課程描述交由 AI 產生八欄設定並建立題目，將 `topic_status` 設為 `setup`
 - 呼叫方式: POST /courses/{courseId}/topics
 - 授權: 老師、助教需 `edit_topics`
-- 輸入資料: `age_band`, `max_turns`, `course_description`（去除前後空白後 20 至 6000 字元，品質規則見下方）, `model_id`（選填；省略時使用課程老師的預設模型，指定時須在模型目錄內）, `content_language`（選填；省略時使用預設語言）
+- 輸入資料: `age_band`, `max_turns`, `course_description`（去除前後空白後 20 至 6000 字元，品質規則見下方）, `model_id`（選填；省略時使用課程老師的預設模型，指定時須為建議清單內的模型，或課程建立者的預設模型）, `content_language`（選填；省略時使用預設語言）
 - 成功回應: 同「取得題目設定」
 - 錯誤:
     - 欄位未填寫或不符規則、模型代號無效 (422)
@@ -358,7 +358,7 @@ version: 0.2
 - 輸入資料: `age_band`, `max_turns`, `content_language`, `course_description`, `model_id`
 - 成功回應: `topic_id`, `course_id`, `topic_status`, `model_id`, `content_language`, `setup`，以及 `assessments`, `clarification_questions`, `suggestions`, `warnings`
 - 僅回傳建議，不儲存設定、語言或模型；採用建議時，PUT setup 或 POST publish 須明確傳入 model_id／content_language；省略時保留原值
-- 錯誤: 非 setup (400)、未授權 (401／403)、題目不存在 (404)、輸入或模型目錄不合法／語意需修訂 (422)、模型失敗 (502／503)、模型逾時 (504)
+- 錯誤: 非 setup (400)、未授權 (401／403)、題目不存在 (404)、輸入或模型不允許／語意需修訂 (422)、模型失敗 (502／503)、模型逾時 (504)
 - `422.detail` 可能是請求驗證陣列，也可能是模型建議修訂的字串
 
 ### AI 依回饋修訂題目設定
@@ -468,7 +468,7 @@ version: 0.2
     - 對話已完成、已達回合上限，或題目已進入 `summary` (400)
     - 同一 Session 有其他請求進行中，或生成期間狀態已變更 (409)
     - 超過上下文預算 (413)
-    - AI 服務失敗或 tokenizer 不支援 (502／503)
+    - AI 服務失敗 (502／503)
     - 不需要呼叫模型的檢查（404、400、409 忙碌中、422、課程建立者沒有設定 key 的 409、課程 key 無法讀取的 503）仍是 JSON HTTP 回應，先檢查 status/content-type；串流一開始（HTTP 200）之後，包含 413、502、503 模型錯誤與 409 狀態已變更，都改成 `error` 事件，status/detail 與 JSON 錯誤相同
 
 ### 結束或繼續對話
@@ -585,7 +585,6 @@ version: 0.2
     - 題目仍在 `setup`，或沒有可用報告 (400)
     - 仍有 open 對話、最新報告未 ready，或原生證據不相容需重新生成 (409)
     - 超過50份報告、payload 或模型 token 預算 (413)
-    - 模型 tokenizer 不支援 (503)
     - 排程後的模型／驗證失敗以 preparation_status=failed 表示，不會回溯改變已回傳的 HTTP 200
 
 ### 與 AI 討論摘要分組
@@ -692,7 +691,7 @@ version: 0.2
 - 呼叫方式: GET /users/me/ai/settings
 - 輸入資料: 無
 - 成功回應: `configured`, `api_keys`[]{id, masked_key, created_at}（依使用順序，第一把是主要 key）, `default_model`{id, name}
-- 老師尚未儲存模型選擇時，`default_model` 回傳系統 `OPENROUTER_DEFAULT_MODEL` 對應的目錄模型，讓畫面顯示實際生效的預設值（目前為 GPT-6 Luna）；讀取不建立或修改老師設定。已儲存的選擇優先，模型不在目錄時回傳 `null`。
+- 老師尚未儲存模型選擇時，`default_model` 回傳系統的 `OPENROUTER_DEFAULT_MODEL`（目前為 GPT-6 Luna），讓畫面顯示實際生效的預設值；讀取不建立或修改老師設定。建議清單以外的模型沒有名稱，`name` 與 `id` 相同。
 - 錯誤:
     - 非老師身分 (403)
 
@@ -723,8 +722,28 @@ version: 0.2
 - 錯誤:
     - 非老師身分 (403)
 
+### 測試模型
+- 功能說明: 先免費查詢 OpenRouter 的公開模型資料（不帶 key、不計用量），模型不存在或不支援固定格式就直接回報；否則用老師自己的 key 送出一次小型真實請求，確認能依固定 JSON 格式回答。查詢失敗時照常送真實請求。真實請求會產生少量費用，計入「活動設定」用量。通過後才能儲存為預設模型；測試通過不保證長對話或報告的品質
+- 呼叫方式: POST /users/me/ai/model/test
+- 授權: 老師
+- 輸入資料: `model_id`（`作者/模型`，可加 `:free` 等版本，最多 128 字元）
+- 成功回應: HTTP 200，`ok`, `model_id`, `latency_ms`, `reason`, `input_price_usd`, `output_price_usd`（通過時附上每百萬 token 的公開價格，查不到時為 null）。模型不能用也是 200，`ok` 為 false，`reason` 為下列之一：`invalid_key`（key 無效）、`no_credit`（額度不足或達到 key 上限）、`model_not_found`、`unsupported_format`（沒有依格式回答）、`rate_limited`、`timeout`、`provider_error`（其他）
+- 錯誤:
+    - `model_id` 格式不正確 (422)
+    - 沒有設定 API key (409)
+    - 超過每分鐘或每日的 AI 次數 (429)
+    - 儲存的 key 都無法讀取 (503)
+
+### 取得預設模型的價格
+- 功能說明: 免費查詢 OpenRouter 目前公開的價格（不帶 key、不計用量），對象是本人的新題目預設模型。價格僅供參考，實際費用依 OpenRouter 選用的供應商而定
+- 呼叫方式: GET /users/me/ai/model/price
+- 輸入資料: 無
+- 成功回應: `model_id`, `input_price_usd`, `output_price_usd`（每百萬 token 的美元價格；沒有固定價格或查不到時兩者皆為 null）
+- 錯誤:
+    - 非老師身分 (403)
+
 ### 設定新題目預設模型
-- 功能說明: 設定本人新題目的預設模型，不更改已離開 `setup` 的題目及既有 Session
+- 功能說明: 設定本人新題目的預設模型，不更改已建立的題目及既有 Session。只接受最近一次測試通過的模型，其他一律 422 `Model has not passed the test`
 - 呼叫方式: PATCH /users/me/ai/model
 - 輸入資料: `model_id`
 - 成功回應: `default_model`{id, name}, `message`
@@ -858,7 +877,7 @@ version: 0.2
 
 ## 模型與語言設定補充（Chunk02）
 
-建立題目可明確傳入 `model_id`、`content_language`。老師或助教建立時，未指定模型則使用課程建立老師的預設模型，再回退到伺服器設定；失效的已儲存模型回應422。此規則不改變金鑰擁有者。PUT setup 與 POST publish 可傳入上述兩個選填欄位；省略保留原值，null／空白無效。設定讀取、儲存、AI產生、修訂、開場白允許該課程老師或有 edit_topics 的助教；發布僅允許該課程老師。
+建立題目可明確傳入 `model_id`、`content_language`。老師或助教建立時，未指定模型則使用課程建立老師的預設模型，再回退到伺服器設定。明確指定的模型須為建議清單內的模型、課程建立老師的預設模型，或該題目目前的模型，否則422；助教因此不能任意指定模型花老師的額度。此規則不改變金鑰擁有者。PUT setup 與 POST publish 可傳入上述兩個選填欄位；省略保留原值，null／空白無效。設定讀取、儲存、AI產生、修訂、開場白允許該課程老師或有 edit_topics 的助教；發布僅允許該課程老師。
 
 ### Chunk06 frontend ending contract
 

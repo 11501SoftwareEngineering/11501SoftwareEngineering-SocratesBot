@@ -185,7 +185,7 @@ make -C backend db-migration-check                # 檢查是否對齊 origin/ma
 
 成功生成結果的 prompt 版本存在各表的 `generation_meta`（JSONB）欄位中，內容為 `{prompt_stage, prompt_version}`。`sessions.generation_meta.context_summary` 保存滾動摘要 checkpoint（摘要文字、已涵蓋訊息數與產生它的 prompt 版本）。舊資料沒有這些細節時為 NULL。學生回覆存於 assistant 的 `DialogueMessage`，設定生成存於 `InquiryRevision`，背景報告與班級摘要則存於各自的 attempt。完整對話仍保存在 `DialogueMessage`；若上下文超出預算，`Session` 只額外保存目前的摘要 checkpoint 和已涵蓋訊息數，舊訊息不會刪除。
 
-`DIALOGUE_CONTEXT_TOKEN_BUDGET` 預設為 12,000，計算 system prompt、對話資料、strict schema、訊息格式、安全餘裕和輸出 token 預留。估算使用 `tiktoken`，依實際傳給 provider 的模型 ID 選擇明確 tokenizer 對照；沒有對照的模型會在 provider 呼叫前被拒絕。新增或更換可用模型時，請先在 `app/services/token_budget.py` 補上並驗證 tokenizer 對照。各 stage 的輸出上限由 prompt registry 設定。
+`DIALOGUE_CONTEXT_TOKEN_BUDGET` 預設為 12,000，計算 system prompt、對話資料、strict schema、訊息格式、安全餘裕和輸出 token 預留。估算使用 `tiktoken` 的 `o200k_base`；OpenAI 以外的模型沒有本機 tokenizer，估算值多留 30%（`app/services/token_budget.py`）。各 stage 的輸出上限由 prompt registry 設定。
 
 Prompt 和 tokenizer 在應用程式行程內載入；PostgreSQL 保存完整 transcript、prompt 來源 metadata 和目前摘要 checkpoint。此流程不使用 Redis 作為對話資料或 prompt 快取，之後若要加快速度，先依實際流量與 profiling 找出瓶頸。
 
@@ -220,7 +220,7 @@ Prompt 和 tokenizer 在應用程式行程內載入；PostgreSQL 保存完整 tr
   - 開場訊息（`inquiry_opening`）：45 秒，上限 1200 tokens。
   - 其他任務：60 秒，上限 4500 tokens。
   - 呼叫端可以要求更小的值，不能超過上限。超時會拋出 `ModelTimeoutError`。
-- `REASONING_MODELS`：模型目錄中的 8 個 OpenAI 模型。2026-11-20 於 OpenRouter 公開模型清單確認，這 8 個都列出 `reasoning` 參數。
+- `REASONING_MODELS`：模型目錄中的 8 個 OpenAI 模型。2026-11-20 於 OpenRouter 公開模型清單確認，這 8 個都列出 `reasoning` 參數。OpenAI 以外的模型則每個任務都送低推理強度。
 - 對話回覆使用 topic 上設定的模型，沒有才使用 `OPENROUTER_DEFAULT_MODEL`。
 
 ## 個人報告的 progress 快照
@@ -236,7 +236,7 @@ Prompt 和 tokenizer 在應用程式行程內載入；PostgreSQL 保存完整 tr
 
 ## 已知限制（部署前需處理）
 
-- **tokenizer 估計限制**：目前八個 catalog 模型皆有 o200k_base 對照，因此預設 Luna 的缺少對照錯誤已修正。此對照仍為估計，未證明與 provider token 計數完全相同；openai/gpt-6-sol 尚未加入 catalog／對照。
+- **tokenizer 估計限制**：所有模型都以 o200k_base 估算，OpenAI 以外的模型多留 30%。這是估計，未證明與 provider token 計數完全相同。
 - 既有 session 的 progress 補算只在它的下一個新回合發生；既有 report attempt 不會回補快照。
 
 ## 課程設定（Stage 1）

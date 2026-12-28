@@ -8,8 +8,8 @@ import AppBanner from '@/components/common/AppBanner.vue'
  * 成功後到「確認活動設定」（同一個設定頁，網址帶 ?new=1）。
  *
  * API：POST /courses/{courseId}/topics（docs/API功能規格.md v0.2「建立題目」）
- *   規格還要 content_language、model_id，但 Figma 沒有這兩個欄位：
- *   送目前的介面語言，模型送老師的預設模型（拿得到才送）。
+ *   Figma 沒有 content_language、model_id 這兩個欄位：語言送目前的介面語言；
+ *   模型不送，後端會用課程建立者的預設模型（跟付費的是同一個人）。
  * AI 費用由課程建立者的 API 金鑰支付。他還沒設定（課程的 ai_key_configured 是 false）時不能送出：
  *   建立者本人：上方提醒並連到「AI 用量與金鑰」設定
  *   助教、共同授課老師：說明要等課程老師設定，自己的金鑰跟這門課無關
@@ -40,11 +40,8 @@ const courseId = computed(() => String(route.params.courseId ?? ''))
 const { data: course } = useCourse(courseId)
 const { language } = useUiLanguage()
 
-// 老師的預設模型；助教沒有自己的設定，就用課程的預設模型
+// 只用來判斷「是不是自己沒設定 key」；助教沒有這個設定，讀不到沒關係
 const settings = useQuery({ queryKey: aiKeys.settings, queryFn: aiApi.settings, retry: false })
-const modelId = computed(
-  () => settings.data.value?.default_model?.id ?? course.value?.default_model?.id,
-)
 
 const keyMissing = computed(() => course.value?.ai_key_configured === false)
 // 自己已經有金鑰卻還是缺，代表這門課是別的老師建立的，設定自己的沒有用
@@ -67,7 +64,6 @@ const create = useMutation({
       max_turns: form.max_turns,
       course_description: form.course_description.trim(),
       content_language: language.value,
-      ...(modelId.value ? { model_id: modelId.value } : {}),
     }),
   onSuccess: (result) => {
     queryClient.setQueryData(topicKeys.setup(result.topic_id), result)

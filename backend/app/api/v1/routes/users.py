@@ -4,8 +4,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ActiveUser, TeacherUser, get_db
-from app.api.openapi_responses import PREFERENCES_UPDATE_RESPONSES
+from app.api.deps import ActiveUser, TeacherUser, get_db, limit_teacher_ai
+from app.api.openapi_responses import (
+    DEFAULT_MODEL_RESPONSES,
+    MODEL_TEST_RESPONSES,
+    PREFERENCES_UPDATE_RESPONSES,
+)
 from app.schemas.ai_usage import AiUsageResponse
 from app.schemas.auth import CurrentUserResponse
 from app.schemas.preferences import (
@@ -19,6 +23,9 @@ from app.schemas.teacher_ai_settings import (
     ApiKeysResponse,
     DefaultModelRequest,
     DefaultModelUpdateResponse,
+    ModelIdRequest,
+    ModelPriceResponse,
+    ModelTestResponse,
 )
 from app.services import ai_usage as ai_usage_service
 from app.services import auth as auth_service
@@ -113,16 +120,53 @@ async def delete_ai_api_key(
     await teacher_ai_settings_service.delete_api_key(db, current_user, key_id)
 
 
-@router.patch("/me/ai/model", response_model=DefaultModelUpdateResponse)
+@router.post(
+    "/me/ai/model/test",
+    response_model=ModelTestResponse,
+    responses=MODEL_TEST_RESPONSES,
+    dependencies=[Depends(limit_teacher_ai)],
+)
+async def test_ai_model(
+    payload: ModelIdRequest,
+    current_user: TeacherUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ModelTestResponse:
+    """Test any OpenRouter model with one small paid request on the teacher's key.
+
+    A model that fails is still 200: ``ok`` is false and ``reason`` says why.
+    """
+    return await teacher_ai_settings_service.test_model(db, current_user, payload)
+
+
+@router.patch(
+    "/me/ai/model",
+    response_model=DefaultModelUpdateResponse,
+    responses=DEFAULT_MODEL_RESPONSES,
+)
 async def update_default_model(
     payload: DefaultModelRequest,
     current_user: TeacherUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> DefaultModelUpdateResponse:
-    """Set the default model for new topics. Existing topics stay unchanged."""
+    """Save the model that last passed the test as the default for new topics.
+
+    422 for any other model. Existing topics stay unchanged.
+    """
     return await teacher_ai_settings_service.set_default_model(
         db, current_user, payload
     )
+
+
+@router.get("/me/ai/model/price", response_model=ModelPriceResponse)
+async def read_default_model_price(
+    current_user: TeacherUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ModelPriceResponse:
+    """Return OpenRouter's current list price of the default model.
+
+    Both prices are null when OpenRouter has no fixed price or cannot be reached.
+    """
+    return await teacher_ai_settings_service.read_default_model_price(db, current_user)
 
 
 @router.get("/me/ai/usage", response_model=AiUsageResponse)

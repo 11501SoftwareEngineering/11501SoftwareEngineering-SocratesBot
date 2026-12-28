@@ -2,11 +2,16 @@
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.model_catalog import MODEL_ID_PATTERN
+
 _MIN_KEY = 20
 _MAX_KEY = 256
+# topics.model_id holds 128 characters.
+_MAX_MODEL_ID = 128
 
 
 class DefaultModelResponse(BaseModel):
@@ -58,8 +63,50 @@ class ApiKeyOrderRequest(BaseModel):
     key_ids: list[uuid.UUID] = Field(max_length=20)
 
 
-class DefaultModelRequest(BaseModel):
-    model_id: str = Field(min_length=1, max_length=256)
+class ModelIdRequest(BaseModel):
+    """An OpenRouter model id: ``author/model``, optionally with a ``:variant``."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    model_id: str = Field(
+        max_length=_MAX_MODEL_ID,
+        pattern=MODEL_ID_PATTERN,
+        examples=["openai/gpt-6-luna"],
+    )
+
+
+class DefaultModelRequest(ModelIdRequest):
+    """The model to save. It must be the one that last passed the test."""
+
+
+ModelTestReason = Literal[
+    "invalid_key",
+    "no_credit",
+    "model_not_found",
+    "unsupported_format",
+    "rate_limited",
+    "timeout",
+    "provider_error",
+]
+
+
+class ModelPriceResponse(BaseModel):
+    """US dollars per million tokens. Both are null when the price is unknown."""
+
+    model_id: str
+    input_price_usd: float | None = None
+    output_price_usd: float | None = None
+
+
+class ModelTestResponse(ModelPriceResponse):
+    """``reason`` says why the test failed; it is null when ``ok``.
+
+    The price is looked up only for a model that passed.
+    """
+
+    ok: bool
+    latency_ms: int
+    reason: ModelTestReason | None = None
 
 
 class DefaultModelUpdateResponse(BaseModel):

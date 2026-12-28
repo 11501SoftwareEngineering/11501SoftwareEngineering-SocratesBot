@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import math
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -14,7 +15,7 @@ from typing import Any, Protocol
 import httpx
 
 from app.core.config import settings
-from app.core.model_catalog import INQUIRY_CATALOG_MODELS
+from app.core.model_catalog import INQUIRY_CATALOG_MODELS, MODEL_ID_PATTERN
 from app.services import ai_diagnostics, ai_usage
 from app.services.key_pool import (
     cooldown_seconds,
@@ -36,6 +37,8 @@ _MAX_KEYS_PER_CALL = 3
 # server reports ModelTimeoutError before the browser gives up on the stream.
 STREAM_IDLE_TIMEOUT_S = 30.0
 STREAM_TOTAL_TIMEOUT_S = 120.0
+# The free lookup before a model test must not add much to its wait.
+_MODEL_LOOKUP_TIMEOUT_S = 5.0
 # httpx debug logs can print the Authorization header.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
@@ -205,6 +208,18 @@ def stream_refused(exc: ModelCallError) -> bool:
 REASONING_MODELS = frozenset(INQUIRY_CATALOG_MODELS)
 
 
+def _wants_low_reasoning(model_id: str, limits: TaskLimits) -> bool:
+    """Whether to ask for low reasoning effort.
+
+    Models outside OpenAI may reason at high effort by default, which can use up
+    a task's time or output budget, so every task asks them for low effort. The
+    model test sends the same parameter, so a model that refuses it cannot be saved.
+    """
+    if not model_id.startswith("openai/") and "/" in model_id:
+        return True
+    return limits.low_reasoning and model_id in REASONING_MODELS
+
+
 @dataclass(frozen=True)
 class TaskLimits:
     timeout_s: float
@@ -219,6 +234,8 @@ DEFAULT_LIMITS = TaskLimits(timeout_s=60.0, max_tokens=6750, low_reasoning=False
 DESIGN_SCHEMA_NAME = "inquiry_setup"
 # The "dialogue_" prefix meters lookups as dialogue usage (ai_usage.task_stage).
 LOOKUP_TASK_NAME = "dialogue_lookup"
+# The "inquiry_" prefix meters the teacher's model test as setup usage.
+MODEL_TEST_TASK_NAME = "inquiry_model_test"
 
 
 def limits_for(name: str) -> TaskLimits:
@@ -231,6 +248,8 @@ def limits_for(name: str) -> TaskLimits:
     if name == LOOKUP_TASK_NAME:
         # A side question should answer quickly; it never blocks the dialogue.
         return TaskLimits(timeout_s=45.0, max_tokens=2400, low_reasoning=True)
+    if name == MODEL_TEST_TASK_NAME:
+        return TaskLimits(timeout_s=60.0, max_tokens=2400, low_reasoning=True)
     return DESIGN_LIMITS if name == DESIGN_SCHEMA_NAME else DEFAULT_LIMITS
 
 
@@ -477,7 +496,7 @@ class OpenAIChatClient:
             if max_tokens is None
             else min(max_tokens, limits.max_tokens),
         }
-        if limits.low_reasoning and model_id in REASONING_MODELS:
+        if _wants_low_reasoning(model_id, limits):
             payload["reasoning"] = {"effort": "low"}
         if on_content is not None:
             payload["stream"] = True
@@ -506,12 +525,82 @@ class OpenAIChatClient:
                 raise ModelTimeoutError() from None
             if response.status_code >= 400:
                 logger.info("model provider status %s", response.status_code)
-                raise ModelCallError(response.status_code) from None
+                raise ModelCallError(
+                    response.status_code, reason=_failure_reason(response)
+                ) from None
             if on_content is not None:
                 _raise_stream_error(response)
             parsed = _parse_completion(response)
             ai_diagnostics.emit("json_parsed")
             return parsed
+
+    async def _lookup(
+        self, resource: str, model_id: str, suffix: str = ""
+    ) -> httpx.Response | None:
+        """Read OpenRouter's public data about a model, without a key.
+
+        None if the id is malformed or OpenRouter cannot be reached.
+        """
+        # The id goes into the URL, so check it here too, not only in the schema.
+        if not re.fullmatch(MODEL_ID_PATTERN, model_id):
+            return None
+        base = settings.OPENROUTER_BASE_URL.rstrip("/")
+        try:
+            async with (
+                asyncio.timeout(_MODEL_LOOKUP_TIMEOUT_S),
+                httpx.AsyncClient(transport=self._transport) as client,
+            ):
+                return await client.get(f"{base}/{resource}/{model_id}{suffix}")
+        except (httpx.HTTPError, TimeoutError):
+            return None
+
+    async def lookup_refusal(self, model_id: str) -> str | None:
+        """Ask OpenRouter's public listing why ``model_id`` cannot work.
+
+        Costs no tokens and sends no key. Returns ``model_not_found``,
+        ``unsupported_parameter``, or None when nothing rules the model out,
+        including when the listing cannot be read: only a real call can tell then.
+        """
+        response = await self._lookup("models", model_id, "/endpoints")
+        if response is None:
+            return None
+        if response.status_code == 404:
+            return "model_not_found"
+        if response.status_code != 200:
+            return None
+        try:
+            supported = [
+                set(endpoint["supported_parameters"])
+                for endpoint in response.json()["data"]["endpoints"]
+            ]
+        except (ValueError, KeyError, TypeError):
+            return None
+        # An alias such as ``~author/latest`` lists no endpoints of its own.
+        if supported and not any("structured_outputs" in item for item in supported):
+            return "unsupported_parameter"
+        return None
+
+    async def lookup_price(self, model_id: str) -> tuple[float, float] | None:
+        """Return OpenRouter's public input and output price per million tokens.
+
+        Costs no tokens and sends no key. None when there is no fixed price, as for
+        a router model, or it cannot be read.
+        """
+        response = await self._lookup("model", model_id)
+        if response is None or response.status_code != 200:
+            return None
+        try:
+            pricing = response.json()["data"]["pricing"]
+            prices = tuple(
+                round(float(pricing[side]) * 1_000_000, 6)
+                for side in ("prompt", "completion")
+            )
+        except (ValueError, KeyError, TypeError):
+            return None
+        # OpenRouter uses -1 for a price that varies; NaN also fails this check.
+        if not all(0 <= price < float("inf") for price in prices):
+            return None
+        return prices[0], prices[1]
 
     async def _send(
         self,
@@ -882,8 +971,10 @@ def _key_refused(response: httpx.Response) -> bool:
     when it names a spending limit (``error.metadata.limit_source``): other 403s
     are about the content or the region and fail the same with any key.
     """
-    if response.status_code in {401, 402, 429}:
-        return True
+    return response.status_code in {401, 402, 429} or _over_key_limit(response)
+
+
+def _over_key_limit(response: httpx.Response) -> bool:
     if response.status_code != 403:
         return False
     try:
@@ -891,6 +982,31 @@ def _key_refused(response: httpx.Response) -> bool:
     except (ValueError, KeyError, TypeError):
         return False
     return isinstance(limit, str)
+
+
+def _failure_reason(response: httpx.Response) -> str:
+    """Name the refusals a teacher can act on; anything else is a provider error.
+
+    OpenRouter has no error code for these, so an unknown model id and an
+    unsupported parameter are told apart by its message.
+    """
+    if _over_key_limit(response):
+        return "key_limit"
+    if response.status_code not in {400, 404}:
+        return "provider_error"
+    try:
+        message = str(response.json()["error"]["message"]).lower()
+    except (ValueError, KeyError, TypeError):
+        return "provider_error"
+    if re.search(r"unsupported|not support|that (support|can handle)", message):
+        return "unsupported_parameter"
+    if re.search(r"data policy|privacy|guardrail", message):
+        # The model exists, but the teacher's OpenRouter settings exclude it.
+        return "provider_error"
+    if response.status_code == 404 or "not a valid model" in message:
+        # A retired model is a 404 with its own message.
+        return "model_not_found"
+    return "provider_error"
 
 
 def _retry_delay(response: httpx.Response) -> float | None:

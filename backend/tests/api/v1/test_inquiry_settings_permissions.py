@@ -240,36 +240,56 @@ def test_creation_uses_course_owner_default(
     assert topic.model_id == "openai/gpt-6.1-sol" and topic.content_language == "en"
 
 
-@pytest.mark.parametrize(
-    "saved,exists", [(None, False), ("removed/model", False), ("valid/model", True)]
-)
-def test_default_resolution_fallback_and_stale_selection(monkeypatch, saved, exists):
+@pytest.mark.parametrize("saved", [None, "mistralai/any-model"])
+def test_default_is_the_saved_model_or_the_server_default(monkeypatch, saved):
     import asyncio
-
-    from fastapi import HTTPException
 
     from app.core.config import settings
     from app.services.teacher_ai_settings import effective_default_model
 
-    db = AsyncMock()
-    monkeypatch.setattr(
-        settings_crud,
-        "get_settings",
-        AsyncMock(
-            return_value=None
-            if saved is None
-            else SimpleNamespace(default_model_id=saved)
-        ),
+    row = None if saved is None else SimpleNamespace(default_model_id=saved)
+    monkeypatch.setattr(settings_crud, "get_settings", AsyncMock(return_value=row))
+    assert asyncio.run(effective_default_model(AsyncMock(), uuid4())) == (
+        saved or settings.OPENROUTER_DEFAULT_MODEL
     )
-    lookup = AsyncMock(return_value=object() if exists else None)
-    monkeypatch.setattr(settings_crud, "get_inquiry_model", lookup)
-    if saved and not exists:
-        with pytest.raises(HTTPException) as exc:
-            asyncio.run(effective_default_model(db, uuid4()))
-        assert exc.value.status_code == 422
-    else:
-        assert asyncio.run(effective_default_model(db, uuid4())) == (
-            saved or settings.OPENROUTER_DEFAULT_MODEL
-        )
-    if saved is None:
-        lookup.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("model_id", "status"),
+    [
+        ("mistralai/owner-default", 200),
+        ("openai/gpt-4o-mini", 200),
+        ("anthropic/expensive", 422),
+    ],
+    ids=["owner-default", "topic-keeps-its-model", "arbitrary"],
+)
+def test_models_outside_the_catalog(
+    auth_client, store, course_route_db, monkeypatch, model_id, status
+):
+    """A TA must not choose an arbitrary model on the course creator's key."""
+    bearer, _ = _login(auth_client, store, "helper", UserRole.USER)
+    topic, owner = _topic(), uuid4()
+    _ready(monkeypatch, topic)
+    monkeypatch.setattr(
+        course_crud,
+        "get_course_by_id",
+        AsyncMock(return_value=SimpleNamespace(id=topic.course_id, created_by=owner)),
+    )
+    monkeypatch.setattr(course_crud, "get_course_role", AsyncMock(return_value="TA"))
+    monkeypatch.setattr(
+        course_crud, "get_ta_permissions", AsyncMock(return_value=["edit_topics"])
+    )
+    monkeypatch.setattr(model_crud, "get_inquiry_model", AsyncMock(return_value=None))
+
+    async def saved(_db, user_id):
+        assert user_id == owner
+        return SimpleNamespace(default_model_id="mistralai/owner-default")
+
+    monkeypatch.setattr(settings_crud, "get_settings", saved)
+    response = auth_client.put(
+        f"/api/v1/topics/{topic.id}/setup",
+        headers={"Authorization": bearer},
+        json={"setup": GENERATED, "model_id": model_id},
+    )
+    assert response.status_code == status, response.text
+    assert topic.model_id == (model_id if status == 200 else "openai/gpt-4o-mini")

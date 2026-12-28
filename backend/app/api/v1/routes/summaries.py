@@ -66,10 +66,6 @@ class SummaryTextRequest(BaseModel):
             "Report count, payload or model request budget exceeded.",
             "Stage3 supports at most 50 reports per topic",
         ),
-        503: json_detail_example(
-            "Configured tokenizer unavailable.",
-            "Configured model tokenizer is not supported",
-        ),
     },
 )
 async def start_summary(

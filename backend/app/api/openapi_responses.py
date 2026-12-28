@@ -845,10 +845,10 @@ DIALOGUE_STREAM_RESPONSES = {
         "Model call failed",
     ),
     503: json_detail_examples(
-        "Provider unavailable or unsupported tokenizer (SSE error event), or the course AI key cannot be used (JSON)",
+        "Provider unavailable (SSE error event), or the course AI key cannot be read (JSON)",
         {
             "provider": "Model call failed",
-            "tokenizer": "Configured model tokenizer is not supported",
+            "unreadable_key": "Teacher API key cannot be read",
         },
     ),
 }
@@ -950,3 +950,19 @@ TOPIC_CREATE_RESPONSES.update({422: _STAGE1_VALIDATION, 504: _STAGE1_TIMEOUT})
 INQUIRY_GENERATE_RESPONSES.update({422: _STAGE1_VALIDATION, 504: _STAGE1_TIMEOUT})
 # generate/refine do not write and cannot hit the opening write's stale guard.
 INQUIRY_SUGGEST_RESPONSES = {**INQUIRY_GENERATE_RESPONSES, 409: _NO_TEACHER_KEY}
+
+MODEL_TEST_RESPONSES: dict[int | str, dict[str, Any]] = {
+    409: json_detail_example(
+        "The teacher has no API key", "Teacher API key is not configured"
+    ),
+    429: TEACHER_AI_RATE_LIMITED_RESPONSE,
+    503: json_detail_example(
+        "No stored key can be read", "Teacher API key cannot be read"
+    ),
+}
+DEFAULT_MODEL_RESPONSES: dict[int | str, dict[str, Any]] = {
+    422: json_detail_example(
+        "Malformed id, or not the model that last passed the test",
+        "Model has not passed the test",
+    ),
+}

@@ -84,7 +84,7 @@ const API_ERROR_KEYS = new Map<string, string>([
   ['API key limit reached', 'apiKeyLimit'],
   ['API keys changed', 'apiKeysChanged'],
   ['Invalid model id', 'invalidModel'],
-  ['Unknown model', 'invalidModel'],
+  ['Model has not passed the test', 'modelNotTested'],
   ['Model call failed', 'modelFailed'],
   ['Inquiry generation failed', 'generationFailed'],
   ['Inquiry was updated', 'setupChanged'],
