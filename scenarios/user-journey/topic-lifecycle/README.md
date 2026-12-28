@@ -1,6 +1,6 @@
 # Topic Lifecycle
 
-正面 journey，涵蓋題目從建立到學生進入 Session。**會呼叫模型**，後端需要可用的 LLM 設定：建課老師（課程擁有者）儲存的 key，或伺服器的 `OPENROUTER_API_KEYS`。題目的 AI 呼叫一律使用課程老師的 key，不是建題者的。
+正面 journey，涵蓋題目從建立到學生進入 Session。**會呼叫模型**，後端需要可用的 LLM 設定：建課老師（課程擁有者）儲存的 key，或伺服器的 `OPENAI_API_KEY`。題目的 AI 呼叫一律使用課程老師的 key，不是建題者的。
 
 | Case | 檔案 | 驗證內容 |
 | --- | --- | --- |
