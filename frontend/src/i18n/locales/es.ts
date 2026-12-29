@@ -826,6 +826,8 @@ export default {
     evidencePartial: 'La evidencia es en parte insuficiente. ',
     evidenceInsufficient: 'La evidencia es insuficiente. ',
     groupReasons: 'Razones comunes',
+    oneItemPerLine: 'Un elemento por línea',
+    groupDifferences: 'Diferencias dentro del grupo',
     summaryLimitations: 'Aspectos pendientes y limitaciones',
     viewpointSummary: 'Resumen de la perspectiva',
     timeline: 'Cómo cambió la perspectiva',

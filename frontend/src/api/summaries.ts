@@ -24,6 +24,7 @@ export interface SummaryGroup {
   reasons?: string[]
   count: number
   percentage: number
+  internal_differences?: string[]
   report_ids: string[]
 }
 
@@ -129,13 +130,18 @@ export interface PublishedSummary {
   limitations?: string[]
   overview: string
   viewpoint_summary: string
-  groups: Omit<SummaryGroup, 'report_ids'>[]
+  groups: Omit<SummaryGroup, 'report_ids' | 'internal_differences'>[]
   ungrouped_count: number
   ungrouped_percentage: number
   denominator: number
 }
 
 export interface SummaryText {
+  discussion_questions?: string[]
+  limitations?: string[]
+  /** In the same order as the groups */
+  group_reasons?: string[][]
+
   overview: string
   viewpoint_summary: string
 }

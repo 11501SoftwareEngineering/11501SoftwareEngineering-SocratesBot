@@ -147,6 +147,7 @@ async def edit_summary(
     topic_id: UUID,
     overview: str,
     viewpoint_summary: str,
+    edits: dict | None = None,
 ) -> dict:
     """Replace the overview and viewpoint, and set the status back to draft.
 
@@ -161,6 +162,7 @@ async def edit_summary(
         current,
         overview=overview,
         viewpoint_summary=viewpoint_summary,
+        edits=edits,
         summary_status="draft",
     )
     await db.commit()
@@ -174,6 +176,7 @@ async def review_summary(
     topic_id: UUID,
     overview: str,
     viewpoint_summary: str,
+    edits: dict | None = None,
 ) -> dict:
     """Store the visible text when it changed, then mark that version reviewed.
 
@@ -190,6 +193,7 @@ async def review_summary(
         current,
         overview=overview,
         viewpoint_summary=viewpoint_summary,
+        edits=edits,
         summary_status="reviewed",
     )
     await _withdraw_other_reviews(db, topic.id, keep=row.version)
@@ -322,6 +326,7 @@ async def _write_text(
     *,
     overview: str,
     viewpoint_summary: str,
+    edits: dict | None = None,
     summary_status: str,
 ) -> ClassSummaryVersion:
     await topic_crud.lock_topic(db, row.topic_id)
@@ -330,12 +335,28 @@ async def _write_text(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Summary not found"
         )
-    changed = (
-        current.body.get("overview") != overview
-        or summary_sections(current.body)["viewpoint_summary"] != viewpoint_summary
-    )
+    shown = summary_sections(current.body)
+    previous = (current.body.get("overview") or "").strip()
+    displayed = (shown["viewpoint_summary"] or "").strip()
+    if viewpoint_summary.strip() == previous == displayed:
+        # Nothing separate was written, so it keeps following the overview.
+        viewpoint_summary = overview
+    edits = dict(edits or {})
+    reasons = edits.pop("group_reasons", None)
+    if reasons is not None:
+        if len(reasons) != len(shown["groups"]):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Summary groups changed"
+            )
+        edits["groups"] = [
+            {**group, "reasons": items}
+            for group, items in zip(shown["groups"], reasons, strict=True)
+        ]
+    sections = {**shown, **edits, "viewpoint_summary": viewpoint_summary}
+    changed = current.body.get("overview") != overview or sections != shown
     body = {
         **current.body,
+        **sections,
         "overview": overview,
         "viewpoint_summary": viewpoint_summary,
         "status": summary_status,

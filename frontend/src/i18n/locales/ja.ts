@@ -817,6 +817,8 @@ export default {
     evidencePartial: '根拠が一部不足しています。',
     evidenceInsufficient: '根拠が不足しています。',
     groupReasons: '共通の理由',
+    oneItemPerLine: '1行に1項目',
+    groupDifferences: 'グループ内の違い',
     summaryLimitations: '不足点と限界',
     viewpointSummary: '考えのまとめ',
     timeline: '考えの変化',

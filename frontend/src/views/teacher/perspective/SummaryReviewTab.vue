@@ -46,10 +46,27 @@ const queryClient = useQueryClient()
 const summary = computed(() => props.data.summary!)
 const text = ref('')
 const overview = ref('')
+const questions = ref('')
+const limitations = ref('')
+const reasons = ref<string[]>([])
 const limit = 8000
+const lines = (value: string) =>
+  value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+/** One item per line; undefined when unchanged, so the server keeps the stored items. */
+function edited(value: string, items: string[] = []) {
+  const next = lines(value)
+  return next.join('\n') === lines(items.join('\n')).join('\n') ? undefined : next
+}
+
 function revert() {
   overview.value = summary.value.overview
   text.value = summary.value.viewpoint_summary
+  questions.value = (summary.value.discussion_questions ?? []).join('\n')
+  limitations.value = (summary.value.limitations ?? []).join('\n')
+  reasons.value = summary.value.groups.map((group) => (group.reasons ?? []).join('\n'))
 }
 watch(
   [
@@ -60,15 +77,24 @@ watch(
   revert,
   { immediate: true },
 )
+const edits = computed(() => ({
+  discussion_questions: edited(questions.value, summary.value.discussion_questions),
+  limitations: edited(limitations.value, summary.value.limitations),
+  group_reasons: summary.value.groups.some((g, i) => edited(reasons.value[i] ?? '', g.reasons))
+    ? reasons.value.map(lines)
+    : undefined,
+}))
 const dirty = computed(
   () =>
+    Object.values(edits.value).some(Boolean) ||
     overview.value.trim() !== summary.value.overview ||
     text.value.trim() !== summary.value.viewpoint_summary,
 )
-const invalid = computed(() =>
-  [overview.value, text.value].some((value) => !value.trim() || value.length > limit),
+const invalid = computed(
+  () =>
+    [overview.value, text.value].some((value) => !value.trim() || value.length > limit) ||
+    [questions.value, limitations.value, ...reasons.value].some((value) => value.length > limit),
 )
-
 const STATUS_TONE: Record<SummaryStatus, 'primary' | 'secondary'> = {
   draft: 'secondary',
   reviewed: 'primary',
@@ -81,7 +107,11 @@ function refresh() {
   void queryClient.invalidateQueries({ queryKey: ['topics', props.topicId, 'summary'] })
   void queryClient.invalidateQueries({ queryKey: summaryKeys.reports(props.topicId) })
 }
-const payload = () => ({ overview: overview.value.trim(), viewpoint_summary: text.value.trim() })
+const payload = () => ({
+  overview: overview.value.trim(),
+  viewpoint_summary: text.value.trim(),
+  ...edits.value,
+})
 const onError = (fallback: string) => (err: unknown) =>
   (error.value = getApiErrorMessage(err, fallback))
 
@@ -213,14 +243,37 @@ const date = computed(() =>
         :index="i"
         :name="group.name"
         :conditions="group.conditions"
-        :reasons="group.reasons"
+        :differences="group.internal_differences"
+        :reasons="canEdit ? undefined : group.reasons"
         :count="group.count"
         :total="summary.denominator"
         :percentage="group.percentage"
         :to="{ query: { tab: 'reports', group: groupCode(i) } }"
-      />
+      >
+        <LongTextField
+          v-if="canEdit"
+          v-model="reasons[i]"
+          :label="t('report.groupReasons')"
+          :hint="t('report.oneItemPerLine')"
+          :maxlength="limit"
+        />
+      </GroupCard>
     </div>
-    <SummaryDetails :summary="summary" />
+    <section v-if="canEdit" :class="[cardClass, 'space-y-4 p-5']">
+      <LongTextField
+        v-model="questions"
+        :label="t('report.openQuestions')"
+        :hint="t('report.oneItemPerLine')"
+        :maxlength="limit"
+      />
+      <LongTextField
+        v-model="limitations"
+        :label="t('report.summaryLimitations')"
+        :hint="t('report.oneItemPerLine')"
+        :maxlength="limit"
+      />
+    </section>
+    <SummaryDetails v-else :summary="summary" />
 
     <div
       v-if="isTeacher"

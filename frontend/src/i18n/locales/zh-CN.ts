@@ -798,6 +798,8 @@ export default {
     evidencePartial: '证据部分不足。',
     evidenceInsufficient: '证据不足。',
     groupReasons: '共同理由',
+    oneItemPerLine: '每行一项',
+    groupDifferences: '组内差异',
     summaryLimitations: '不足与限制',
     viewpointSummary: '观点总结',
     timeline: '观点变化时间轴',

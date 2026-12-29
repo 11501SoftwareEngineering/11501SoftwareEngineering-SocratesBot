@@ -18,6 +18,7 @@ defineProps<{
   name: string
   conditions: string
   reasons?: string[]
+  differences?: string[]
   count: number
   total: number
   percentage: number
@@ -49,6 +50,13 @@ defineProps<{
       <h4 class="font-bold text-foreground">{{ t('report.groupReasons') }}</h4>
       <ul class="list-disc space-y-1 pl-5 text-body text-muted-foreground">
         <li v-for="(reason, i) in reasons" :key="i">{{ reason }}</li>
+      </ul>
+    </div>
+    <slot />
+    <div v-if="differences?.length" class="border-t border-border pt-2">
+      <h4 class="font-bold text-foreground">{{ t('report.groupDifferences') }}</h4>
+      <ul class="list-disc space-y-1 pl-5 text-body text-muted-foreground">
+        <li v-for="(difference, i) in differences" :key="i">{{ difference }}</li>
       </ul>
     </div>
     <p class="text-foreground">

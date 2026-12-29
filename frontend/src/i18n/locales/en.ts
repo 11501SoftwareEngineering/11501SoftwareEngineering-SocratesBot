@@ -820,6 +820,8 @@ export default {
     evidencePartial: 'Evidence is partly insufficient. ',
     evidenceInsufficient: 'Evidence is insufficient. ',
     groupReasons: 'Shared reasons',
+    oneItemPerLine: 'One item per line',
+    groupDifferences: 'Differences within the group',
     summaryLimitations: 'Gaps and limitations',
     viewpointSummary: 'Perspective summary',
     timeline: 'How the perspective changed',

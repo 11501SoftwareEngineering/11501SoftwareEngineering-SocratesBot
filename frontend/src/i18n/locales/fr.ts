@@ -824,6 +824,8 @@ export default {
     evidencePartial: 'Les preuves sont en partie insuffisantes.',
     evidenceInsufficient: 'Les preuves sont insuffisantes.',
     groupReasons: 'Raisons communes',
+    oneItemPerLine: 'Un élément par ligne',
+    groupDifferences: 'Différences au sein du groupe',
     summaryLimitations: 'Lacunes et limites',
     viewpointSummary: 'Résumé du point de vue',
     timeline: 'Évolution de la réflexion',

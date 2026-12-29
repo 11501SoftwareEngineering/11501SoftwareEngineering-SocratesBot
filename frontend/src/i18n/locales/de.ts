@@ -834,6 +834,8 @@ export default {
     evidencePartial: 'Die Belege sind teilweise unzureichend.',
     evidenceInsufficient: 'Die Belege sind unzureichend.',
     groupReasons: 'Gemeinsame Gründe',
+    oneItemPerLine: 'Ein Eintrag pro Zeile',
+    groupDifferences: 'Unterschiede innerhalb der Gruppe',
     summaryLimitations: 'Lücken und Einschränkungen',
     viewpointSummary: 'Zusammenfassung der Sichtweise',
     timeline: 'Wie sich das Denken verändert hat',

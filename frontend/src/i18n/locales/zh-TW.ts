@@ -804,6 +804,8 @@ export default {
     evidencePartial: '證據部分不足。',
     evidenceInsufficient: '證據不足。',
     groupReasons: '共同理由',
+    oneItemPerLine: '每行一項',
+    groupDifferences: '組內差異',
     summaryLimitations: '不足與限制',
     viewpointSummary: '觀點總結',
     timeline: '觀點變化時間軸',

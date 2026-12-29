@@ -499,7 +499,7 @@ def test_summary_text_length_limits(auth_client, store, course_route_db) -> None
     from app.api.v1.routes.summaries import SummaryTextRequest
 
     payload = {"overview": "x" * 8000, "viewpoint_summary": "y" * 8000}
-    assert SummaryTextRequest(**payload).model_dump() == payload
+    assert SummaryTextRequest(**payload).model_dump(exclude_none=True) == payload
     bearer, _ = _login(auth_client, store, "summary-length", UserRole.TEACHER)
     headers = {"Authorization": bearer}
     url = f"/api/v1/topics/{uuid4()}/summary"

@@ -55,6 +55,7 @@ class SummaryGroup(BaseModel):
     reasons: list[str] = Field(default_factory=list)
     count: int
     percentage: int | float
+    internal_differences: list[str] = Field(default_factory=list)
     report_ids: list[str]
 
 

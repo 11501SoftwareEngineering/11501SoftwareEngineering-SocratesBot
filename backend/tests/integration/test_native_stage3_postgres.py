@@ -67,7 +67,9 @@ def test_native_cohort_publication_and_entry_gate(monkeypatch):
                 )
             assert caught.value.status_code == 409
             rows = validate_reports(attempt.request_json["reports"])
-            draft = finalize(output(["report_1"]), rows, "en")
+            raw = output(["report_1"])
+            raw["groups"][0]["internalDifferences"] = ["Teacher only"]
+            draft = finalize(raw, rows, "en")
             draft["native_synthesis"]["sources"] = attempt.request_json["sources"]
             await summary_crud.mark_processing(db, attempt.id)
             await summary_crud.store_ready_summary(
@@ -84,6 +86,11 @@ def test_native_cohort_publication_and_entry_gate(monkeypatch):
                 db,
                 teacher=teacher,
                 topic_id=topic.id,
+                edits={
+                    "discussion_questions": [],
+                    "group_reasons": [["Edited reason"]],
+                    "limitations": ["Edited limit"],
+                },
                 overview=draft["overview"],
                 viewpoint_summary=draft["viewpoint_summary"],
             )
@@ -91,6 +98,10 @@ def test_native_cohort_publication_and_entry_gate(monkeypatch):
             stored = await summary_crud.latest_summary(db, topic.id)
             assert stored.body["native_synthesis"]["totalReports"] == 1
             public = await summary_crud.published_document(db, topic.id)
+            assert public["discussion_questions"] == []
+            assert public["limitations"] == ["Edited limit"]
+            assert public["groups"][0]["reasons"] == ["Edited reason"]
+            assert "Teacher only" not in str(public)
             assert "native_synthesis" not in public and str(report.id) not in str(
                 public
             )
