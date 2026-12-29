@@ -887,7 +887,7 @@ export default {
     closeNoKey:
       "No API key is set, so personal reports and the class summary can't be generated. Students can't continue their dialogues after this (still open: {count}), and it can't be undone. You can generate the reports and summary again once a key is set.",
     prepareNoKey:
-      "No API key is set, so the reports and summary couldn't be generated. Set one, then use the button at the top right to try again.",
+      "No API key is set, so the reports and summary couldn't be generated. Set one, then try again.",
     closeConfirm: 'End dialogues',
     closeFailed: "Couldn't end the dialogues. Please try again later.",
     prepareFailed:
@@ -905,7 +905,8 @@ export default {
     expandQuestion: 'Show full question',
     collapseQuestion: 'Show less',
     summarizing: 'Summarizing…',
-    refresh: 'Refresh summary',
+    refreshFailed:
+      'The summary could not be regenerated. The current content has not changed; you can try again.',
     refreshingHint:
       'The AI is regenerating the class summary. You will be notified here when it is ready. You can leave this page; editing and publishing are paused until then.',
     refreshDone: 'The new draft is ready.',
@@ -945,14 +946,33 @@ export default {
       withdrawn: 'Withdrawn',
     },
     studentsSee: 'Students currently see Ver. {v}',
-    saveChanges: 'Save changes',
     revert: 'Revert',
-    confirmReviewed: 'I have checked the scope, groups, public wording and perspective summary.',
+    viewDraft: 'View draft',
+    unsaved: 'You have unsaved changes',
+    draftSaved: 'Draft saved',
+    saveDraft: 'Save draft',
+    publishTitle: 'Publish this summary to students?',
+    publishCheck:
+      'Check that the student count, group viewpoints, public wording and viewpoint summary are correct.',
+    publishAs: 'It will become Ver. {v}, and students can see it right away.',
+    publishReplaces: 'Students will see Ver. {v} instead of Ver. {from}.',
+    publishFailed: 'Could not publish. Please try again later.',
+    withdrawTitle: 'Withdraw the published summary?',
+    withdrawDescription:
+      'Students will no longer see the class summary. The content is kept, and you can publish it again later.',
+    discardTitle: 'Discard unsaved changes?',
+    discardDescription: 'Text you have not saved will be lost. The saved draft is not affected.',
+    discard: 'Discard changes',
+    discardDraftTitle: 'Discard this draft?',
+    discardDraftDescription:
+      'The whole draft will be deleted, including saved text. This cannot be undone. Ver. {v}, which students see, is not affected.',
+    discardDraft: 'Discard draft',
+    discardFailed: 'Could not discard the draft. Please try again later.',
+    conflict:
+      'This summary was updated somewhere else, so your changes were not saved over it. Copy any text you need, then load the latest content.',
+    loadLatest: 'Load latest content',
     withdraw: 'Withdraw',
     publish: 'Publish summary',
-    reviewFailed: 'Could not confirm. Please try again later.',
-    publishFailed:
-      'Could not publish. Tick the confirmation first and make sure this is the latest version.',
     withdrawFailed: 'Could not withdraw. Please try again later.',
     discussion: {
       title: 'Discuss grouping with AI',

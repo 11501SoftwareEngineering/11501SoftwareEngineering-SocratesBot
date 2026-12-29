@@ -11,6 +11,7 @@ import { delay, http, HttpResponse } from 'msw'
 import type { CourseRole, TaPermission } from '@/api/courses'
 import type { EndAction, GenerationStatus, PersonalReport } from '@/api/sessions'
 import type { LookupMessage } from '@/api/lookups'
+import type { SummaryText } from '@/api/summaries'
 import type { TopicSetup } from '@/api/topics'
 import {
   MODEL_ID_MAX,
@@ -566,6 +567,22 @@ function storeSummary(next: Omit<DbSummary, 'version' | 'ever_published'>): DbSu
   return added
 }
 
+/** 老師改的文字；沒送的部分留著原本的。跟原本一樣就回傳 null */
+function editedSummary(latest: DbSummary, data: SummaryText): DbSummary | null {
+  const next = {
+    ...latest,
+    overview: data.overview,
+    viewpoint_summary: data.viewpoint_summary,
+    discussion_questions: data.discussion_questions ?? latest.discussion_questions,
+    limitations: data.limitations ?? latest.limitations,
+    groups: latest.groups.map((group, i) => ({
+      ...group,
+      reasons: data.group_reasons?.[i] ?? group.reasons,
+    })),
+  }
+  return JSON.stringify(next) === JSON.stringify(latest) ? null : { ...next, updated_at: now() }
+}
+
 function summaryJson(s: DbSummary) {
   return {
     summary_id: `sum-${s.topic_id}-${s.version}`,
@@ -573,6 +590,8 @@ function summaryJson(s: DbSummary) {
     summary_status: s.status,
     overview: s.overview,
     viewpoint_summary: s.viewpoint_summary,
+    discussion_questions: s.discussion_questions ?? [],
+    limitations: s.limitations ?? [],
     denominator: s.denominator,
     // 跟後端一樣不回傳群組 id（前端用順序當代號）
     groups: s.groups.map(({ group_id: _id, ...group }) => group),
@@ -2115,20 +2134,13 @@ export const handlers = [
     if (!canDo(access, 'edit_summary')) return fail(403, 'Not allowed')
     const latest = latestSummary(topic.id)
     if (!latest) return fail(404, 'Summary not found')
-    const data = await body<{ overview: string; viewpoint_summary: string }>(request)
+    const data = await body<SummaryText>(request)
     const overview = (data.overview ?? '').trim()
     const viewpoint = (data.viewpoint_summary ?? '').trim()
     if (!overview) return validationError('overview', 'Field required')
     if (!viewpoint) return validationError('viewpoint_summary', 'Field required')
-    let target = latest
-    if (overview !== latest.overview || viewpoint !== latest.viewpoint_summary) {
-      target = storeSummary({
-        ...latest,
-        overview,
-        viewpoint_summary: viewpoint,
-        updated_at: now(),
-      })
-    }
+    const changed = editedSummary(latest, { ...data, overview, viewpoint_summary: viewpoint })
+    const target = changed ? storeSummary(changed) : latest
     // 沒有改到內容時，發布中的版本不會變成草稿
     target.status = target === publishedSummary(topic.id) ? 'published' : 'draft'
     return HttpResponse.json({ summary: summaryJson(target) })
@@ -2157,19 +2169,12 @@ export const handlers = [
     if (access.role !== 'teacher') return fail(403, 'Not the course teacher')
     const latest = latestSummary(topic.id)
     if (!latest) return fail(404, 'Summary not found')
-    const data = await body<{ overview: string; viewpoint_summary: string }>(request)
+    const data = await body<SummaryText>(request)
     const overview = (data.overview ?? '').trim()
     const viewpoint = (data.viewpoint_summary ?? '').trim()
     if (!overview || !viewpoint) return validationError('viewpoint_summary', 'Field required')
-    let target = latest
-    if (overview !== latest.overview || viewpoint !== latest.viewpoint_summary) {
-      target = storeSummary({
-        ...latest,
-        overview,
-        viewpoint_summary: viewpoint,
-        updated_at: now(),
-      })
-    }
+    const changed = editedSummary(latest, { ...data, overview, viewpoint_summary: viewpoint })
+    const target = changed ? storeSummary(changed) : latest
     for (const s of summariesOf(topic.id)) {
       if (s !== target && s.status === 'reviewed') s.status = 'withdrawn'
     }
@@ -2235,9 +2240,12 @@ export const handlers = [
       summary: {
         overview: published.overview,
         viewpoint_summary: published.viewpoint_summary,
-        groups: published.groups.map(({ name, conditions, count, percentage }) => ({
+        discussion_questions: published.discussion_questions ?? [],
+        limitations: published.limitations ?? [],
+        groups: published.groups.map(({ name, conditions, reasons, count, percentage }) => ({
           name,
           conditions,
+          reasons: reasons ?? [],
           count,
           percentage,
         })),

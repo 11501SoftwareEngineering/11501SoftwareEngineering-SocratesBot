@@ -904,7 +904,7 @@ export default {
     closeNoKey:
       'Es ist kein API-Schlüssel hinterlegt. Persönliche Berichte und die Klassenzusammenfassung können nicht erstellt werden. Danach können die Lernenden ihre Dialoge nicht fortsetzen (noch offen: {count}); das lässt sich nicht rückgängig machen. Mit einem Schlüssel können Berichte und Zusammenfassung erneut erstellt werden.',
     prepareNoKey:
-      'Es ist kein API-Schlüssel hinterlegt. Berichte und Zusammenfassung konnten nicht erstellt werden. Schlüssel festlegen und dann mit der Schaltfläche oben rechts erneut versuchen.',
+      'Es ist kein API-Schlüssel hinterlegt. Berichte und Zusammenfassung konnten nicht erstellt werden. Schlüssel festlegen und dann erneut versuchen.',
     closeConfirm: 'Dialoge beenden',
     closeFailed: 'Dialoge konnten nicht beendet werden. Bitte später erneut versuchen.',
     prepareFailed:
@@ -922,7 +922,8 @@ export default {
     expandQuestion: 'Ganze Frage anzeigen',
     collapseQuestion: 'Weniger anzeigen',
     summarizing: 'Wird zusammengefasst…',
-    refresh: 'Zusammenfassung aktualisieren',
+    refreshFailed:
+      'Die Zusammenfassung konnte nicht neu erstellt werden. Der bisherige Inhalt ist unverändert; Sie können es erneut versuchen.',
     refreshingHint:
       'Die KI erstellt die Klassenzusammenfassung neu. Sie werden hier benachrichtigt, sobald sie fertig ist. Sie können die Seite verlassen; Bearbeiten und Veröffentlichen sind bis dahin gesperrt.',
     refreshDone: 'Der neue Entwurf ist fertig.',
@@ -963,15 +964,34 @@ export default {
       withdrawn: 'Zurückgezogen',
     },
     studentsSee: 'Schüler/innen sehen Ver. {v}',
-    saveChanges: 'Änderungen speichern',
     revert: 'Änderungen verwerfen',
-    confirmReviewed:
-      'Ich habe Umfang, Gruppensichtweisen, öffentliche Formulierung und Zusammenfassung der Sichtweisen geprüft.',
+    viewDraft: 'Entwurf ansehen',
+    unsaved: 'Nicht gespeicherte Änderungen',
+    draftSaved: 'Entwurf gespeichert',
+    saveDraft: 'Entwurf speichern',
+    publishTitle: 'Diese Zusammenfassung für Schüler/innen veröffentlichen?',
+    publishCheck:
+      'Bitte prüfen Sie Datenbasis, Gruppenansichten, öffentliche Formulierungen und die Zusammenfassung der Ansichten.',
+    publishAs: 'Sie wird zu Ver. {v} und ist für Schüler/innen sofort sichtbar.',
+    publishReplaces: 'Schüler/innen sehen dann Ver. {v} statt Ver. {from}.',
+    publishFailed: 'Veröffentlichen fehlgeschlagen. Bitte versuchen Sie es später erneut.',
+    withdrawTitle: 'Veröffentlichte Zusammenfassung zurückziehen?',
+    withdrawDescription:
+      'Schüler/innen sehen die Klassenzusammenfassung dann nicht mehr. Der Inhalt bleibt erhalten und kann erneut veröffentlicht werden.',
+    discardTitle: 'Nicht gespeicherte Änderungen verwerfen?',
+    discardDescription:
+      'Nicht gespeicherter Text geht verloren. Der gespeicherte Entwurf bleibt unverändert.',
+    discard: 'Verwerfen',
+    discardDraftTitle: 'Diesen Entwurf verwerfen?',
+    discardDraftDescription:
+      'Der gesamte Entwurf wird gelöscht, auch gespeicherter Text. Das kann nicht rückgängig gemacht werden. Ver. {v}, die Schüler/innen sehen, bleibt unverändert.',
+    discardDraft: 'Entwurf verwerfen',
+    discardFailed: 'Verwerfen fehlgeschlagen. Bitte später erneut versuchen.',
+    conflict:
+      'Diese Zusammenfassung wurde an anderer Stelle aktualisiert. Ihre Änderungen wurden deshalb nicht gespeichert. Kopieren Sie benötigten Text und laden Sie dann den neuesten Inhalt.',
+    loadLatest: 'Neuesten Inhalt laden',
     withdraw: 'Veröffentlichung zurückziehen',
     publish: 'Zusammenfassung veröffentlichen',
-    reviewFailed: 'Prüfung fehlgeschlagen. Bitte später erneut versuchen.',
-    publishFailed:
-      'Veröffentlichen fehlgeschlagen. Bitte Prüfbestätigung anhaken und sicherstellen, dass es die neueste Version ist.',
     withdrawFailed: 'Zurückziehen fehlgeschlagen. Bitte später erneut versuchen.',
     discussion: {
       title: 'Gruppierung mit der KI besprechen',

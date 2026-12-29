@@ -197,7 +197,7 @@ export default {
       discussionTimeout:
         'AI 응답이 너무 오래 걸려 중단되었습니다. 다시 시도하거나 메시지를 줄여 주세요.',
       discussionTooLong: '메시지가 너무 깁니다. 줄인 뒤 다시 보내 주세요.',
-      discussionNotReady: '학급 요약이 준비된 뒤에 그룹 나누기를 상의할 수 있습니다.',
+      discussionNotReady: '반 전체 요약이 준비된 뒤에 그룹 나누기를 상의할 수 있습니다.',
       generationTimeout: 'AI 생성 시간이 초과되었습니다. 다시 시도해 주세요.',
     },
   },
@@ -883,7 +883,7 @@ export default {
     closeNoKey:
       'API 키가 설정되지 않아 개인 보고서와 반 전체 요약을 만들 수 없습니다. 종료하면 학생은 대화를 계속할 수 없으며(진행 중: {count}명) 이 작업은 되돌릴 수 없습니다. 키를 설정하면 보고서와 요약을 다시 만들 수 있습니다.',
     prepareNoKey:
-      'API 키가 설정되지 않아 보고서와 요약을 만들지 못했습니다. 설정한 후 오른쪽 위 버튼으로 다시 만드세요.',
+      'API 키가 설정되지 않아 보고서와 요약을 만들지 못했습니다. 설정한 후 다시 만드세요.',
     closeConfirm: '대화 종료',
     closeFailed: '대화를 종료하지 못했습니다. 잠시 후 다시 시도해 주세요',
     prepareFailed: '반 전체 요약을 만들지 못했습니다. 오른쪽 위 버튼으로 다시 시도할 수 있습니다.',
@@ -899,7 +899,7 @@ export default {
     expandQuestion: '질문 펼치기',
     collapseQuestion: '접기',
     summarizing: '정리 중…',
-    refresh: '정리 새로 고침',
+    refreshFailed: '요약을 다시 만들지 못했습니다. 기존 내용은 그대로이며 다시 시도할 수 있습니다.',
     refreshingHint:
       'AI가 반 전체 요약을 다시 정리하고 있습니다. 완료되면 여기에서 알려 드립니다. 이 페이지를 나가도 되며, 완료될 때까지 수정하거나 공개할 수 없습니다.',
     refreshDone: '새 초안이 준비되었습니다.',
@@ -939,13 +939,32 @@ export default {
       withdrawn: '철회됨',
     },
     studentsSee: '학생에게는 Ver. {v}가 보입니다',
-    saveChanges: '변경 사항 저장',
     revert: '되돌리기',
-    confirmReviewed: '적용 범위, 그룹별 관점, 공개 문구, 관점 요약을 검토했습니다.',
+    viewDraft: '초안 보기',
+    unsaved: '저장하지 않은 변경 사항이 있습니다',
+    draftSaved: '초안을 저장했습니다',
+    saveDraft: '초안 저장',
+    publishTitle: '이 정리를 학생에게 공개할까요?',
+    publishCheck: '집계 범위, 그룹 관점, 공개 표현, 관점 정리에 문제가 없는지 확인해 주세요.',
+    publishAs: '공개하면 Ver. {v}이(가) 되고 학생에게 바로 보입니다.',
+    publishReplaces: '학생에게 Ver. {from} 대신 Ver. {v}이(가) 보입니다.',
+    publishFailed: '공개하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+    withdrawTitle: '공개한 정리를 철회할까요?',
+    withdrawDescription:
+      '학생에게 반 전체 요약이 더 이상 보이지 않습니다. 내용은 유지되며 나중에 다시 공개할 수 있습니다.',
+    discardTitle: '저장하지 않은 변경 사항을 버릴까요?',
+    discardDescription: '저장하지 않은 글은 사라집니다. 저장한 초안은 그대로입니다.',
+    discard: '변경 사항 버리기',
+    discardDraftTitle: '이 초안을 버릴까요?',
+    discardDraftDescription:
+      '저장한 내용을 포함해 초안 전체가 삭제되며 되돌릴 수 없습니다. 학생에게 보이는 Ver. {v}은 그대로입니다.',
+    discardDraft: '초안 버리기',
+    discardFailed: '초안을 버리지 못했습니다. 잠시 후 다시 시도해 주세요.',
+    conflict:
+      '이 정리가 다른 곳에서 업데이트되어 이번 변경 사항을 저장하지 않았습니다. 필요한 글을 복사한 뒤 최신 내용을 불러오세요.',
+    loadLatest: '최신 내용 불러오기',
     withdraw: '공개 철회',
     publish: '정리 공개',
-    reviewFailed: '검토하지 못했습니다. 잠시 후 다시 시도해 주세요.',
-    publishFailed: '공개하지 못했습니다. 검토 항목을 체크하고 최신 버전인지 확인해 주세요.',
     withdrawFailed: '철회하지 못했습니다. 잠시 후 다시 시도해 주세요.',
     discussion: {
       title: 'AI와 그룹 나누기 상의하기',
@@ -956,7 +975,7 @@ export default {
       proposalTitle: 'AI가 제안한 분류 방식',
       regroup: '이대로 다시 분류',
       regroupHint:
-        '같은 학생 보고서로 다시 분류하며, 직접 수정한 글을 포함해 현재 초안을 대체합니다. 게시된 버전은 그대로 유지됩니다.',
+        '같은 학생 보고서로 다시 분류하며, 직접 수정한 글을 포함해 현재 초안을 대체합니다. 공개한 버전은 그대로 유지됩니다.',
       regrouping: 'AI가 상의한 내용에 따라 다시 분류하고 있습니다. 완료되면 새 초안이 표시됩니다.',
       regrouped: '상의한 내용에 따라 초안을 업데이트했습니다.',
       regroupFailed: '다시 분류하지 못했습니다. 「이대로 다시 분류」를 다시 눌러 주세요.',

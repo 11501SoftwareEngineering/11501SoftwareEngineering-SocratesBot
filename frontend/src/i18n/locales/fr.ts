@@ -893,7 +893,7 @@ export default {
     closeNoKey:
       "Aucune clé API n'est définie : les rapports personnels et la synthèse de la classe ne peuvent pas être créés. Les élèves ne pourront plus poursuivre leurs dialogues (encore ouverts : {count}) et cette action est irréversible. Vous pourrez recréer les rapports et la synthèse une fois la clé définie.",
     prepareNoKey:
-      "Aucune clé API n'est définie : les rapports et la synthèse n'ont pas pu être créés. Définissez-en une, puis réessayez avec le bouton en haut à droite.",
+      "Aucune clé API n'est définie : les rapports et la synthèse n'ont pas pu être créés. Définissez-en une, puis réessayez.",
     closeConfirm: 'Terminer les dialogues',
     closeFailed: 'Impossible de terminer les dialogues. Réessayez plus tard.',
     prepareFailed:
@@ -911,7 +911,8 @@ export default {
     expandQuestion: 'Voir toute la question',
     collapseQuestion: 'Voir moins',
     summarizing: 'Synthèse en cours…',
-    refresh: 'Actualiser la synthèse',
+    refreshFailed:
+      'La synthèse n’a pas pu être régénérée. Le contenu actuel n’a pas changé ; vous pouvez réessayer.',
     refreshingHint:
       'L’IA régénère la synthèse de la classe. Vous serez averti ici dès qu’elle sera prête. Vous pouvez quitter cette page ; la modification et la publication sont suspendues entre-temps.',
     refreshDone: 'Le nouveau brouillon est prêt.',
@@ -952,15 +953,34 @@ export default {
       withdrawn: 'Retiré',
     },
     studentsSee: 'Les élèves voient la Ver. {v}',
-    saveChanges: 'Enregistrer les modifications',
     revert: 'Annuler les modifications',
-    confirmReviewed:
-      'J’ai relu le périmètre, les points de vue des groupes, la formulation publique et le résumé des points de vue.',
+    viewDraft: 'Voir le brouillon',
+    unsaved: 'Modifications non enregistrées',
+    draftSaved: 'Brouillon enregistré',
+    saveDraft: 'Enregistrer le brouillon',
+    publishTitle: 'Publier cette synthèse pour les élèves ?',
+    publishCheck:
+      'Vérifiez le périmètre des données, les points de vue des groupes, la formulation publique et la synthèse des points de vue.',
+    publishAs: 'Elle deviendra la Ver. {v} et sera immédiatement visible par les élèves.',
+    publishReplaces: 'Les élèves verront la Ver. {v} au lieu de la Ver. {from}.',
+    publishFailed: 'Publication impossible. Réessayez plus tard.',
+    withdrawTitle: 'Retirer la synthèse publiée ?',
+    withdrawDescription:
+      'Les élèves ne verront plus la synthèse de la classe. Le contenu est conservé et peut être publié à nouveau.',
+    discardTitle: 'Abandonner les modifications non enregistrées ?',
+    discardDescription:
+      'Le texte non enregistré sera perdu. Le brouillon enregistré ne change pas.',
+    discard: 'Abandonner',
+    discardDraftTitle: 'Supprimer ce brouillon ?',
+    discardDraftDescription:
+      'Tout le brouillon sera supprimé, y compris le texte enregistré. Cette action est irréversible. La Ver. {v} que voient les élèves ne change pas.',
+    discardDraft: 'Supprimer le brouillon',
+    discardFailed: 'Suppression impossible. Réessayez plus tard.',
+    conflict:
+      'Cette synthèse a été mise à jour ailleurs ; vos modifications n’ont donc pas été enregistrées. Copiez le texte utile, puis chargez le contenu le plus récent.',
+    loadLatest: 'Charger le contenu récent',
     withdraw: 'Retirer la publication',
     publish: 'Publier la synthèse',
-    reviewFailed: 'Relecture impossible. Réessayez plus tard.',
-    publishFailed:
-      'Publication impossible. Cochez la case de relecture et vérifiez qu’il s’agit de la dernière version.',
     withdrawFailed: 'Retrait impossible. Réessayez plus tard.',
     discussion: {
       title: 'Discuter des groupes avec l’IA',
