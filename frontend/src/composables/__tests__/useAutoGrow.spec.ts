@@ -7,8 +7,8 @@ import { useAutoGrow } from '../useAutoGrow'
 const MAX = 80
 
 /** jsdom 不排版：用假的內容高度，畫面高度最多 MAX */
-function setup(followEnd = false) {
-  const content = { height: 30 }
+function setup(followEnd = false, initial = 30) {
+  const content = { height: initial }
   vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(
     () => content.height,
   )
@@ -30,11 +30,14 @@ function setup(followEnd = false) {
     await nextTick()
     await nextTick()
   }
-  return { el, type }
+  return { el, type, content }
 }
 
 describe('useAutoGrow', () => {
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
 
   it('還沒到最高時跟著長高，不出現捲軸', async () => {
     const { el, type } = setup()
@@ -60,5 +63,30 @@ describe('useAutoGrow', () => {
     const voice = setup(true)
     await voice.type(200)
     expect(voice.el.scrollTop).toBe(200)
+  })
+
+  it('藏著的時候掛上：每次重新顯示都重新計算高度', () => {
+    let notify = (_width: number) => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: (entries: unknown[]) => void) {
+          notify = (width) => callback([{ contentRect: { width } }])
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const { el, content } = setup(false, 0)
+    expect(el.style.height).toBe('0px')
+    content.height = 36
+    notify(300)
+    expect(el.style.height).toBe('36px')
+
+    // 收起再打開，寬度一樣也要重算
+    notify(0)
+    content.height = 60
+    notify(300)
+    expect(el.style.height).toBe('60px')
   })
 })
