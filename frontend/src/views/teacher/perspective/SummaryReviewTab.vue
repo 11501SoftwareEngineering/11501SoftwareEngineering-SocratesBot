@@ -41,6 +41,8 @@ const props = defineProps<{
   data: TeacherSummaryResponse
   canEdit: boolean
   isTeacher: boolean
+  /** 背景正在重新整理：內容留著但不能改，完成後會被新的草稿取代 */
+  locked?: boolean
 }>()
 const queryClient = useQueryClient()
 
@@ -139,6 +141,7 @@ const withdraw = useMutation({
 
 const busy = computed(
   () =>
+    props.locked ||
     save.isPending.value ||
     review.isPending.value ||
     publish.isPending.value ||
@@ -204,6 +207,7 @@ const date = computed(() =>
           v-if="canEdit"
           v-model="overview"
           markdown
+          :disabled="locked"
           :maxlength="limit"
           :label="t('report.summary')"
           :rows="3"
@@ -234,6 +238,7 @@ const date = computed(() =>
         v-if="canEdit"
         v-model="text"
         markdown
+        :disabled="locked"
         :label="t('report.viewpointSummary')"
         :maxlength="limit"
         :error="text.length > limit ? t('errors.maxChars', { max: limit }) : ''"
@@ -258,6 +263,7 @@ const date = computed(() =>
         <LongTextField
           v-if="canEdit"
           v-model="reasons[i]"
+          :disabled="locked"
           :label="t('report.groupReasons')"
           :hint="t('report.oneItemPerLine')"
           :maxlength="limit"
@@ -267,12 +273,14 @@ const date = computed(() =>
     <section v-if="canEdit" :class="[cardClass, 'space-y-4 p-5']">
       <LongTextField
         v-model="questions"
+        :disabled="locked"
         :label="t('report.openQuestions')"
         :hint="t('report.oneItemPerLine')"
         :maxlength="limit"
       />
       <LongTextField
         v-model="limitations"
+        :disabled="locked"
         :label="t('report.summaryLimitations')"
         :hint="t('report.oneItemPerLine')"
         :maxlength="limit"

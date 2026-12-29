@@ -923,6 +923,9 @@ export default {
     collapseQuestion: 'Weniger anzeigen',
     summarizing: 'Wird zusammengefasst…',
     refresh: 'Zusammenfassung aktualisieren',
+    refreshingHint:
+      'Die KI erstellt die Klassenzusammenfassung neu. Sie werden hier benachrichtigt, sobald sie fertig ist. Sie können die Seite verlassen; Bearbeiten und Veröffentlichen sind bis dahin gesperrt.',
+    refreshDone: 'Der neue Entwurf ist fertig.',
     generateFailed: 'Zusammenfassung konnte nicht erstellt werden. Bitte später erneut versuchen.',
     completed: 'Abgeschlossen',
     readyReports: 'Verfügbare Berichte',

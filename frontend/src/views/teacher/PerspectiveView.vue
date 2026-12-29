@@ -10,6 +10,7 @@ import AppBanner from '@/components/common/AppBanner.vue'
  * 第一次：「結束對話並整理摘要」→ 先查還有幾個對話開著、跟老師確認 → 結束對話。
  *   還開著的對話會被結束（學生照樣有報告），後端先等個人報告好了再自動整理全班摘要。
  * 摘要都是背景整理：preparation_status 是 pending／processing 時每 3 秒查一次；failed 時可以重試。
+ * 重新整理中內容留在畫面上但不能改，完成時顯示通知。
  * 課程建立者沒有 API 金鑰時仍可以結束對話，但報告和摘要會產生失敗：結束前先警告，失敗後提示設定金鑰再重試。
  * 摘要相關的 API 後端只允許老師，所以整理摘要的按鈕只給老師。
  * 摘要審閱旁邊的「與 AI 討論分類」（#307）也只給老師：討論完按「依此重新分類」＝ 帶 guidance 重新整理摘要。
@@ -20,7 +21,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { aiApi, aiKeys } from '@/api/ai'
 import { courseKeys } from '@/api/courses'
-import { isPreparing, reportGroups, summariesApi, summaryKeys } from '@/api/summaries'
+import {
+  isPreparing,
+  reportGroups,
+  summariesApi,
+  summaryKeys,
+  type TeacherSummaryResponse,
+} from '@/api/summaries'
 import { topicKeys, topicsApi } from '@/api/topics'
 import ComingSoon from '@/components/common/ComingSoon.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -199,9 +206,15 @@ const closeConversation = useMutation({
 // 之後：重新整理摘要（背景處理，回來的是 pending）；帶 guidance 是依照 AI 討論的結果重新分類（#307）
 const generate = useMutation({
   mutationFn: (guidance?: string) => summariesApi.generate(topicId.value, guidance),
-  onSuccess: (result) => {
+  onSuccess: async (result) => {
     generateError.value = ''
-    queryClient.setQueryData(summaryKeys.summary(topicId.value), result)
+    const queryKey = summaryKeys.summary(topicId.value)
+    // 送出前就開始的讀取會帶回「已完成」，不能蓋掉剛開始的整理
+    await queryClient.cancelQueries({ queryKey })
+    // 回應裡沒有摘要：只換進度，目前的草稿和還沒儲存的文字留在畫面上
+    queryClient.setQueryData<TeacherSummaryResponse>(queryKey, (old) =>
+      old ? { ...old, preparation_status: result.preparation_status } : result,
+    )
     refreshAll()
   },
   onError: (err) =>
@@ -215,9 +228,20 @@ const generate = useMutation({
 function onGenerate() {
   generateError.value = ''
   if (isFirstSummary.value) void askClose()
-  else if (summary.data.value?.summary) generate.mutate(undefined)
+  else if (summary.data.value?.summary) regenerate()
   else closeConversation.mutate()
 }
+function regenerate(guidance?: string) {
+  generateError.value = ''
+  refreshDone.value = false
+  generate.mutate(guidance)
+}
+// 整理完成的通知：留到下一次整理
+const refreshDone = ref(false)
+watch([topicId, preparing], ([topic, now], [previousTopic, before]) => {
+  if (topic !== previousTopic) refreshDone.value = false
+  else if (before && !now) refreshDone.value = summary.data.value?.preparation_status === 'ready'
+})
 const busy = computed(
   () => preparing.value || generate.isPending.value || closeConversation.isPending.value,
 )
@@ -240,10 +264,6 @@ const showDiscussion = computed(
     summary.data.value?.topic_status === 'summary' &&
     (!!summary.data.value?.summary || preparing.value),
 )
-function regroup(guidance: string) {
-  generateError.value = ''
-  generate.mutate(guidance)
-}
 
 const closeDescription = computed(() =>
   keyMissing.value
@@ -303,9 +323,16 @@ const closeDescription = computed(() =>
         {{ questionExpanded ? t('perspective.collapseQuestion') : t('perspective.expandQuestion') }}
       </button>
     </template>
-    <p v-if="preparing" role="status" class="mt-2 text-body text-muted-foreground">
-      {{ t('perspective.generatingHint') }}
-    </p>
+    <AppBanner v-if="preparing || generate.isPending.value" type="progress" class="mt-4">
+      {{
+        summary.data.value?.summary
+          ? t('perspective.refreshingHint')
+          : t('perspective.generatingHint')
+      }}
+    </AppBanner>
+    <AppBanner v-else-if="refreshDone" type="success" class="mt-4">
+      {{ t('perspective.refreshDone') }}
+    </AppBanner>
     <AppBanner v-if="prepareFailed && !busy" type="error" class="mt-2">
       {{ keyMissing ? t('perspective.prepareNoKey') : t('perspective.prepareFailed') }}
       <RouterLink
@@ -349,6 +376,7 @@ const closeDescription = computed(() =>
             :data="summary.data.value"
             :can-edit="can('edit_summary')"
             :is-teacher="isTeacher"
+            :locked="busy"
           />
           <ComingSoon
             v-else
@@ -370,7 +398,7 @@ const closeDescription = computed(() =>
           :preparing="preparing"
           :failed="prepareFailed"
           :regrouping="generate.isPending.value"
-          @regroup="regroup"
+          @regroup="regenerate"
         />
       </div>
       <QueryState

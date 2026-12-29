@@ -878,6 +878,9 @@ export default {
     collapseQuestion: '收起题目',
     summarizing: '整理中…',
     refresh: '刷新摘要',
+    refreshingHint:
+      'AI 正在重新生成全班摘要，完成后会在这里通知你。可以先离开这一页，生成期间不能修改或发布。',
+    refreshDone: '新的草稿已经生成好了。',
     generateFailed: '整理摘要失败，请稍后再试',
     completed: '完成人数',
     readyReports: '可用报告',

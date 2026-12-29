@@ -913,6 +913,9 @@ export default {
     collapseQuestion: 'Ver menos',
     summarizing: 'Resumiendo…',
     refresh: 'Actualizar resumen',
+    refreshingHint:
+      'La IA está regenerando el resumen de la clase. Te avisaremos aquí cuando esté listo. Puedes salir de esta página; mientras tanto no se puede editar ni publicar.',
+    refreshDone: 'El nuevo borrador está listo.',
     generateFailed: 'No se pudo crear el resumen. Inténtalo más tarde.',
     completed: 'Completadas',
     readyReports: 'Informes listos',

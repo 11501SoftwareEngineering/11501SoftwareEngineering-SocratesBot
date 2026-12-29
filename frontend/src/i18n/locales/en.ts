@@ -906,6 +906,9 @@ export default {
     collapseQuestion: 'Show less',
     summarizing: 'Summarizing…',
     refresh: 'Refresh summary',
+    refreshingHint:
+      'The AI is regenerating the class summary. You will be notified here when it is ready. You can leave this page; editing and publishing are paused until then.',
+    refreshDone: 'The new draft is ready.',
     generateFailed: 'Could not create the summary. Please try again later.',
     completed: 'Completed',
     readyReports: 'Reports ready',

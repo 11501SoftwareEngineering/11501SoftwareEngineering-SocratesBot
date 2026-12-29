@@ -900,6 +900,9 @@ export default {
     collapseQuestion: '折りたたむ',
     summarizing: 'まとめ中…',
     refresh: 'まとめを更新',
+    refreshingHint:
+      'AIがクラスのまとめを作り直しています。完了するとここでお知らせします。このページを離れてもかまいません。完了するまで編集と公開はできません。',
+    refreshDone: '新しい下書きができました。',
     generateFailed: 'まとめを作成できませんでした。しばらくしてからお試しください。',
     completed: '完了人数',
     readyReports: '利用できるレポート',

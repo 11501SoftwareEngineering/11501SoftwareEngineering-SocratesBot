@@ -912,6 +912,9 @@ export default {
     collapseQuestion: 'Voir moins',
     summarizing: 'Synthèse en cours…',
     refresh: 'Actualiser la synthèse',
+    refreshingHint:
+      'L’IA régénère la synthèse de la classe. Vous serez averti ici dès qu’elle sera prête. Vous pouvez quitter cette page ; la modification et la publication sont suspendues entre-temps.',
+    refreshDone: 'Le nouveau brouillon est prêt.',
     generateFailed: 'Impossible de créer la synthèse. Réessayez plus tard.',
     completed: 'Terminé',
     readyReports: 'Rapports disponibles',

@@ -884,6 +884,9 @@ export default {
     collapseQuestion: '收起題目',
     summarizing: '整理中…',
     refresh: '重新整理摘要',
+    refreshingHint:
+      'AI 正在重新產生全班摘要，完成後會在這裡通知你。可以先離開這一頁，產生期間不能修改或發布。',
+    refreshDone: '新的草稿已經產生好了。',
     generateFailed: '整理摘要失敗，請稍後再試',
     completed: '完成人數',
     readyReports: '可用報告',
