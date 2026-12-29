@@ -89,4 +89,4 @@ jobs:
       - name: Check that it responds
         env:
           URL: ${{ inputs.worker == 'proxy' && 'https://squicrates.ntnu.cc/api/v1/health' || 'https://squicrates-switch.tsou.me/admin/login' }}
-        run: curl -fsS --max-time 10 --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null -w '%{http_code}\n' "$URL"
+        run: ./check-url.sh "$URL"

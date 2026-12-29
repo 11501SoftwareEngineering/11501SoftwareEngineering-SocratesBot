@@ -25,6 +25,7 @@ pnpm typecheck
 - `switch`：先確認切換頁的自動切換是「關閉」。只有擁有者能改這個設定。
 - `proxy`：`active_vm` 選 `keep` 時沿用線上的 `ACTIVE_VM`。切換進行中時會拒絕部署，等切換完成再執行一次。
 - `active_vm` 的其他選項只在用另一台電腦上線時使用（見 `devops/temp-site/README.md`），目標的健康檢查不正常時會拒絕。兩台 VM 之間一律用切換頁切換。
+- `tsou.me` 的 Bot Fight Mode 可能要求 GitHub 的機器驗證，這時無法檢查網站，執行紀錄會顯示警告。請自己開啟警告裡的網址確認。
 
 第一次使用前，由 repo 管理員設定一次：
 
