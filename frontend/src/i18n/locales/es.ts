@@ -825,6 +825,8 @@ export default {
     openQuestions: 'Preguntas abiertas',
     evidencePartial: 'La evidencia es en parte insuficiente. ',
     evidenceInsufficient: 'La evidencia es insuficiente. ',
+    groupReasons: 'Razones comunes',
+    summaryLimitations: 'Aspectos pendientes y limitaciones',
     viewpointSummary: 'Resumen de la perspectiva',
     timeline: 'Cómo cambió la perspectiva',
     studentReply: 'Respuesta del estudiante',

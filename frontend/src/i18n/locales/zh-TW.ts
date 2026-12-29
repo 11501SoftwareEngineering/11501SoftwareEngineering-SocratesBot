@@ -803,6 +803,8 @@ export default {
     openQuestions: '尚待追問',
     evidencePartial: '證據部分不足。',
     evidenceInsufficient: '證據不足。',
+    groupReasons: '共同理由',
+    summaryLimitations: '不足與限制',
     viewpointSummary: '觀點總結',
     timeline: '觀點變化時間軸',
     studentReply: '學生回覆',

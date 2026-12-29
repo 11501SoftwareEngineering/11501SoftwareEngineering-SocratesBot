@@ -20,7 +20,7 @@ from app.models.user import User
 from app.services import summary_runner
 from app.services.central_synthesis import from_native, inquiry_key, validate_reports
 from app.services.dialogue_turn import brief_of
-from app.services.summary_text import public_summary
+from app.services.summary_text import public_summary, summary_sections
 
 
 def _attempt_running(latest) -> bool:
@@ -220,7 +220,6 @@ async def publish_summary(db: AsyncSession, *, teacher: User, topic_id: UUID) ->
         previous.body = {**previous.body, "status": "withdrawn"}
     row.body = {
         **row.body,
-        **draft,
         "published": public_summary(draft),
         "published_version": row.version,
         "status": "published",
@@ -297,6 +296,8 @@ def _draft(row: ClassSummaryVersion) -> dict:
         "summary_status": fields["status"],
         "overview": fields["overview"],
         "viewpoint_summary": fields["viewpoint_summary"],
+        "discussion_questions": fields["discussion_questions"],
+        "limitations": fields["limitations"],
         "denominator": fields["denominator"],
         "groups": fields["groups"],
         "ungrouped_report_ids": fields["ungrouped_report_ids"],
@@ -331,7 +332,7 @@ async def _write_text(
         )
     changed = (
         current.body.get("overview") != overview
-        or current.body.get("viewpoint_summary") != viewpoint_summary
+        or summary_sections(current.body)["viewpoint_summary"] != viewpoint_summary
     )
     body = {
         **current.body,
@@ -377,9 +378,8 @@ def _fields(body: dict) -> dict:
     return {
         "status": body.get("status"),
         "overview": body.get("overview"),
-        "viewpoint_summary": body.get("viewpoint_summary"),
+        **summary_sections(body),
         "denominator": body.get("denominator"),
-        "groups": body.get("groups") or [],
         "ungrouped_report_ids": body.get("ungrouped_report_ids") or [],
     }
 

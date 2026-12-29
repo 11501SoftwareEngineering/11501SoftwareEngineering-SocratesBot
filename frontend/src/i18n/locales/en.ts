@@ -819,6 +819,8 @@ export default {
     openQuestions: 'Open questions',
     evidencePartial: 'Evidence is partly insufficient. ',
     evidenceInsufficient: 'Evidence is insufficient. ',
+    groupReasons: 'Shared reasons',
+    summaryLimitations: 'Gaps and limitations',
     viewpointSummary: 'Perspective summary',
     timeline: 'How the perspective changed',
     studentReply: 'Student’s answer',

@@ -797,6 +797,8 @@ export default {
     openQuestions: '尚待追问',
     evidencePartial: '证据部分不足。',
     evidenceInsufficient: '证据不足。',
+    groupReasons: '共同理由',
+    summaryLimitations: '不足与限制',
     viewpointSummary: '观点总结',
     timeline: '观点变化时间轴',
     studentReply: '学生回复',

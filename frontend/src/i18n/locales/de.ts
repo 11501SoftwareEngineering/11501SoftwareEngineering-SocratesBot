@@ -833,6 +833,8 @@ export default {
     openQuestions: 'Offene Fragen',
     evidencePartial: 'Die Belege sind teilweise unzureichend.',
     evidenceInsufficient: 'Die Belege sind unzureichend.',
+    groupReasons: 'Gemeinsame Gründe',
+    summaryLimitations: 'Lücken und Einschränkungen',
     viewpointSummary: 'Zusammenfassung der Sichtweise',
     timeline: 'Wie sich das Denken verändert hat',
     studentReply: 'Antwort der Schülerin / des Schülers',

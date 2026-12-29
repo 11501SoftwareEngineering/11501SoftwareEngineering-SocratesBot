@@ -383,6 +383,35 @@ describe('student ReportView（P08）', () => {
     expect(view.find('[role="alert"]').exists()).toBe(true)
   })
 
+  it('將單人摘要的觀點、理由、追問與限制分開呈現', async () => {
+    vi.mocked(summariesApi.published).mockResolvedValue({
+      overview: '本次討論 AI 輔助學習。',
+      viewpoint_summary: '學生支持在工作情境中使用 AI。',
+      groups: [
+        {
+          name: '重視實用性',
+          conditions: '允許使用工具',
+          reasons: ['提升表現'],
+          count: 1,
+          percentage: 100,
+        },
+      ],
+      discussion_questions: ['如何確認獨立思考？'],
+      limitations: ['尚未界定使用範圍。'],
+      denominator: 1,
+      ungrouped_count: 0,
+      ungrouped_percentage: 0,
+    })
+    const view = await open('/student/courses/course-1/sessions/s1/result/summary')
+    const sections = view.findAll('section').map((section) => section.text())
+    expect(sections.some((s) => s.includes('觀點總結') && s.includes('學生支持'))).toBe(true)
+    expect(view.get('article').text()).toContain('共同理由')
+    expect(view.get('article').text()).toContain('提升表現')
+    expect(sections.some((s) => s.includes('尚待追問') && s.includes('如何確認'))).toBe(true)
+    expect(sections.some((s) => s.includes('不足與限制') && s.includes('尚未界定'))).toBe(true)
+    expect(view.text().split('提升表現')).toHaveLength(2)
+  })
+
   it('老師還沒發布全班摘要時告訴學生', async () => {
     const view = await open('/student/courses/course-1/sessions/s1/result/summary')
     expect(view.text()).toContain('老師還沒有發布全班摘要')

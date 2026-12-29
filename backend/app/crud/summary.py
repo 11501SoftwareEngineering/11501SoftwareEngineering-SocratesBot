@@ -11,6 +11,7 @@ from app.models.report_attempt import ReportAttempt
 from app.models.session import Session
 from app.models.topic import Topic
 from app.services.attempt_lease import LEASE
+from app.services.summary_text import public_summary, summary_sections
 
 
 async def ready_report_bodies(
@@ -307,7 +308,17 @@ async def published_document(db: AsyncSession, topic_id: UUID) -> dict | None:
         .order_by(ClassSummaryVersion.version.desc())
         .limit(1)
     )
-    return await db.scalar(statement)
+    published = await db.scalar(statement)
+    if not published or "discussion_questions" in published:
+        return published
+    version = await published_version(db, topic_id)
+    if version is None:
+        return published
+    row = await summary_version(db, topic_id, version)
+    if row is None or not row.body.get("native_synthesis"):
+        return published
+    sections = summary_sections({**row.body, **published})
+    return public_summary({**row.body, **published, **sections})
 
 
 async def published_version(db: AsyncSession, topic_id: UUID) -> int | None:

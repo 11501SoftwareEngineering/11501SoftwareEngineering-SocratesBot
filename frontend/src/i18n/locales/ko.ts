@@ -816,6 +816,8 @@ export default {
     openQuestions: '더 생각해 볼 질문',
     evidencePartial: '근거가 일부 부족합니다.',
     evidenceInsufficient: '근거가 부족합니다.',
+    groupReasons: '공통 근거',
+    summaryLimitations: '부족한 점과 한계',
     viewpointSummary: '관점 요약',
     timeline: '생각의 변화',
     studentReply: '학생 답변',

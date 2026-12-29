@@ -816,6 +816,8 @@ export default {
     openQuestions: 'さらに考えたい問い',
     evidencePartial: '根拠が一部不足しています。',
     evidenceInsufficient: '根拠が不足しています。',
+    groupReasons: '共通の理由',
+    summaryLimitations: '不足点と限界',
     viewpointSummary: '考えのまとめ',
     timeline: '考えの変化',
     studentReply: '生徒の回答',

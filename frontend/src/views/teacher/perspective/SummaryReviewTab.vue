@@ -26,6 +26,7 @@ import AppCheckbox from '@/components/common/AppCheckbox.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { CloseRingIcon, TimeIcon, UploadCircleIcon } from '@/components/icons'
 import GroupCard from '@/components/report/GroupCard.vue'
+import SummaryDetails from '@/components/report/SummaryDetails.vue'
 import SummaryOverview from '@/components/report/SummaryOverview.vue'
 import { Button } from '@/components/ui/button'
 import { getApiErrorMessage } from '@/lib/utils'
@@ -177,17 +178,6 @@ const date = computed(() =>
           :error="overview.length > limit ? t('errors.maxChars', { max: limit }) : ''"
         />
         <p v-else class="text-body text-foreground">{{ summary.overview }}</p>
-        <p v-if="!canEdit" class="text-body-lg text-muted-foreground">
-          {{ summary.viewpoint_summary }}
-        </p>
-        <LongTextField
-          v-if="canEdit"
-          v-model="text"
-          :label="t('report.viewpointSummary')"
-          :maxlength="limit"
-          :error="text.length > limit ? t('errors.maxChars', { max: limit }) : ''"
-          :rows="4"
-        />
         <div v-if="canEdit && dirty" class="flex items-center gap-3">
           <Button variant="secondary" :disabled="busy || invalid" @click="save.mutate()">{{
             t('perspective.saveChanges')
@@ -198,6 +188,23 @@ const date = computed(() =>
         </div>
       </template>
     </SummaryOverview>
+    <section
+      v-if="canEdit || summary.viewpoint_summary !== summary.overview"
+      :class="[cardClass, 'p-5']"
+    >
+      <h2 v-if="!canEdit" class="font-heading text-h2-title">{{ t('report.viewpointSummary') }}</h2>
+      <p v-if="!canEdit" class="text-body-lg text-muted-foreground">
+        {{ summary.viewpoint_summary }}
+      </p>
+      <LongTextField
+        v-if="canEdit"
+        v-model="text"
+        :label="t('report.viewpointSummary')"
+        :maxlength="limit"
+        :error="text.length > limit ? t('errors.maxChars', { max: limit }) : ''"
+        :rows="4"
+      />
+    </section>
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
       <GroupCard
@@ -206,12 +213,14 @@ const date = computed(() =>
         :index="i"
         :name="group.name"
         :conditions="group.conditions"
+        :reasons="group.reasons"
         :count="group.count"
         :total="summary.denominator"
         :percentage="group.percentage"
         :to="{ query: { tab: 'reports', group: groupCode(i) } }"
       />
     </div>
+    <SummaryDetails :summary="summary" />
 
     <div
       v-if="isTeacher"

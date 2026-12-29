@@ -64,6 +64,53 @@ def validate_summary(payload: dict, labels: dict[str, str]) -> dict:
     }
 
 
+def summary_sections(body: dict) -> dict:
+    """Project only display text from the matching version, never private evidence."""
+    native = body.get("native_synthesis") or {}
+    groups = [g for g in native.get("groups", []) if g.get("kind") == "viewpoint"]
+    questions = native.get("discussionQuestions", [])
+    limits = native.get("limitations", [])
+    text = body.get("viewpoint_summary")
+    # Older generated text was a concatenation. Recognize it exactly so teacher
+    # edits survive, even when a newer draft exists alongside a published copy.
+    if (
+        native.get("schema_version") == "native-central-v1"
+        and "viewpointSummary" not in native
+    ):
+        lines = []
+        for group in groups:
+            lines.append(group["label"] + ": " + group["description"])
+            for field in (
+                "commonReasons",
+                "values",
+                "assumptions",
+                "internalDifferences",
+            ):
+                lines.extend(group.get(field, []))
+        if text == ("\n".join([*lines, *questions, *limits]) or native.get("overview")):
+            text = body.get("overview")
+    return {
+        "viewpoint_summary": text,
+        "discussion_questions": questions,
+        "limitations": limits,
+        "groups": [
+            {
+                **group,
+                "reasons": next(
+                    (
+                        g.get("commonReasons", [])
+                        for g in groups
+                        if g["label"] == group["name"]
+                        and g["description"] == group["conditions"]
+                    ),
+                    [],
+                ),
+            }
+            for group in body.get("groups", [])
+        ],
+    }
+
+
 def public_summary(draft: dict) -> dict:
     """Return the published shape, without report ids inside groups."""
     groups = draft["groups"]
@@ -73,10 +120,13 @@ def public_summary(draft: dict) -> dict:
     return {
         "overview": draft["overview"],
         "viewpoint_summary": draft["viewpoint_summary"],
+        "discussion_questions": draft.get("discussion_questions", []),
+        "limitations": draft.get("limitations", []),
         "groups": [
             {
                 "name": group["name"],
                 "conditions": group["conditions"],
+                "reasons": group.get("reasons", []),
                 "count": group["count"],
                 "percentage": group["percentage"],
             }

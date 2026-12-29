@@ -823,6 +823,8 @@ export default {
     openQuestions: 'Questions à approfondir',
     evidencePartial: 'Les preuves sont en partie insuffisantes.',
     evidenceInsufficient: 'Les preuves sont insuffisantes.',
+    groupReasons: 'Raisons communes',
+    summaryLimitations: 'Lacunes et limites',
     viewpointSummary: 'Résumé du point de vue',
     timeline: 'Évolution de la réflexion',
     studentReply: 'Réponse de l’élève',

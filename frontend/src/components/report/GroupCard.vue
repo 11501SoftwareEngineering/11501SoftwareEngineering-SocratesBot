@@ -17,6 +17,7 @@ const { t } = useI18n()
 defineProps<{
   name: string
   conditions: string
+  reasons?: string[]
   count: number
   total: number
   percentage: number
@@ -44,6 +45,12 @@ defineProps<{
       }}</CardLink>
     </div>
     <p class="text-body-lg text-muted-foreground">{{ conditions }}</p>
+    <div v-if="reasons?.length" class="border-t border-border pt-2">
+      <h4 class="font-bold text-foreground">{{ t('report.groupReasons') }}</h4>
+      <ul class="list-disc space-y-1 pl-5 text-body text-muted-foreground">
+        <li v-for="(reason, i) in reasons" :key="i">{{ reason }}</li>
+      </ul>
+    </div>
     <p class="text-foreground">
       <span v-count-up class="text-h1-title">{{ count }}</span>
       <span class="ml-1 text-body-lg text-muted-foreground">/{{ total }} ({{ percentage }}%)</span>
