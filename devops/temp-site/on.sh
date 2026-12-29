@@ -33,6 +33,7 @@ fi
 tunnel up -d
 wait_for 20 healthy "$TEMP_HOST" || fail "https://$TEMP_HOST 沒有回應。查看：docker compose -p squicrates-temp logs"
 
+echo "先到 https://squicrates-switch.tsou.me 確認自動切換是「關閉」，而且沒有進行中的切換"
 answer=""
 read -rp "網站正常。把 https://$SITE_HOST 指到這台電腦？[y/N] " answer || true
 if [[ "$answer" != [yY] ]]; then

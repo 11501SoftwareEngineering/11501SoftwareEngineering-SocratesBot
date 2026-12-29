@@ -55,7 +55,7 @@ grep -q "^POSTGRES_PASSWORD=$(cat "$devops/prod/db_default_user_password.txt")$"
 cmp -s "$runtime/accounts.txt" "$LIVE.accounts" || die "created other accounts than it saved"
 [[ "$(grep -cE '^(teacher|student-[1-5]) [0-9a-f]{16}$' "$runtime/accounts.txt")" = 6 ]] || die "accounts"
 ! grep -qFf <(cut -d' ' -f2 "$runtime/accounts.txt") "$work/out" || die "printed a password"
-[[ -z "$(find "$runtime" "$work/backend" "$devops/prod" -type f -perm -004)" ]] || die "others can read the secrets"
+[[ "$(find "$runtime" "$work/backend" "$devops/prod" -type f -perm -004)" = "$work/backend/config.yaml" ]] || die "wrong files are readable by others"
 pass
 
 name="on keeps the settings and does not deploy a running site again"
@@ -132,7 +132,8 @@ run ok on "$TEMP $NEW" $'n\n' "$NEW 仍正常運作"
 pass
 
 name="on moves the traffic after a yes"
-run ok on "$TEMP" $'y\n' "已上線"
+run ok on "$TEMP" $'y\n' "確認自動切換是「關閉」"
+[[ "$(cat "$work/out")" == *已上線* ]] || die "output"
 live TEMP_VM
 pass
 

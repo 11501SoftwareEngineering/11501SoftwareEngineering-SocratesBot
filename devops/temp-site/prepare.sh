@@ -54,4 +54,8 @@ if [[ ! -f "$prod/monitoring.env" ]]; then
 	done >"$prod/monitoring.env"
 fi
 [[ -f "$prod/.env" ]] || echo "NGINX_BIND=127.0.0.1" >"$prod/.env"
-[[ -f "$here/../../backend/config.yaml" ]] || echo "SUPER_ADMIN_ACCOUNTS: []" >"$here/../../backend/config.yaml"
+config="$here/../../backend/config.yaml"
+if [[ ! -f "$config" ]]; then
+	echo "SUPER_ADMIN_ACCOUNTS: []" >"$config"
+	chmod 644 "$config" # The backend container runs as uid 1000, and this file holds no secrets.
+fi
