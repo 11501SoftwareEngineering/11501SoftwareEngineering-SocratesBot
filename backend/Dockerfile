@@ -9,6 +9,8 @@ ENV PYTHONUNBUFFERED=1 \
     UV_PYTHON_DOWNLOADS=never
 
 # Install OS security updates, including the CA store, on every image build.
+# Versions are not pinned on purpose: a pinned version goes stale and breaks the next build.
+# hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
@@ -29,7 +31,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-build
 
 # The app user cannot write to .venv, so "uv run" must not try to update it.
+# AI provider traces are written to /app/.local, the only writable path under /app.
+RUN mkdir -p /app/.local && chown 1000:1000 /app/.local
 ENV UV_NO_SYNC=1
 USER 1000
 
-CMD ["uv", "run", "fastapi", "run", "app/main.py", "--port", "8000"]
+HEALTHCHECK CMD ["curl", "--fail", "--silent", "--show-error", "http://127.0.0.1:8000/api/v1/health"]
+
+CMD ["uv", "run", "--locked", "--no-build", "fastapi", "run", "app/main.py", "--port", "8000"]
