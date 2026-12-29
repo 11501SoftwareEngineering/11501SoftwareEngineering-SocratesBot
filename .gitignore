@@ -86,3 +86,4 @@ htmlcov/
 /backend/openapi-site.*/
 # Local development AI response traces (never commit).
 /backend/.local/
+/incident-*.json

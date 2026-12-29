@@ -12,9 +12,9 @@ const props = defineProps<{ incident: IncidentDone }>()
 const { t } = useI18n()
 
 const fileName = computed(() => `incident-${props.incident.id}.json`)
+const pathPlaceholder = computed(() => `<${t('adminConsole.incidents.reproPath')}>`)
 const command = computed(
-  () =>
-    `make -C backend repro INCIDENT="$HOME/Downloads/${fileName.value}" BASE_URL=http://localhost:8000`,
+  () => `make -C backend repro INCIDENT="${pathPlaceholder.value}" BASE_URL=http://localhost:8000`,
 )
 const reportUrl = computed(() =>
   grafanaDashboardUrl('incident-analysis', { trace_id: props.incident.trace_id }),
@@ -71,7 +71,7 @@ function download() {
   <div class="flex flex-col gap-2">
     <h3 class="text-header font-bold">{{ t('adminConsole.incidents.repro') }}</h3>
     <p class="text-body text-muted-foreground">
-      {{ t('adminConsole.incidents.reproHint') }}
+      {{ t('adminConsole.incidents.reproHint', { path: pathPlaceholder }) }}
     </p>
     <div class="flex items-start gap-2">
       <pre

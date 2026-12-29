@@ -325,15 +325,15 @@ Server key rotation: set OPENROUTER_API_KEYS to one key or several separated by 
 
 正式環境只產生腳本，不會執行。要在自己的電腦上執行：
 
-1. 在管理員後台「AI 事件分析」的結果按「下載事件 JSON」（分析結束後 1 小時內）。
+1. 在管理員後台「AI 事件分析」的結果按「下載事件 JSON」（分析結束後 1 小時內），把檔案移到 repo 根目錄（腳本只讀 repo 資料夾裡的檔案；`incident-*.json` 不會進 git）。
 2. 啟動本機後端（`make -C backend dev`），並確認 `dev-teacher` 能登入（`make -C backend seed`）。
-3. 在 repo 根目錄執行：
+3. 把 `<路徑>` 換成檔案的絕對路徑，在 repo 根目錄執行（Windows 請用 Git Bash，Makefile 需要 `sh`）：
 
    ```bash
-   make -C backend repro INCIDENT="$HOME/Downloads/incident-<id>.json" BASE_URL=http://localhost:8000
+   make -C backend repro INCIDENT="<路徑>" BASE_URL=http://localhost:8000
    ```
 
-`INCIDENT` 請給絕對路徑，因為 `make -C` 會先切換到 `backend/`。
+要用絕對路徑，因為 `make -C` 會先切換到 `backend/`。
 
 腳本是模型根據正式環境的證據寫的，證據可能夾帶使用者輸入，所以每一版腳本（包括 Fix 與 Rethink 改寫的）執行前都會印出來，輸入 `y` 才會執行；其他輸入就停止，腳本留在目錄裡。`BASE_URL` 只接受 `localhost`、`127.0.0.1` 或 `::1`。
 

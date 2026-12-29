@@ -1,4 +1,5 @@
 import asyncio
+import io
 import json
 import sys
 from pathlib import Path
@@ -157,17 +158,66 @@ async def test_the_script_sees_only_its_own_variables(
 ) -> None:
     model()
     monkeypatch.setenv("OPENROUTER_API_KEYS", "sk-must-not-leak")
+    monkeypatch.setenv("SYSTEMROOT", "needed-on-windows")
     shows_env = (
         "import os, sys\n"
-        "print(sorted(k for k in os.environ if k not in ('PATH', 'PYTHONIOENCODING', 'LC_CTYPE', '__CF_USER_TEXT_ENCODING')))\n"
+        "print(sorted(k for k in os.environ if k not in ('PATH', 'LC_CTYPE', '__CF_USER_TEXT_ENCODING')))\n"
         f"print({SIGNATURE!r})\n"
     )
 
     await reproduce(await _incident(shows_env), tmp_path, ENV, 30, approve=yes)
 
     output = (tmp_path / "attempt-1" / "output.txt").read_text()
-    assert "['BASE_URL', 'REPRO_ACCOUNT_ID', 'REPRO_PASSWORD']" in output
+    assert "['BASE_URL', 'REPRO_ACCOUNT_ID', 'REPRO_PASSWORD', 'SYSTEMROOT']" in output
     assert "sk-must-not-leak" not in output
+
+
+def test_script_output_is_utf8_whatever_the_locale(tmp_path) -> None:
+    script = tmp_path / "repro.py"
+    script.write_text("print('欄位錯誤 → 😀')\n", encoding="utf-8")
+
+    run = repro_incident.run_script(script, {"LC_ALL": "zh_TW.Big5"}, 30)
+
+    assert (run.exit_code, run.stdout) == (0, "欄位錯誤 → 😀\n")
+
+
+@pytest.mark.parametrize(("typed", "code"), [("y\n", 0), ("\n", 1), ("", 1)])
+async def test_the_command_reads_the_file_and_asks_on_stdin(
+    tmp_path, monkeypatch, typed: str, code: int
+) -> None:
+    incident = tmp_path / "事件.json"
+    incident.write_text(
+        (await _incident(REPRODUCES)).model_dump_json(), encoding="utf-8"
+    )
+    monkeypatch.setattr(repro_incident, "BACKEND_DIR", tmp_path / "backend")
+    monkeypatch.setattr(repro_incident, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(sys, "argv", ["repro_incident", str(incident)])
+    monkeypatch.setattr(sys, "stdin", io.StringIO(typed))
+
+    assert await asyncio.to_thread(repro_incident.main) == code
+
+
+def test_a_file_outside_the_repo_is_not_read(tmp_path, monkeypatch, capsys) -> None:
+    repo = tmp_path / "repo"
+    (repo / "backend").mkdir(parents=True)
+    (tmp_path / "outside.json").write_text("{}")
+    (repo / "link.json").symlink_to(tmp_path / "outside.json")
+    monkeypatch.setattr(repro_incident, "BACKEND_DIR", repo / "backend")
+
+    for path in (repo / ".." / "outside.json", repo / "link.json"):
+        monkeypatch.setattr(sys, "argv", ["repro_incident", str(path)])
+        with pytest.raises(SystemExit):
+            repro_incident.main()
+        assert "事件 JSON 要放在" in capsys.readouterr().err
+
+
+def test_a_path_that_is_not_there_is_reported(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(sys, "argv", ["repro_incident", "<路徑>"])
+
+    with pytest.raises(SystemExit):
+        repro_incident.main()
+
+    assert "無法讀取事件 JSON" in capsys.readouterr().err
 
 
 async def test_a_script_that_hangs_counts_as_not_reproduced(tmp_path, model) -> None:
@@ -218,7 +268,9 @@ async def test_the_signature_is_one_stripped_line(tmp_path, model) -> None:
 
 def test_the_backend_must_be_on_this_machine(monkeypatch, capsys) -> None:
     monkeypatch.setattr(
-        sys, "argv", ["repro_incident", "--base-url", "https://socrates.example.org"]
+        sys,
+        "argv",
+        ["repro_incident", "x.json", "--base-url", "https://socrates.example.org"],
     )
 
     with pytest.raises(SystemExit) as exited:

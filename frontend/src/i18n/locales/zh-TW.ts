@@ -396,8 +396,9 @@ export default {
       download: '下載事件 JSON',
       openReport: '在 Grafana 看完整報告',
       repro: '在本機重現',
+      reproPath: '路徑',
       reproHint:
-        '下載事件 JSON 後，在 repo 根目錄執行這個指令。腳本會打本機的後端；失敗時交給模型修正或重新設計，最多 3 次。',
+        '下載事件 JSON 並移到 repo 根目錄，把指令中的 {path} 換成檔案的絕對路徑，再於該處執行。腳本會打本機的後端；失敗時交給模型修正或重新設計，最多 3 次。',
       copyCommand: '複製指令',
       commandCopied: '已複製指令',
       status: {

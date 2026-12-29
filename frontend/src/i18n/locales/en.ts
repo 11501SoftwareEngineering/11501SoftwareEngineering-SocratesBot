@@ -404,8 +404,9 @@ export default {
       download: 'Download incident JSON',
       openReport: 'Full report in Grafana',
       repro: 'Reproduce locally',
+      reproPath: 'path',
       reproHint:
-        'After downloading the incident JSON, run this command from the repository root. The script calls your local backend; when it fails, the model fixes or redesigns it, up to 3 times.',
+        'Download the incident JSON and move it to the repository root. Replace {path} in the command with the absolute path of the file, then run it there. The script calls your local backend; when it fails, the model fixes or redesigns it, up to 3 times.',
       copyCommand: 'Copy command',
       commandCopied: 'Command copied',
       status: {

@@ -79,7 +79,7 @@ seed:
 # script here (up to 3 attempts). INCIDENT is read from backend/: give an absolute path.
 repro:
 	@test -n "$(INCIDENT)" || { echo 'Usage: make repro INCIDENT=/path/to/incident.json [BASE_URL=http://localhost:8000]' >&2; exit 2; }
-	PYTHONPATH=. uv run --locked python -m scripts.repro_incident $(if $(BASE_URL),--base-url "$(BASE_URL)") < "$(INCIDENT)"
+	PYTHONPATH=. uv run --locked python -X utf8 -m scripts.repro_incident "$(INCIDENT)" $(if $(BASE_URL),--base-url "$(BASE_URL)")
 
 # Wipe schema → upgrade → seed. Interactive confirm, or CONFIRM=1.
 db-reset:

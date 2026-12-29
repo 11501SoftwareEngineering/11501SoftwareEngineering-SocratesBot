@@ -5,8 +5,6 @@ without the expected signature goes back to be rethought. Three attempts at
 most; each attempt's script and output land in the directory this prints.
 
     make -C backend repro INCIDENT=/path/to/incident.json [BASE_URL=http://localhost:8000]
-
-The incident JSON comes on stdin.
 """
 
 from __future__ import annotations
@@ -71,30 +69,26 @@ def _text(output: str | bytes | None) -> str:
 
 
 def approve_on_terminal(path: Path) -> bool:
-    """stdin holds the incident JSON, so the answer comes from the terminal."""
     print(f"----- {path}\n{path.read_text(encoding='utf-8')}\n-----")
     try:
-        with open("/dev/tty", encoding="utf-8") as tty:
-            print("這支腳本會以你的權限執行。輸入 y 執行 [y/N]：", end="", flush=True)
-            return tty.readline().strip().lower() == "y"
-    except OSError:
+        answer = input("這支腳本會以你的權限執行。輸入 y 執行 [y/N]：")
+    except EOFError:
         print("沒有終端機可以確認，不執行", file=sys.stderr)
         return False
+    return answer.strip().lower() == "y"
 
 
 def run_script(path: Path, env: dict[str, str], timeout_s: float) -> Run:
     """Run with only these variables: the admin's keys never reach the script."""
     try:
         done = subprocess.run(
-            [sys.executable, "-I", path.name],
+            [sys.executable, "-I", "-X", "utf8", path.name],
             cwd=path.parent,
-            env={
-                "PATH": os.environ.get("PATH", ""),
-                "PYTHONIOENCODING": "utf-8",
-                **env,
-            },
+            # Without SYSTEMROOT, Python on Windows cannot open a socket.
+            env={k: os.environ[k] for k in ("PATH", "SYSTEMROOT") if k in os.environ}
+            | env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             timeout=timeout_s,
             check=False,
         )
@@ -170,6 +164,7 @@ async def reproduce(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("incident", type=Path, help="從管理員後台下載的事件 JSON")
     parser.add_argument("--base-url", default="http://localhost:8000")
     parser.add_argument("--account-id", default="dev-teacher")
     parser.add_argument("--password", default="password1")
@@ -179,10 +174,13 @@ def main() -> int:
     args = parser.parse_args()
     if urlsplit(args.base_url).hostname not in _LOCAL_HOSTS:
         parser.error("--base-url must point at this machine")
-    if sys.stdin.isatty():
-        parser.error("pipe the downloaded incident JSON on stdin")
-
-    incident = Incident.model_validate_json(sys.stdin.read())
+    path = args.incident.resolve()
+    if not path.is_relative_to(BACKEND_DIR.parent):
+        parser.error(f"事件 JSON 要放在 {BACKEND_DIR.parent} 裡")
+    try:
+        incident = Incident.model_validate_json(path.read_bytes())
+    except OSError as exc:
+        parser.error(f"無法讀取事件 JSON：{exc}")
     if incident.status is not IncidentStatus.DONE:
         print(
             f"這個事件的狀態是 {incident.status.value}，沒有可執行的腳本",
