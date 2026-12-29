@@ -794,6 +794,8 @@ export default {
     summaryError: 'Could not load the class summary',
     me: 'Me',
     failedTitle: 'Report generation failed',
+    failedNoKey:
+      "Your teacher hasn't set an API key, so the report can't be generated. Try again after your teacher sets one.",
     failedDescription: 'The AI service may be having trouble. Please try again.',
     retry: 'Generate report again',
     retryFailed: "Couldn't restart the report. Please try again later.",
@@ -869,6 +871,11 @@ export default {
       "Students won't be able to enter this activity anymore. Personal reports are prepared first, then the class summary is created automatically. This can't be undone.",
     closeDescriptionOpen:
       "{count} students haven't finished their dialogue. They won't be able to answer anymore (what they've answered still gets a personal report). Personal reports are prepared first, then the class summary is created automatically. This can't be undone.",
+    closeNoKeyTitle: 'End dialogues without an API key?',
+    closeNoKey:
+      "No API key is set, so personal reports and the class summary can't be generated. Students can't continue their dialogues after this (still open: {count}), and it can't be undone. You can generate the reports and summary again once a key is set.",
+    prepareNoKey:
+      "No API key is set, so the reports and summary couldn't be generated. Set one, then use the button at the top right to try again.",
     closeConfirm: 'End dialogues',
     closeFailed: "Couldn't end the dialogues. Please try again later.",
     prepareFailed:

@@ -10,6 +10,7 @@ import AppBanner from '@/components/common/AppBanner.vue'
  * 第一次：「結束對話並整理摘要」→ 先查還有幾個對話開著、跟老師確認 → 結束對話。
  *   還開著的對話會被結束（學生照樣有報告），後端先等個人報告好了再自動整理全班摘要。
  * 摘要都是背景整理：preparation_status 是 pending／processing 時每 3 秒查一次；failed 時可以重試。
+ * 課程建立者沒有 API 金鑰時仍可以結束對話，但報告和摘要會產生失敗：結束前先警告，失敗後提示設定金鑰再重試。
  * 摘要相關的 API 後端只允許老師，所以整理摘要的按鈕只給老師。
  * 摘要審閱旁邊的「與 AI 討論分類」（#307）也只給老師：討論完按「依此重新分類」＝ 帶 guidance 重新整理摘要。
  */
@@ -17,6 +18,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { aiApi, aiKeys } from '@/api/ai'
 import { courseKeys } from '@/api/courses'
 import { isPreparing, reportGroups, summariesApi, summaryKeys } from '@/api/summaries'
 import { topicKeys, topicsApi } from '@/api/topics'
@@ -28,7 +30,7 @@ import TabNav from '@/components/common/TabNav.vue'
 import { DoughnutIcon, FileIcon, GroupIcon, RefreshIcon, SpinnerIcon } from '@/components/icons'
 import StatTile from '@/components/report/StatTile.vue'
 import { Button } from '@/components/ui/button'
-import { useCourseTopics } from '@/composables/useCourse'
+import { useCourse, useCourseTopics } from '@/composables/useCourse'
 import { getApiErrorMessage } from '@/lib/utils'
 import { pageClass } from '@/lib/ui'
 import StudentReportsTab from './perspective/StudentReportsTab.vue'
@@ -48,7 +50,17 @@ const topicId = computed(() => String(route.params.topicId ?? ''))
 
 const { data: course } = useCourseTopics(courseId)
 const topic = computed(() => course.value?.topics.find((t) => t.topic_id === topicId.value))
+const { data: courseDetail, refetch: refetchCourse } = useCourse(courseId)
+const keyMissing = computed(() => courseDetail.value?.ai_key_configured === false)
 const isTeacher = computed(() => course.value?.my_role === 'teacher')
+// 自己已經有金鑰卻還是缺，代表這門課是別的老師建立的，設定自己的沒有用
+const aiSettings = useQuery({
+  queryKey: aiKeys.settings,
+  queryFn: aiApi.settings,
+  enabled: () => isTeacher.value && keyMissing.value,
+  retry: false,
+})
+const canSetKey = computed(() => aiSettings.data.value?.configured === false)
 const can = (p: 'view_reports' | 'edit_summary' | 'edit_topics') =>
   isTeacher.value || (course.value?.my_permissions ?? []).includes(p)
 
@@ -168,7 +180,8 @@ const openCount = computed(() => conversation.data.value?.open_dialogue_count ??
 async function askClose() {
   closeError.value = ''
   closeOpen.value = true
-  await conversation.refetch()
+  // 金鑰可能剛在別的分頁設定或移除
+  await Promise.all([conversation.refetch(), refetchCourse()])
 }
 const closeConversation = useMutation({
   mutationFn: () => summariesApi.endConversation(topicId.value),
@@ -230,9 +243,11 @@ function regroup(guidance: string) {
 }
 
 const closeDescription = computed(() =>
-  openCount.value > 0
-    ? t('perspective.closeDescriptionOpen', { count: openCount.value })
-    : t('perspective.closeDescription'),
+  keyMissing.value
+    ? t('perspective.closeNoKey', { count: openCount.value })
+    : openCount.value > 0
+      ? t('perspective.closeDescriptionOpen', { count: openCount.value })
+      : t('perspective.closeDescription'),
 )
 </script>
 
@@ -287,9 +302,15 @@ const closeDescription = computed(() =>
     <p v-if="preparing" role="status" class="mt-2 text-body text-muted-foreground">
       {{ t('perspective.generatingHint') }}
     </p>
-    <AppBanner v-if="prepareFailed && !busy" type="error" class="mt-2">{{
-      t('perspective.prepareFailed')
-    }}</AppBanner>
+    <AppBanner v-if="prepareFailed && !busy" type="error" class="mt-2">
+      {{ keyMissing ? t('perspective.prepareNoKey') : t('perspective.prepareFailed') }}
+      <RouterLink
+        v-if="keyMissing && canSetKey"
+        :to="{ name: 'TeacherAiSettings' }"
+        class="font-bold underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >{{ t('setup.apiKeyReminderLink') }}</RouterLink
+      >
+    </AppBanner>
     <AppBanner v-if="generateError" type="error" class="mt-2">{{ generateError }}</AppBanner>
 
     <dl class="mt-4 grid grid-cols-3 gap-2 sm:gap-4">
@@ -366,7 +387,7 @@ const closeDescription = computed(() =>
 
     <ConfirmDialog
       v-model:open="closeOpen"
-      :title="t('perspective.closeTitle')"
+      :title="keyMissing ? t('perspective.closeNoKeyTitle') : t('perspective.closeTitle')"
       :description="closeDescription"
       :confirm-text="t('perspective.closeConfirm')"
       :loading="closeConversation.isPending.value || conversation.isFetching.value"

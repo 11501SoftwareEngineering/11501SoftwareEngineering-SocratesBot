@@ -805,6 +805,8 @@ export default {
     summaryError: 'Klassenzusammenfassung konnte nicht geladen werden',
     me: 'Ich',
     failedTitle: 'Bericht konnte nicht erstellt werden',
+    failedNoKey:
+      'Die Lehrkraft hat keinen API-Schlüssel hinterlegt, daher kann der Bericht nicht erstellt werden. Bitte erneut versuchen, sobald ein Schlüssel hinterlegt ist.',
     failedDescription:
       'Der KI-Dienst hat möglicherweise ein vorübergehendes Problem. Bitte erneut versuchen.',
     retry: 'Bericht neu erstellen',
@@ -885,6 +887,11 @@ export default {
       'Danach können Lernende diese Aktivität nicht mehr betreten. Zuerst werden persönliche Berichte erstellt, dann automatisch die Klassenzusammenfassung. Dies kann nicht rückgängig gemacht werden.',
     closeDescriptionOpen:
       '{count} Lernende haben ihren Dialog noch nicht beendet. Sie können dann nicht mehr antworten (ihre bisherigen Antworten ergeben trotzdem einen persönlichen Bericht). Zuerst werden persönliche Berichte erstellt, dann automatisch die Klassenzusammenfassung. Dies kann nicht rückgängig gemacht werden.',
+    closeNoKeyTitle: 'Dialoge ohne API-Schlüssel beenden?',
+    closeNoKey:
+      'Es ist kein API-Schlüssel hinterlegt. Persönliche Berichte und die Klassenzusammenfassung können nicht erstellt werden. Danach können die Lernenden ihre Dialoge nicht fortsetzen (noch offen: {count}); das lässt sich nicht rückgängig machen. Mit einem Schlüssel können Berichte und Zusammenfassung erneut erstellt werden.',
+    prepareNoKey:
+      'Es ist kein API-Schlüssel hinterlegt. Berichte und Zusammenfassung konnten nicht erstellt werden. Schlüssel festlegen und dann mit der Schaltfläche oben rechts erneut versuchen.',
     closeConfirm: 'Dialoge beenden',
     closeFailed: 'Dialoge konnten nicht beendet werden. Bitte später erneut versuchen.',
     prepareFailed:

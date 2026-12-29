@@ -129,6 +129,10 @@ class StudentReportResponse(BaseModel):
 
     report_status: GenerationStatus = Field(description=_STATUS)
     report: ReportBody | None = None
+    teacher_key_missing: bool | None = Field(
+        default=None,
+        description="Only sent when report_status is failed: true while the course creator has no API key, so a retry cannot succeed yet.",
+    )
 
 
 class TeachingReportItem(StudentReportResponse):

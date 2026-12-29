@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from app.core.enums import UserRole
 from app.crud import course as course_crud
 from app.crud import report as report_crud
+from app.crud import teacher_api_keys
 from app.models.session import Session
 from app.models.topic import Topic
 from app.services import report_runner
@@ -427,3 +428,34 @@ def test_failed_retry_keeps_the_ready_body(
     assert memory.attempts[0].status == "ready"
     assert reread.json()["report"]["report_id"] == str(ready.id)
     assert memory.session.outcome == "completed"
+
+
+@pytest.mark.parametrize("keys", [[], [SimpleNamespace(id=1)]], ids=["none", "saved"])
+def test_a_failed_report_says_whether_the_teacher_key_is_missing(
+    auth_client, store, course_route_db, monkeypatch, keys
+):
+    bearer, student = _login(auth_client, store, "student1", UserRole.USER)
+    memory = _Memory()
+    memory.session.user_id = student.id
+    memory.add_attempt("failed", None)
+    _install(monkeypatch, course_route_db, memory)
+    owner = uuid4()
+    monkeypatch.setattr(
+        course_crud,
+        "get_course_by_id",
+        AsyncMock(return_value=SimpleNamespace(created_by=owner)),
+    )
+    listed = AsyncMock(return_value=keys)
+    monkeypatch.setattr(teacher_api_keys, "list_keys", listed)
+
+    response = auth_client.get(
+        f"/api/v1/sessions/{memory.session.id}/report",
+        headers={"Authorization": bearer},
+    )
+
+    assert response.json() == {
+        "report_status": "failed",
+        "report": None,
+        "teacher_key_missing": not keys,
+    }
+    listed.assert_awaited_once_with(course_route_db, owner)

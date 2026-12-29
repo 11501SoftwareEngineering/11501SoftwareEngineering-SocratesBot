@@ -800,6 +800,8 @@ export default {
     summaryError: 'No se pudo cargar el resumen de la clase',
     me: 'Yo',
     failedTitle: 'No se pudo generar el informe',
+    failedNoKey:
+      'El docente no configuró una clave API, así que no se puede generar el informe. Inténtalo de nuevo cuando la configure.',
     failedDescription: 'Puede que el servicio de IA tenga problemas. Inténtalo de nuevo.',
     retry: 'Volver a generar el informe',
     retryFailed: 'No se pudo volver a generar el informe. Inténtalo más tarde.',
@@ -876,6 +878,11 @@ export default {
       'Los estudiantes ya no podrán entrar a esta actividad. Primero se preparan los informes personales y luego el resumen de la clase se crea automáticamente. No se puede deshacer.',
     closeDescriptionOpen:
       '{count} estudiantes no han terminado su diálogo. Ya no podrán responder (lo que respondieron igual genera un informe personal). Primero se preparan los informes personales y luego el resumen de la clase se crea automáticamente. No se puede deshacer.',
+    closeNoKeyTitle: '¿Terminar los diálogos sin clave API?',
+    closeNoKey:
+      'No hay una clave API configurada, así que no se pueden generar los informes personales ni el resumen de la clase. Después, los estudiantes no podrán continuar sus diálogos (aún abiertos: {count}) y no se puede deshacer. Podrás volver a generar los informes y el resumen cuando haya una clave.',
+    prepareNoKey:
+      'No hay una clave API configurada, así que no se pudieron generar los informes ni el resumen. Configúrala y usa el botón de arriba a la derecha para reintentar.',
     closeConfirm: 'Terminar diálogos',
     closeFailed: 'No se pudieron terminar los diálogos. Inténtalo más tarde.',
     prepareFailed:

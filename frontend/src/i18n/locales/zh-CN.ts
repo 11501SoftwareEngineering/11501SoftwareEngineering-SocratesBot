@@ -774,6 +774,7 @@ export default {
     summaryError: '无法取得全班摘要',
     me: '我',
     failedTitle: '报告产生失败',
+    failedNoKey: '老师没有设置 API 密钥，无法生成报告。请老师设置后再重新生成。',
     failedDescription: '可能是 AI 服务暂时有问题，请再试一次。',
     retry: '重新产生报告',
     retryFailed: '重新生成失败，请稍后再试',
@@ -847,6 +848,10 @@ export default {
       '结束后学生就不能再进入这个活动，系统会先生成每位学生的个人报告，再自动整理全班摘要。这个操作无法撤销。',
     closeDescriptionOpen:
       '还有 {count} 位学生的对话没有结束。结束后他们就不能再回答（已经回答的内容会生成个人报告），系统会先生成每位学生的个人报告，再自动整理全班摘要。这个操作无法撤销。',
+    closeNoKeyTitle: '没有 API 密钥，仍要结束对话？',
+    closeNoKey:
+      '目前没有设置 API 密钥，无法生成个人报告和全班摘要。结束后学生就不能再继续对话（还有 {count} 位没有结束），这个操作无法撤销。设置密钥后可以重新生成报告和摘要。',
+    prepareNoKey: '没有设置 API 密钥，无法生成报告和摘要。设置后按右上的按钮重新生成。',
     closeConfirm: '结束对话',
     closeFailed: '结束对话失败，请稍后再试',
     prepareFailed: '全班摘要整理失败，可以按右上的按钮重试。',

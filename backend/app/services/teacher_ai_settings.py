@@ -201,6 +201,12 @@ async def effective_default_model(db: AsyncSession, teacher_id: uuid.UUID) -> st
     return selected
 
 
+async def course_has_api_key(db: AsyncSession, course_id: uuid.UUID) -> bool:
+    """Whether the course creator has saved a key."""
+    course = await course_crud.get_course_by_id(db, course_id)
+    return course is not None and bool(await keys_crud.list_keys(db, course.created_by))
+
+
 async def course_api_key(
     db: AsyncSession,
     course_id: uuid.UUID,

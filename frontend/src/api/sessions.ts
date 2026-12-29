@@ -110,6 +110,8 @@ export interface PersonalReport {
 export interface ReportResponse {
   report_status: GenerationStatus
   report: PersonalReport | null
+  /** 只有 failed 時才有：true 是課程老師目前沒有設定 API 金鑰，重試也不會成功 */
+  teacher_key_missing?: boolean | null
 }
 
 /**

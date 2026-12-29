@@ -161,7 +161,9 @@ watch([() => authStore.user?.preferred_language, () => props.sessionId], () => r
         class="flex flex-col items-center gap-4 py-10 text-center"
       >
         <p class="text-h2-title text-foreground">{{ t('report.failedTitle') }}</p>
-        <p class="text-body-lg text-muted-foreground">{{ t('report.failedDescription') }}</p>
+        <p class="text-body-lg text-muted-foreground">
+          {{ data.teacher_key_missing ? t('report.failedNoKey') : t('report.failedDescription') }}
+        </p>
         <Button :disabled="retry.isPending.value" @click="retry.mutate()">{{
           t('report.retry')
         }}</Button>

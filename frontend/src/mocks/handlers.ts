@@ -390,6 +390,12 @@ const turnsOf = (session: DbSession) =>
 /** AI 費用由課程建立者的 key 支付；沒有 key 就跟後端一樣回 409，不會改用系統 key */
 const hasTeacherKey = (course: DbCourse) =>
   Boolean(db.aiSettings.find((s) => s.user_id === course.teacher_id)?.api_keys.length)
+/** 學生回答過才需要 AI；老師沒有 key 時報告和摘要會產生失敗 */
+const lacksKeyFor = (topicId: string, sessions: DbSession[]) => {
+  const topic = db.topics.find((t) => t.id === topicId)
+  const course = db.courses.find((c) => c.id === topic?.course_id)
+  return !!course && !hasTeacherKey(course) && sessions.some((s) => turnsOf(s) > 0)
+}
 const needTeacherKey = (course?: DbCourse) =>
   !course || hasTeacherKey(course) ? undefined : fail(409, 'Teacher API key is not configured')
 
@@ -582,7 +588,12 @@ function preparationStatus(topic: DbTopic): GenerationStatus | null {
 
 /** 開始在背景整理全班摘要；guidance 是老師跟 AI 討論後的分類意見（#307） */
 function startPreparation(topic: DbTopic, guidance?: string) {
-  topic.preparation = { ready_at: Date.now() + 3000, failed: false, done: false, guidance }
+  topic.preparation = {
+    ready_at: Date.now() + 3000,
+    failed: lacksKeyFor(topic.id, sessionsOf(topic.id)),
+    done: false,
+    guidance,
+  }
 }
 
 /**
@@ -699,7 +710,7 @@ export function startSessionReport(session: DbSession) {
   const existing = reportOf(session.id)
   if (existing) {
     if (existing.failed) {
-      existing.failed = false
+      existing.failed = lacksKeyFor(session.topic_id, [session])
       existing.ready_at = Date.now() + 4000
     }
     return
@@ -710,7 +721,7 @@ export function startSessionReport(session: DbSession) {
     session_id: session.id,
     // 報告要等 4 秒才「產生完成」，前端可以看到「產生中」的畫面
     ready_at: Date.now() + 4000,
-    failed: false,
+    failed: lacksKeyFor(session.topic_id, [session]),
     report: withEnding(
       session,
       mockReport({
@@ -767,7 +778,14 @@ function withEnding(session: DbSession, report: PersonalReport): PersonalReport 
 function reportJson(sessionId: string) {
   const report = reportOf(sessionId)
   if (!report) return null
-  if (report.failed) return { report_status: 'failed', report: null }
+  if (report.failed) {
+    const session = db.sessions.find((s) => s.id === sessionId)
+    return {
+      report_status: 'failed',
+      report: null,
+      teacher_key_missing: !!session && lacksKeyFor(session.topic_id, [session]),
+    }
+  }
   if (report.ready_at > Date.now()) return { report_status: 'processing', report: null }
   return { report_status: 'ready', report: report.report }
 }
@@ -2055,7 +2073,10 @@ export const handlers = [
     const wasClosed = topic.status === 'summary'
     for (const session of open) completeSession(session, 'teacher_ended_stage2')
     topic.status = 'summary'
-    if (!topic.preparation || topic.preparation.failed || !wasClosed) startPreparation(topic)
+    if (!topic.preparation || topic.preparation.failed || !wasClosed) {
+      for (const session of sessionsOf(topic.id)) startSessionReport(session)
+      startPreparation(topic)
+    }
     return HttpResponse.json(conversationStatusJson(topic))
   }),
 

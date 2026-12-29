@@ -332,6 +332,18 @@ describe('student ReportView（P08）', () => {
     expect(view.text()).toContain('導魷正在整理你的報告')
   })
 
+  it('老師沒有設定 API 金鑰而失敗時說明原因，仍可重新產生', async () => {
+    vi.mocked(sessionsApi.startReport).mockResolvedValueOnce({
+      report_status: 'failed',
+      report: null,
+      teacher_key_missing: true,
+    })
+    const view = await open('/student/courses/course-1/sessions/s1/result/personal')
+    expect(view.text()).toContain('老師沒有設定 API 金鑰，無法產生報告')
+    expect(view.text()).not.toContain('可能是 AI 服務暫時有問題')
+    expect(view.findAll('button').some((b) => b.text().includes('重新產生'))).toBe(true)
+  })
+
   it('拿不到報告（對話還沒完成）：顯示原因和「回到課程」，不給重新載入', async () => {
     vi.mocked(sessionsApi.startReport).mockRejectedValue(
       new AxiosError('fail', 'ERR', undefined, undefined, {

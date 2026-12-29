@@ -780,6 +780,7 @@ export default {
     summaryError: '無法取得全班摘要',
     me: '我',
     failedTitle: '報告產生失敗',
+    failedNoKey: '老師沒有設定 API 金鑰，無法產生報告。請老師設定後再重新產生。',
     failedDescription: '可能是 AI 服務暫時有問題，請再試一次。',
     retry: '重新產生報告',
     retryFailed: '重新產生失敗，請稍後再試',
@@ -853,6 +854,10 @@ export default {
       '結束後學生就不能再進入這個活動，系統會先產生每位學生的個人報告，再自動整理全班摘要。這個動作無法復原。',
     closeDescriptionOpen:
       '還有 {count} 位學生的對話沒有結束。結束後他們就不能再回答（已經回答的內容會產生個人報告），系統會先產生每位學生的個人報告，再自動整理全班摘要。這個動作無法復原。',
+    closeNoKeyTitle: '沒有 API 金鑰，仍要結束對話？',
+    closeNoKey:
+      '目前沒有設定 API 金鑰，無法產生個人報告和全班摘要。結束後學生就不能再繼續對話（還有 {count} 位沒有結束），這個動作無法復原。設定金鑰後可以重新產生報告和摘要。',
+    prepareNoKey: '沒有設定 API 金鑰，無法產生報告和摘要。設定後按右上的按鈕重新產生。',
     closeConfirm: '結束對話',
     closeFailed: '結束對話失敗，請稍後再試',
     prepareFailed: '全班摘要整理失敗，可以按右上的按鈕重試。',

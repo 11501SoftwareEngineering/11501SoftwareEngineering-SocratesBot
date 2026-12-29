@@ -797,6 +797,8 @@ export default {
     summaryError: 'Impossible de charger la synthèse de la classe',
     me: 'Moi',
     failedTitle: 'Le rapport n’a pas pu être créé',
+    failedNoKey:
+      "Votre enseignant n'a pas défini de clé API : le rapport ne peut pas être créé. Réessayez une fois la clé définie.",
     failedDescription: 'Le service d’IA rencontre peut-être un problème temporaire. Réessayez.',
     retry: 'Recréer le rapport',
     retryFailed: 'Impossible de relancer le rapport. Réessayez plus tard.',
@@ -875,6 +877,11 @@ export default {
       "Les élèves ne pourront plus accéder à cette activité. Les rapports personnels sont préparés d'abord, puis la synthèse de la classe est créée automatiquement. Action irréversible.",
     closeDescriptionOpen:
       "{count} élèves n'ont pas terminé leur dialogue. Ils ne pourront plus répondre (leurs réponses donneront quand même un rapport personnel). Les rapports personnels sont préparés d'abord, puis la synthèse de la classe est créée automatiquement. Action irréversible.",
+    closeNoKeyTitle: 'Terminer les dialogues sans clé API ?',
+    closeNoKey:
+      "Aucune clé API n'est définie : les rapports personnels et la synthèse de la classe ne peuvent pas être créés. Les élèves ne pourront plus poursuivre leurs dialogues (encore ouverts : {count}) et cette action est irréversible. Vous pourrez recréer les rapports et la synthèse une fois la clé définie.",
+    prepareNoKey:
+      "Aucune clé API n'est définie : les rapports et la synthèse n'ont pas pu être créés. Définissez-en une, puis réessayez avec le bouton en haut à droite.",
     closeConfirm: 'Terminer les dialogues',
     closeFailed: 'Impossible de terminer les dialogues. Réessayez plus tard.',
     prepareFailed:
