@@ -325,7 +325,7 @@ Server key rotation: set OPENROUTER_API_KEYS to one key or several separated by 
 
 正式環境只產生腳本，不會執行。要在自己的電腦上執行：
 
-1. 在管理員後台「AI 事件分析」的結果按「下載事件 JSON」（分析結束後 1 小時內），把檔案移到你要放的位置。
+1. 在管理員後台「AI 事件分析」的結果按「下載事件 JSON」（分析結束後 1 小時內），把檔案移到 repo 根目錄（腳本只讀 repo 資料夾裡的檔案；`incident-*.json` 不會進 git）。
 2. 啟動本機後端（`make -C backend dev`），並確認 `dev-teacher` 能登入（`make -C backend seed`）。
 3. 把 `<路徑>` 換成檔案的絕對路徑，在 repo 根目錄執行（Windows 請用 Git Bash，Makefile 需要 `sh`）：
 

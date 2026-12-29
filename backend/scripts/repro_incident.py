@@ -174,8 +174,11 @@ def main() -> int:
     args = parser.parse_args()
     if urlsplit(args.base_url).hostname not in _LOCAL_HOSTS:
         parser.error("--base-url must point at this machine")
+    path = args.incident.resolve()
+    if not path.is_relative_to(BACKEND_DIR.parent):
+        parser.error(f"事件 JSON 要放在 {BACKEND_DIR.parent} 裡")
     try:
-        incident = Incident.model_validate_json(args.incident.read_bytes())
+        incident = Incident.model_validate_json(path.read_bytes())
     except OSError as exc:
         parser.error(f"無法讀取事件 JSON：{exc}")
     if incident.status is not IncidentStatus.DONE:

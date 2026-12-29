@@ -393,7 +393,7 @@ export default {
       repro: '在本机重现',
       reproPath: '路径',
       reproHint:
-        '下载事件 JSON 并移到你要放的位置，把命令中的 {path} 换成文件的绝对路径，再到 repo 根目录执行。脚本会调用本机的后端；失败时交给模型修正或重新设计，最多 3 次。',
+        '下载事件 JSON 并移到 repo 根目录，把命令中的 {path} 换成文件的绝对路径，再于该处执行。脚本会调用本机的后端；失败时交给模型修正或重新设计，最多 3 次。',
       copyCommand: '复制命令',
       commandCopied: '已复制命令',
       status: {

@@ -410,7 +410,7 @@ export default {
       repro: 'Reproducir en local',
       reproPath: 'ruta',
       reproHint:
-        'Descarga el JSON del incidente y muévelo a donde quieras guardarlo. Sustituye {path} en el comando por la ruta absoluta del archivo y ejecútalo en la raíz del repositorio. El script llama a tu backend local; si falla, el modelo lo corrige o lo rediseña, hasta 3 veces.',
+        'Descarga el JSON del incidente y muévelo a la raíz del repositorio. Sustituye {path} en el comando por la ruta absoluta del archivo y ejecútalo allí. El script llama a tu backend local; si falla, el modelo lo corrige o lo rediseña, hasta 3 veces.',
       copyCommand: 'Copiar comando',
       commandCopied: 'Comando copiado',
       status: {

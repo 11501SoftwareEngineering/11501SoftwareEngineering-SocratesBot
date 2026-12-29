@@ -409,7 +409,7 @@ export default {
       repro: 'Reproduire en local',
       reproPath: 'chemin',
       reproHint:
-        "Téléchargez le JSON de l'incident et déplacez-le à l'emplacement de votre choix. Remplacez {path} dans la commande par le chemin absolu du fichier, puis exécutez-la à la racine du dépôt. Le script appelle votre backend local ; en cas d'échec, le modèle le corrige ou le repense, jusqu'à 3 fois.",
+        "Téléchargez le JSON de l'incident et déplacez-le à la racine du dépôt. Remplacez {path} dans la commande par le chemin absolu du fichier, puis exécutez-la à cet endroit. Le script appelle votre backend local ; en cas d'échec, le modèle le corrige ou le repense, jusqu'à 3 fois.",
       copyCommand: 'Copier la commande',
       commandCopied: 'Commande copiée',
       status: {

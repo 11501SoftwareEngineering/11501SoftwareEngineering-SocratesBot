@@ -189,11 +189,26 @@ async def test_the_command_reads_the_file_and_asks_on_stdin(
     incident.write_text(
         (await _incident(REPRODUCES)).model_dump_json(), encoding="utf-8"
     )
+    monkeypatch.setattr(repro_incident, "BACKEND_DIR", tmp_path / "backend")
     monkeypatch.setattr(repro_incident, "RUNS_DIR", tmp_path / "runs")
     monkeypatch.setattr(sys, "argv", ["repro_incident", str(incident)])
     monkeypatch.setattr(sys, "stdin", io.StringIO(typed))
 
     assert await asyncio.to_thread(repro_incident.main) == code
+
+
+def test_a_file_outside_the_repo_is_not_read(tmp_path, monkeypatch, capsys) -> None:
+    repo = tmp_path / "repo"
+    (repo / "backend").mkdir(parents=True)
+    (tmp_path / "outside.json").write_text("{}")
+    (repo / "link.json").symlink_to(tmp_path / "outside.json")
+    monkeypatch.setattr(repro_incident, "BACKEND_DIR", repo / "backend")
+
+    for path in (repo / ".." / "outside.json", repo / "link.json"):
+        monkeypatch.setattr(sys, "argv", ["repro_incident", str(path)])
+        with pytest.raises(SystemExit):
+            repro_incident.main()
+        assert "事件 JSON 要放在" in capsys.readouterr().err
 
 
 def test_a_path_that_is_not_there_is_reported(monkeypatch, capsys) -> None:
