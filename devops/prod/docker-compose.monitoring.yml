@@ -16,7 +16,7 @@ x-hardening: &hardening
 services:
   grafana:
     <<: *hardening
-    image: grafana/grafana:13.2.7
+    image: grafana/grafana:13.4.1
     container_name: socrates-grafana
     tmpfs:
       - /tmp
@@ -61,7 +61,7 @@ services:
 
   prometheus:
     <<: *hardening
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     container_name: socrates-prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -78,7 +78,7 @@ services:
 
   blackbox:
     <<: *hardening
-    image: prom/blackbox-exporter:v0.29.1
+    image: prom/blackbox-exporter:v0.30.0
     container_name: socrates-blackbox
     volumes:
       - ../monitoring/blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
@@ -107,14 +107,14 @@ services:
 
   redis-exporter:
     <<: *hardening
-    image: oliver006/redis_exporter:v1.99.0
+    image: oliver006/redis_exporter:v1.100.0
     container_name: socrates-redis-exporter
     environment:
       REDIS_ADDR: redis://squicrates-redis-prod:6379
 
   alloy:
     <<: *hardening
-    image: grafana/alloy:v1.22.0
+    image: grafana/alloy:v1.23.0
     container_name: socrates-alloy
     user: alloy
     tmpfs:
@@ -127,7 +127,7 @@ services:
 
   tempo:
     <<: *hardening
-    image: grafana/tempo:3.1.1
+    image: grafana/tempo:3.1.2
     container_name: socrates-tempo
     command: ["-config.file=/etc/tempo.yml", "-config.expand-env=true"]
     tmpfs:
