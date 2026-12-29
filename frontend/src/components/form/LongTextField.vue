@@ -12,6 +12,7 @@
  */
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
+import { useI18n } from 'vue-i18n'
 import { RefreshIcon, SpinnerIcon } from '@/components/icons'
 import MarkdownText from '@/components/common/MarkdownText.vue'
 
@@ -44,6 +45,18 @@ const count = computed(() => value.value?.length ?? 0)
 const locked = computed(() => props.readonly || props.disabled)
 const footText = computed(() => props.error || props.hint)
 const describedBy = computed(() => (footText.value || props.maxlength ? `${id}-foot` : undefined))
+const { t } = useI18n()
+const mode = ref<'rich' | 'source' | 'preview'>('rich')
+const tabbed = computed(() => !!props.markdown && !locked.value)
+const showSource = computed(() => !tabbed.value || mode.value === 'source')
+const showRich = computed(() => tabbed.value && mode.value === 'rich')
+const showPreview = computed(() => tabbed.value && mode.value === 'preview')
+const tabClass = (active: boolean) => [
+  '-mb-px border-b-2 px-1 pb-2 text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+  active
+    ? 'border-foreground text-foreground'
+    : 'border-transparent text-muted-foreground hover:text-foreground',
+]
 
 /**
  * 依內容長高：先縮回再量 scrollHeight。最矮 96px（Figma），最高半個螢幕（max-h），再多就在框內捲動，
@@ -57,7 +70,7 @@ function resize() {
   if (el.scrollHeight) el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
   else el.style.height = ''
 }
-watch(value, () => void nextTick(resize))
+watch([value, mode], () => void nextTick(resize))
 onMounted(resize)
 // 視窗變寬變窄（手機轉橫向）會改變換行，高度要重算
 useEventListener('resize', resize)
@@ -89,8 +102,35 @@ useEventListener('resize', resize)
       </button>
     </div>
     <label v-if="hideLabel && !actionLabel" :for="id" class="sr-only">{{ label }}</label>
+    <div v-if="tabbed" role="group" :aria-label="label" class="flex gap-4 border-b border-border">
+      <button
+        type="button"
+        :class="tabClass(mode === 'source')"
+        :aria-pressed="mode === 'source'"
+        @click="mode = 'source'"
+      >
+        {{ t('common.markdownSource') }}
+      </button>
+      <button
+        type="button"
+        :class="tabClass(mode === 'rich')"
+        :aria-pressed="mode === 'rich'"
+        @click="mode = 'rich'"
+      >
+        {{ t('common.richEditor') }}
+      </button>
+      <button
+        type="button"
+        :class="tabClass(mode === 'preview')"
+        :aria-pressed="mode === 'preview'"
+        @click="mode = 'preview'"
+      >
+        {{ t('common.preview') }}
+      </button>
+    </div>
     <textarea
-      v-if="!markdown"
+      v-if="!(markdown && locked)"
+      v-show="showSource"
       :id="id"
       ref="textarea"
       v-model="value"
@@ -111,21 +151,29 @@ useEventListener('resize', resize)
       "
     />
     <MarkdownText
-      v-else-if="readonly"
+      v-else
       :text="value ?? ''"
       class="max-h-[50dvh] min-h-[96px] overflow-y-auto rounded-lg border border-secondary bg-background px-4 py-3 text-body-lg text-foreground"
     />
-    <MarkdownEditor
-      v-else
-      v-model="value"
-      :id="id"
-      :label="label"
-      :placeholder="placeholder"
-      :maxlength="maxlength"
-      :disabled="disabled"
-      :described-by="describedBy"
-      :invalid="!!error"
-    />
+    <div v-if="tabbed" v-show="showRich">
+      <MarkdownEditor
+        v-model="value"
+        :id="`${id}-rich`"
+        :label="label"
+        :placeholder="placeholder"
+        :maxlength="maxlength"
+        :described-by="describedBy"
+        :invalid="!!error"
+      />
+    </div>
+    <div
+      v-if="tabbed"
+      v-show="showPreview"
+      :id="`${id}-preview`"
+      class="max-h-[50dvh] min-h-[96px] overflow-y-auto rounded-lg border border-border bg-background px-4 py-3 text-body-lg text-foreground"
+    >
+      <MarkdownText v-if="value" :text="value" />
+    </div>
     <div
       v-if="footText || maxlength"
       :id="`${id}-foot`"
