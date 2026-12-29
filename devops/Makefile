@@ -215,7 +215,10 @@ monitoring-db-roles: prod-check
 	$(call monitoring_db_roles,squicrates-postgres-prod,prod/monitoring.env,postgres,production)
 
 .PHONY: monitoring-prod
-monitoring-prod: monitoring-db-roles
+monitoring-prod: prod-check
+	@$(MAKE) --no-print-directory monitoring-db-roles || { \
+	  if source backup/lib.sh && is_active_host; then exit 1; fi; \
+	  echo "[warn] 這台是待命機，資料庫還沒有網站的資料表。接手時會自動補上監控權限" >&2; }
 	$(MONITORING_PROD) up -d --wait --wait-timeout 120
 
 .PHONY: monitoring-prod-down

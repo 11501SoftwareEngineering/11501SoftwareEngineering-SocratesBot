@@ -1,3 +1,9 @@
 # Prometheus only stores: Alloy scrapes and writes to it (monitoring/alloy/metrics.alloy).
 global:
   evaluation_interval: 15s
+
+# The other VM sends what it missed after an outage. Without this, samples older than
+# about 1 hour are rejected. Alloy keeps unsent samples for up to 8 hours.
+storage:
+  tsdb:
+    out_of_order_time_window: 8h

@@ -91,8 +91,8 @@ devops/backup/restore.sh ~/db-backups/minute/<時間>.dump <新資料庫名稱>
 - **兩台 VM 同步**：每台的 Alloy 只收集自己這台，再同時寫到兩台，所以在任一台的 Grafana 都看得到兩台的紀錄，並用 `vm` 標籤區分。API 健康度、PostgreSQL、Redis 儀表板可以選 VM；待命的 VM 沒有執行 backend，選它時 API 健康度會顯示離線。沒有設定時只存在本機
   1. 兩台各自在 `monitoring.env` 填 `MONITORING_VM`（這台的名稱，`old` 或 `new`）和 `MONITORING_PEER`（另一台的 Tailscale IP，`tailscale ip -4 <主機名稱>`）
   2. Tailscale 的存取規則只允許兩台 VM 互連 TCP 3100、4317、9090。這些服務沒有密碼，**不要開放給其他裝置**：日誌可能含有使用者資料
-  3. 兩台各執行一次 `sudo make -C devops monitoring-share`，再執行 `make -C devops monitoring-prod`
-  - 只同步啟用之後的紀錄。另一台離線時，這台照常記錄：指標恢復後會補傳，日誌和 trace 約 5 分鐘內恢復才會補傳。這段期間 Alloy 重新啟動的話，尚未送出的會遺失
+  3. 兩台各執行一次 `sudo make -C devops monitoring-share`，再執行 `make -C devops monitoring-prod`。待命 VM 的資料庫還沒有網站的資料表時會顯示警告，監控照常啟動，接手時會自動補上資料庫權限
+  - 只同步啟用之後的紀錄。另一台離線時，這台照常記錄：恢復後會補傳最近約 8 小時內的指標；日誌和 trace 約 5 分鐘內恢復才會補傳。這段期間 Alloy 重新啟動的話，尚未送出的會遺失
   - 停用：清空 `MONITORING_PEER` 後執行 `make -C devops monitoring-prod`，再執行 `sudo tailscale serve reset`（會清除這台所有的 serve 設定）
 - **儀表板**：AI 呼叫監控（趨勢與異常，不顯示花費；各老師、課程的用量和單筆事件在管理員頁的「AI 用量與事件」）、平台使用狀況（即時上線人數讀 Prometheus，其餘讀 PostgreSQL）、API 健康度（總覽、流量、路由明細、錯誤、延遲；不含健康檢查的請求）、PostgreSQL、Redis（讀 Prometheus）、日誌與追蹤（日誌量、WARNING/ERROR 日誌、AI 失敗事件、慢或失敗的 trace；讀 Loki、Tempo）、AI 事件分析（見下一項）
 - **AI 事件分析**：對一個失敗請求的 trace 產生報告，內容有錯誤類別、根因、要修改的檔案與函式、修正建議，以及重現錯誤的 Python 腳本

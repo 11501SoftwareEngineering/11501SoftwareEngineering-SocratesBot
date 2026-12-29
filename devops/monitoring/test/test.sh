@@ -108,6 +108,15 @@ until_true 40 equals 1 logs single "log of single" || die "log without a peer"
 ! docker logs "$id-single-alloy-1" 2>&1 | grep -qE 'level=(warn|error).*peer' || die "tries to reach a peer"
 echo "ok - works alone when no peer is set"
 
+late() { # <vm> <seconds ago>: prints the HTTP status
+	python3 sample.py "$1" "$2" | docker exec -i "$id-targets-single" curl -s -o /dev/null -w '%{http_code}' --data-binary @- \
+		-H 'Content-Encoding: snappy' -H 'Content-Type: application/x-protobuf' \
+		-H 'X-Prometheus-Remote-Write-Version: 0.1.0' http://socrates-prometheus:9090/api/v1/write
+}
+equals 204 late here 0 || die "a current sample"
+equals 204 late peer $((7 * 3600)) || die "a sample that arrives 7 hours late"
+echo "ok - accepts metrics from an outage of several hours"
+
 docker stop -t 1 "$id-link-b" >/dev/null
 down="$(date +%s)"
 send a "while b was away" 000000000000000000000000000000cc
