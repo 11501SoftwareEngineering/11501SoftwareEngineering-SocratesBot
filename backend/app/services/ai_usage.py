@@ -422,15 +422,22 @@ def flag_output_failure(reason: str) -> None:
 
 
 def aggregate(rows, month: str) -> AiUsageResponse:
+    def known_sum(selected, field):
+        # Same rule as the admin console: only a successful call without a value
+        # makes the sum unknown. Failed and still-running calls count as 0.
+        if any(
+            getattr(row, field) is None and row.status == AiUsageStatus.SUCCESS.value
+            for row in selected
+        ):
+            return None
+        return sum(getattr(row, field) or 0 for row in selected)
+
     def totals(selected):
         result = {"request_count": len(selected)}
         for field in ("input_tokens", "output_tokens", "total_tokens"):
-            values = [getattr(row, field) for row in selected]
-            result[field] = sum(values) if all(v is not None for v in values) else None
-        costs = [row.cost_usd for row in selected]
-        result["cost_usd"] = (
-            float(sum(costs)) if costs and all(v is not None for v in costs) else None
-        )
+            result[field] = known_sum(selected, field)
+        cost = known_sum(selected, "cost_usd") if selected else None
+        result["cost_usd"] = None if cost is None else float(cost)
         return result
 
     combined = totals(rows)

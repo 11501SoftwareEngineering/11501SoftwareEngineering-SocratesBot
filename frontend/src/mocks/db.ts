@@ -136,6 +136,8 @@ export interface DbAiSettings {
   /** 依使用順序 */
   api_keys: { id: string; key: string; created_at: string }[]
   default_model_id: string
+  /** 最近一次測試通過的模型；只有它能存成預設 */
+  tested_model_id?: string
   usage: Record<UsageStage, { request_count: number; input_tokens: number; output_tokens: number }>
 }
 

@@ -284,6 +284,29 @@ async def test_non_reasoning_model_gets_no_reasoning_parameter(
     assert "reasoning" not in seen[0]
 
 
+@pytest.mark.parametrize(
+    ("model", "name", "low"),
+    [
+        ("anthropic/claude-x", "dialogue_reply", True),
+        ("anthropic/claude-x", "inquiry_setup", True),
+        ("openai/gpt-6-luna", "dialogue_reply", False),
+        ("openai/gpt-6-luna", "inquiry_model_test", True),
+        ("openai/not-in-the-catalog", "inquiry_model_test", False),
+    ],
+)
+async def test_models_outside_openai_always_get_low_reasoning(model, name, low) -> None:
+    seen: list[dict] = []
+    await _client(_capture(seen)).complete_object(
+        name=name,
+        schema={},
+        instructions="x",
+        material="x",
+        model=model,
+        api_key=SYSTEM_KEY,
+    )
+    assert ("reasoning" in seen[0]) is low
+
+
 async def test_course_setup_times_out_as_a_model_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -667,3 +690,22 @@ async def test_complete_object_timeout_can_be_shortened(
             timeout_s=0.05,
             api_key=SYSTEM_KEY,
         )
+
+
+@pytest.mark.parametrize("model_id", ["../foo", "a/..", "a/b/../../c", "a/b?x=1", "a"])
+async def test_lookups_never_put_a_malformed_id_in_a_url(model_id: str) -> None:
+    urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        urls.append(str(request.url))
+        return httpx.Response(404)
+
+    client = _client(handler)
+    assert await client.lookup_refusal(model_id) is None
+    assert await client.lookup_price(model_id) is None
+    assert urls == []
+    # A valid id is still looked up at the expected addresses.
+    assert await client.lookup_refusal("a/b:free") == "model_not_found"
+    assert await client.lookup_price("a/b:free") is None
+    base = settings.OPENROUTER_BASE_URL
+    assert urls == [f"{base}/models/a/b:free/endpoints", f"{base}/model/a/b:free"]

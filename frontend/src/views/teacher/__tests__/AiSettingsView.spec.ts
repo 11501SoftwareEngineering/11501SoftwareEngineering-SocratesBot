@@ -19,7 +19,9 @@ vi.mock('@/api/ai', async (importOriginal) => {
       addApiKey: vi.fn<AiModule['aiApi']['addApiKey']>(),
       orderApiKeys: vi.fn<AiModule['aiApi']['orderApiKeys']>(),
       removeApiKey: vi.fn<AiModule['aiApi']['removeApiKey']>(),
+      testModel: vi.fn<AiModule['aiApi']['testModel']>(),
       setDefaultModel: vi.fn<AiModule['aiApi']['setDefaultModel']>(),
+      modelPrice: vi.fn<AiModule['aiApi']['modelPrice']>(),
     },
   }
 })
@@ -57,11 +59,29 @@ const configured: AiSettings = {
   default_model: { id: 'm1', name: '模型一' },
 }
 
+const price = (model_id: string, input: number | null, output: number | null) => ({
+  model_id,
+  input_price_usd: input,
+  output_price_usd: output,
+})
+
 describe('teacher AiSettingsView（P14）', () => {
   let wrapper: VueWrapper | undefined
 
   const byText = (w: VueWrapper, text: string) =>
     w.findAll('button').find((b) => b.text() === text)!
+  const modelSection = (w: VueWrapper) => w.find('section[aria-labelledby=model-title]')
+  const edit = async (w: VueWrapper) => {
+    await byText(w, '修改').trigger('click')
+    await flushPromises()
+    return w.find<HTMLInputElement>('#model-id')
+  }
+  const passed = (model_id: string) => ({
+    ok: true,
+    latency_ms: 1234,
+    reason: null,
+    ...price(model_id, 3, 15),
+  })
 
   async function mountView() {
     const router = createRouter({
@@ -83,6 +103,7 @@ describe('teacher AiSettingsView（P14）', () => {
 
   beforeEach(() => {
     vi.mocked(aiApi.usage).mockResolvedValue(usage)
+    vi.mocked(aiApi.modelPrice).mockResolvedValue(price('m1', 0.075, 0.25))
     vi.mocked(topicsApi.models).mockResolvedValue([
       {
         model_id: 'm1',
@@ -107,7 +128,7 @@ describe('teacher AiSettingsView（P14）', () => {
     expect(w.text()).toContain('已設定')
     expect(w.text()).toContain('sk-...ABCD')
     expect(w.text()).toContain('sk-...EFGH')
-    expect(w.text()).toContain('目前預設')
+    expect(modelSection(w).text()).toContain('模型一')
     const dialogueRow = w.findAll('tbody tr').find((tr) => tr.text().includes('學生對話'))
     expect(dialogueRow?.text()).toContain('1,000')
     // 沒有用到的階段顯示「—」，不顯示 0
@@ -262,6 +283,140 @@ describe('teacher AiSettingsView（P14）', () => {
     confirm.find((b) => b.textContent?.trim() === '移除')!.click()
     await flushPromises()
     expect(aiApi.removeApiKey).toHaveBeenCalledWith('k2')
+  })
+
+  it('平常只顯示目前的模型與價格；按「修改」才出現輸入框與建議清單，「取消」放棄修改', async () => {
+    vi.mocked(aiApi.settings).mockResolvedValue(configured)
+    const w = await mountView()
+    expect(modelSection(w).text()).toContain('輸入 US$0.075／輸出 US$0.25')
+    expect(w.find('#model-id').exists()).toBe(false)
+    expect(modelSection(w).text()).not.toContain('建議模型')
+    expect(byText(w, '儲存')).toBeUndefined()
+
+    const input = await edit(w)
+    expect(input.element.value).toBe('m1')
+    expect(document.activeElement).toBe(input.element)
+    expect(modelSection(w).text()).toContain('建議模型')
+    // 沒有改模型就不用測試
+    expect(byText(w, '測試').attributes('disabled')).toBeDefined()
+    await input.setValue('a/b')
+    expect(byText(w, '測試').attributes('disabled')).toBeUndefined()
+
+    await byText(w, '取消').trigger('click')
+    await flushPromises()
+    expect(w.find('#model-id').exists()).toBe(false)
+    expect(document.activeElement?.id).toBe('model-edit')
+    expect((await edit(w)).element.value).toBe('m1')
+    expect(aiApi.testModel).not.toHaveBeenCalled()
+    expect(aiApi.setDefaultModel).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['沒有固定價格', async () => price('m1', null, null)],
+    ['查詢失敗', () => Promise.reject(new Error('down'))],
+    // 別的分頁剛換過模型：不能把新模型的價格標在舊模型上
+    ['回來的是別的模型', async () => price('other', 1, 2)],
+  ])('%s時顯示查不到價格', async (_name, answer) => {
+    vi.mocked(aiApi.settings).mockResolvedValue(configured)
+    vi.mocked(aiApi.modelPrice).mockImplementation(answer)
+    const w = await mountView()
+    expect(modelSection(w).text()).toContain('目前查不到價格')
+    expect(modelSection(w).text()).not.toContain('US$')
+  })
+
+  it('模型測試通過會顯示費用，才能儲存；改了 ID 就要重測；儲存後收起並換成新模型', async () => {
+    vi.mocked(aiApi.settings).mockResolvedValue(configured)
+    vi.mocked(aiApi.testModel).mockImplementation(async (id) => passed(id))
+    const saved = { id: 'mistralai/some-model', name: 'mistralai/some-model' }
+    vi.mocked(aiApi.setDefaultModel).mockImplementation(async () => {
+      vi.mocked(aiApi.settings).mockResolvedValue({ ...configured, default_model: saved })
+      return { default_model: saved }
+    })
+    const w = await mountView()
+    const input = await edit(w)
+    expect(byText(w, '儲存').attributes('disabled')).toBeDefined()
+    await input.setValue(' mistralai/some-model ')
+    expect(byText(w, '儲存').attributes('disabled')).toBeDefined()
+    await byText(w, '測試').trigger('submit')
+    await flushPromises()
+    expect(aiApi.testModel).toHaveBeenCalledWith('mistralai/some-model')
+    expect(w.text()).toContain('測試通過（1.2 秒）')
+    expect(w.text()).toContain('輸入 US$3.00／輸出 US$15.00')
+    expect(byText(w, '儲存').attributes('disabled')).toBeUndefined()
+
+    await input.setValue('mistralai/other')
+    expect(w.text()).not.toContain('測試通過（')
+    expect(byText(w, '儲存').attributes('disabled')).toBeDefined()
+
+    await input.setValue('mistralai/some-model')
+    await byText(w, '儲存').trigger('click')
+    await flushPromises()
+    expect(aiApi.setDefaultModel).toHaveBeenCalledWith('mistralai/some-model')
+    expect(w.find('#model-id').exists()).toBe(false)
+    expect(modelSection(w).text()).toContain('預設模型已更新')
+    expect(modelSection(w).text()).toContain('mistralai/some-model')
+    // 測試時查到的價格直接沿用，不用再查
+    expect(modelSection(w).text()).toContain('輸入 US$3.00／輸出 US$15.00')
+    expect(aiApi.modelPrice).toHaveBeenCalledTimes(1)
+  })
+
+  it('儲存失敗時留在修改畫面並顯示原因，要重測才能再存', async () => {
+    vi.mocked(aiApi.settings).mockResolvedValue(configured)
+    vi.mocked(aiApi.testModel).mockImplementation(async (id) => passed(id))
+    vi.mocked(aiApi.setDefaultModel).mockRejectedValue(new Error('conflict'))
+    const w = await mountView()
+    await (await edit(w)).setValue('a/b')
+    await byText(w, '測試').trigger('submit')
+    await flushPromises()
+    await byText(w, '儲存').trigger('click')
+    await flushPromises()
+    expect(w.find<HTMLInputElement>('#model-id').element.value).toBe('a/b')
+    expect(w.find('#model-id-error').exists()).toBe(true)
+    expect(byText(w, '儲存').attributes('disabled')).toBeDefined()
+  })
+
+  it('測試失敗顯示原因；格式不對不送出；沒有 key 不能修改', async () => {
+    vi.mocked(aiApi.settings).mockResolvedValue(configured)
+    vi.mocked(aiApi.testModel).mockResolvedValue({
+      ok: false,
+      latency_ms: 10,
+      reason: 'no_credit',
+      ...price('a/b', null, null),
+    })
+    const w = await mountView()
+    const input = await edit(w)
+    await input.setValue('gpt-4o')
+    await byText(w, '測試').trigger('submit')
+    expect(w.text()).toContain('格式不正確')
+    expect(aiApi.testModel).not.toHaveBeenCalled()
+    await input.setValue('a/b')
+    await byText(w, '測試').trigger('submit')
+    await flushPromises()
+    expect(w.text()).toContain('OpenRouter 額度不足')
+    expect(byText(w, '儲存').attributes('disabled')).toBeDefined()
+    w.unmount()
+
+    vi.mocked(aiApi.settings).mockResolvedValue({ ...configured, configured: false, api_keys: [] })
+    const none = await mountView()
+    expect(byText(none, '修改').attributes('disabled')).toBeDefined()
+    expect(none.text()).toContain('先新增 API key 才能測試模型')
+  })
+
+  it('建議模型按下只填入 ID，並各自連到 OpenRouter 的介紹頁', async () => {
+    vi.mocked(aiApi.settings).mockResolvedValue({
+      ...configured,
+      default_model: { id: 'a/old', name: 'a/old' },
+    })
+    const w = await mountView()
+    const input = await edit(w)
+    const about = w.find('a[aria-label^="模型一"]')
+    expect(about.attributes('href')).toBe('https://openrouter.ai/m1')
+    expect(about.attributes('target')).toBe('_blank')
+    expect(w.text()).toContain('輸入 US$0.40／輸出 US$1.60')
+    await button(w, '填入 模型一').trigger('click')
+    expect(input.element.value).toBe('m1')
+    expect(aiApi.testModel).not.toHaveBeenCalled()
+    expect(aiApi.setDefaultModel).not.toHaveBeenCalled()
   })
 
   it.each([

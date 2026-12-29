@@ -12,7 +12,13 @@ import type { CourseRole, TaPermission } from '@/api/courses'
 import type { EndAction, GenerationStatus, PersonalReport } from '@/api/sessions'
 import type { LookupMessage } from '@/api/lookups'
 import type { TopicSetup } from '@/api/topics'
-import { USAGE_STAGES, type UsageStage } from '@/api/ai'
+import {
+  MODEL_ID_MAX,
+  MODEL_ID_PATTERN,
+  USAGE_STAGES,
+  type ModelTestReason,
+  type UsageStage,
+} from '@/api/ai'
 import { mockOpening, mockRefine, mockReply, mockReport, mockSetup } from './ai'
 import {
   db,
@@ -515,9 +521,20 @@ function aiSettingsOf(user: DbUser) {
   return settings
 }
 
+const MODEL_TEST_REASONS = [
+  'invalid_key',
+  'no_credit',
+  'model_not_found',
+  'unsupported_format',
+  'rate_limited',
+  'timeout',
+  'provider_error',
+] satisfies ModelTestReason[]
+
 function modelRef(modelId: string) {
+  // 建議清單以外的模型沒有名稱，跟後端一樣直接顯示 ID
   const model = db.models.find((m) => m.model_id === modelId)
-  return model ? { id: model.model_id, name: model.name } : null
+  return { id: modelId, name: model?.name ?? modelId }
 }
 
 function apiKeysOf(settings: DbAiSettings) {
@@ -1210,11 +1227,8 @@ export const handlers = [
     if (found instanceof Response) return found
     const [course, access] = found
     const { topic_count: _count, student_count: _students, ...json } = courseJson(course, access)
-    const settings =
-      access.role === 'student' ? null : aiSettingsOf(userById(course.teacher_id) ?? user)
     return HttpResponse.json({
       ...json,
-      default_model: settings ? modelRef(settings.default_model_id) : null,
       ai_key_configured: access.role === 'student' ? null : hasTeacherKey(course),
     })
   }),
@@ -2292,13 +2306,54 @@ export const handlers = [
     return noContent()
   }),
 
+  /** 假的模型測試：ID 含有失敗原因（例如 test/no_credit）就用那個原因失敗，其他都通過 */
+  route('ai', 'post', '/users/me/ai/model/test', async ({ request }) => {
+    const user = authorize(request, ['TEACHER'])
+    if (user instanceof Response) return user
+    const model_id = String((await body<{ model_id: string }>(request)).model_id ?? '').trim()
+    if (!MODEL_ID_PATTERN.test(model_id) || model_id.length > MODEL_ID_MAX)
+      return validationError('model_id', 'Invalid model id')
+    const settings = aiSettingsOf(user)
+    if (!settings.api_keys.length) return fail(409, 'Teacher API key is not configured')
+    await sleep(1200)
+    useAi(user, 'setup', 60, 20)
+    const reason = MODEL_TEST_REASONS.find((r) => model_id.includes(r)) ?? null
+    if (!reason) settings.tested_model_id = model_id
+    const price = reason ? undefined : db.models.find((m) => m.model_id === model_id)
+    return HttpResponse.json({
+      ok: !reason,
+      model_id,
+      latency_ms: 1200,
+      reason,
+      input_price_usd: price?.input_price_usd ?? null,
+      output_price_usd: price?.output_price_usd ?? null,
+    })
+  }),
+
+  route('ai', 'get', '/users/me/ai/model/price', ({ request }) => {
+    const user = authorize(request, ['TEACHER'])
+    if (user instanceof Response) return user
+    const { default_model_id: model_id } = aiSettingsOf(user)
+    // 建議清單以外的模型在 mock 裡沒有價格
+    const model = db.models.find((m) => m.model_id === model_id)
+    return HttpResponse.json({
+      model_id,
+      input_price_usd: model?.input_price_usd ?? null,
+      output_price_usd: model?.output_price_usd ?? null,
+    })
+  }),
+
   route('ai', 'patch', '/users/me/ai/model', async ({ request }) => {
     const user = authorize(request, ['TEACHER'])
     if (user instanceof Response) return user
     const data = await body<{ model_id: string }>(request)
-    const model = modelRef(data.model_id ?? '')
-    if (!model) return validationError('model_id', 'Invalid model')
-    aiSettingsOf(user).default_model_id = model.id
-    return HttpResponse.json({ default_model: model, message: 'Default model updated' })
+    const settings = aiSettingsOf(user)
+    if (!data.model_id || data.model_id !== settings.tested_model_id)
+      return fail(422, 'Model has not passed the test')
+    settings.default_model_id = data.model_id
+    return HttpResponse.json({
+      default_model: modelRef(data.model_id),
+      message: 'Default model updated',
+    })
   }),
 ]

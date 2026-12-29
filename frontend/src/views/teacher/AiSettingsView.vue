@@ -3,25 +3,42 @@ import AppBanner from '@/components/common/AppBanner.vue'
 /**
  * 老師：AI 用量與金鑰。對應 Figma「P14_Teacher_AI」（node 750:2506）、「P14_NoKey」（1022:3121）、
  * 「P14_RemoveKey」（750:2599）。
- *   本月用量：月份、更新時間、「更新」；總 Token／輸入／輸出／請求次數／本月花費；各階段用量；新活動預設模型
+ *   本月用量：月份、更新時間、「更新」；總 Token／輸入／輸出／請求次數／本月花費；各階段用量
  *   API key：最多 10 把，由上往下依序使用；新增、拖曳調整順序、移除（先確認）
- *   模型價格（#model-prices，老師首頁的「查看模型價格」會連到這裡；捲動在 router 的 scrollBehavior）
+ *   新活動預設模型：平常只顯示目前的模型與價格；按「修改」才出現輸入框、測試、儲存與建議模型
+ *     輸入任何 OpenRouter 模型 ID → 測試（先免費查詢，再真的送一次請求）→ 通過才能儲存
+ *     建議模型列出參考價格；「填入」只填入輸入框，「介紹」另開該模型的 OpenRouter 頁面
+ *     「取消」放棄修改，回到目前儲存的模型
  * API：GET /users/me/ai/usage、GET /users/me/ai/settings、POST /users/me/ai/api-keys、
  *      PUT /users/me/ai/api-keys/order、DELETE /users/me/ai/api-keys/{id}、
- *      PATCH /users/me/ai/model、GET /inquiry-models
+ *      POST /users/me/ai/model/test、PATCH /users/me/ai/model、GET /users/me/ai/model/price、
+ *      GET /inquiry-models
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { GripVertical } from '@lucide/vue'
-import { aiApi, aiKeys, formatUsd, USAGE_STAGES, type ApiKey } from '@/api/ai'
+import {
+  aiApi,
+  aiKeys,
+  formatPrice,
+  formatUsd,
+  MODEL_ID_MAX,
+  MODEL_ID_PATTERN,
+  OPENROUTER_MODELS_URL,
+  openRouterModelUrl,
+  USAGE_STAGES,
+  type AiSettings,
+  type ApiKey,
+  type ModelPrice,
+  type ModelTest,
+} from '@/api/ai'
 import { courseKeys } from '@/api/courses'
 import { topicKeys, topicsApi } from '@/api/topics'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
-import AppSelect from '@/components/form/AppSelect.vue'
-import { RefreshIcon, SpinnerIcon } from '@/components/icons'
+import { ExternalIcon, RefreshIcon, SpinnerIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useDragOrder } from '@/composables/useDragOrder'
@@ -35,10 +52,6 @@ const queryClient = useQueryClient()
 const usage = useQuery({ queryKey: aiKeys.usage, queryFn: aiApi.usage })
 const settings = useQuery({ queryKey: aiKeys.settings, queryFn: aiApi.settings })
 const models = useQuery({ queryKey: topicKeys.models, queryFn: topicsApi.models })
-/** 下拉選單的選項（模型 id → 名稱） */
-const modelOptions = computed(() =>
-  (models.data.value ?? []).map((m) => ({ value: m.model_id, label: m.name })),
-)
 
 const num = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('en-US'))
 const hasUsage = computed(() => !!usage.data.value?.request_count)
@@ -78,17 +91,99 @@ const stages = computed(() =>
   }),
 )
 
-// 預設模型
+// 預設模型：測試結果只對當時測的 ID 有效，改了輸入就要重測
+const defaultModel = computed(() => settings.data.value?.default_model)
+const priceQuery = useQuery({
+  queryKey: computed(() => aiKeys.modelPrice(defaultModel.value?.id)),
+  queryFn: aiApi.modelPrice,
+  enabled: computed(() => !!defaultModel.value),
+  staleTime: 10 * 60_000,
+})
+function priceLabel(price: ModelPrice | undefined) {
+  if (price?.input_price_usd == null || price.output_price_usd == null)
+    return t('ai.modelPriceUnknown')
+  return t('ai.modelPrice', {
+    input: formatPrice(price.input_price_usd),
+    output: formatPrice(price.output_price_usd),
+  })
+}
+const priceText = computed(() => {
+  if (priceQuery.isPending.value) return t('common.loading')
+  const price = priceQuery.data.value
+  // 剛在別的分頁換過模型時，回來的可能是另一個模型的價格
+  return priceLabel(price?.model_id === defaultModel.value?.id ? price : undefined)
+})
+const editingModel = ref(false)
+const modelInput = ref('')
+const modelId = computed(() => modelInput.value.trim())
 const modelError = ref('')
+const modelNotice = ref('')
+const lastTest = ref<ModelTest>()
+const modelTest = computed(() =>
+  lastTest.value?.model_id === modelId.value ? lastTest.value : undefined,
+)
+watch(modelId, () => (modelError.value = ''))
+async function editModel() {
+  modelInput.value = defaultModel.value?.id ?? ''
+  modelError.value = ''
+  modelNotice.value = ''
+  lastTest.value = undefined
+  editingModel.value = true
+  await nextTick()
+  document.getElementById('model-id')?.focus()
+}
+async function closeModelEditor() {
+  editingModel.value = false
+  // 按下的按鈕消失了，焦點回到「修改」
+  await nextTick()
+  document.getElementById('model-edit')?.focus()
+}
+const testModel = useMutation({
+  mutationFn: (id: string) => aiApi.testModel(id),
+  onSuccess: (result) => {
+    lastTest.value = result
+    // 儲存後直接顯示這次查到的價格，不用再等
+    if (result.input_price_usd != null)
+      queryClient.setQueryData<ModelPrice>(aiKeys.modelPrice(result.model_id), result)
+    void queryClient.invalidateQueries({ queryKey: aiKeys.usage })
+  },
+  onError: (err, id) => {
+    if (id === modelId.value) modelError.value = getApiErrorMessage(err)
+  },
+})
 const setModel = useMutation({
-  mutationFn: (modelId: string) => aiApi.setDefaultModel(modelId),
-  onSuccess: () => {
-    modelError.value = ''
+  mutationFn: (id: string) => aiApi.setDefaultModel(id),
+  onSuccess: ({ default_model }) => {
+    modelNotice.value = t('ai.modelSaved')
+    // 先換成新模型再收起，不會閃過舊的
+    queryClient.setQueryData<AiSettings>(aiKeys.settings, (old) => old && { ...old, default_model })
+    void closeModelEditor()
     void queryClient.invalidateQueries({ queryKey: aiKeys.settings })
   },
-  onError: (err) => (modelError.value = getApiErrorMessage(err, t('errors.saveFailed'))),
+  onError: (err) => {
+    // 例如另一個分頁剛測了別的模型：這裡的通過已經不算數，要重測
+    lastTest.value = undefined
+    modelError.value = getApiErrorMessage(err, t('errors.saveFailed'))
+  },
 })
-const defaultModelId = computed(() => settings.data.value?.default_model?.id ?? '')
+const modelBusy = computed(() => testModel.isPending.value || setModel.isPending.value)
+const canSaveModel = computed(
+  () => !!modelTest.value?.ok && modelId.value !== defaultModel.value?.id && !modelBusy.value,
+)
+const modelMessage = computed(
+  () =>
+    modelError.value ||
+    (modelTest.value?.reason ? t(`ai.modelFailed.${modelTest.value.reason}`) : ''),
+)
+function submitModelTest() {
+  modelError.value = ''
+  lastTest.value = undefined
+  if (!MODEL_ID_PATTERN.test(modelId.value) || modelId.value.length > MODEL_ID_MAX) {
+    modelError.value = t('ai.modelFormat')
+    return
+  }
+  testModel.mutate(modelId.value)
+}
 
 // API key
 const MAX_KEYS = 10
@@ -238,24 +333,6 @@ function submitKey() {
           </tr>
         </tbody>
       </table>
-
-      <div class="flex flex-wrap items-end gap-4">
-        <AppSelect
-          class="w-full max-w-[420px]"
-          :label="t('ai.defaultModel')"
-          :options="modelOptions"
-          :placeholder="t('ai.selectModel')"
-          :model-value="defaultModelId"
-          :disabled="setModel.isPending.value"
-          :error="modelError"
-          @update:model-value="(id: string) => setModel.mutate(id)"
-        />
-        <a
-          href="#model-prices"
-          class="touch-target mb-2 rounded text-body text-muted-foreground outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >{{ t('ai.scrollToPrices') }}</a
-        >
-      </div>
     </section>
 
     <!-- API key -->
@@ -343,69 +420,151 @@ function submitKey() {
       </form>
     </section>
 
-    <!-- 模型價格 -->
+    <!-- 新活動預設模型 -->
     <section
-      id="model-prices"
-      :class="[cardClass, 'mt-6 flex scroll-mt-6 flex-col gap-3 p-5 sm:p-[30px]']"
-      aria-labelledby="prices-title"
+      :class="[cardClass, 'mt-6 flex flex-col gap-4 p-5 sm:p-[30px]']"
+      aria-labelledby="model-title"
     >
-      <h2 id="prices-title" class="text-h2-title text-foreground">{{ t('ai.prices') }}</h2>
-      <p class="text-body text-muted-foreground">{{ t('ai.pricesNote') }}</p>
-      <!-- 手機：表格 640px 放不下（價格要橫滑才看得到），改成一個模型一張小卡 -->
-      <ul class="flex flex-col gap-3 sm:hidden">
-        <li
-          v-for="m in models.data.value ?? []"
-          :key="m.model_id"
-          class="flex flex-col gap-1 rounded-lg bg-background px-4 py-3 text-body text-foreground"
+      <h2 id="model-title" class="text-h2-title text-foreground">{{ t('ai.defaultModel') }}</h2>
+      <template v-if="!editingModel">
+        <div
+          v-if="defaultModel"
+          class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-background px-4 py-3 text-body text-foreground"
         >
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-body-lg font-medium">{{ m.name }}</span>
-            <StatusTag v-if="m.model_id === defaultModelId" size="sm">{{
-              t('ai.currentDefault')
-            }}</StatusTag>
+          <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <p class="text-h2-title">{{ defaultModel.name }}</p>
+            <p class="mt-2 text-muted-foreground">{{ priceText }}</p>
           </div>
-          <p class="text-muted-foreground">{{ m.description }}</p>
-          <dl class="grid grid-cols-2 gap-2">
-            <div>
-              <dt class="text-muted-foreground">{{ t('ai.perMillionInput') }}</dt>
-              <dd>{{ formatUsd(m.input_price_usd) }}</dd>
+          <a
+            :href="openRouterModelUrl(defaultModel.id)"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="touch-target flex shrink-0 items-center gap-1 rounded text-primary-dark outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            :aria-label="t('ai.modelAboutNamed', { name: defaultModel.name })"
+            >{{ t('ai.modelAbout') }} <ExternalIcon class="size-5" aria-hidden="true"
+          /></a>
+          <Button
+            id="model-edit"
+            type="button"
+            variant="secondary"
+            :disabled="!settings.data.value?.configured"
+            @click="editModel"
+            >{{ t('ai.modelEdit') }}</Button
+          >
+        </div>
+        <p class="text-body text-muted-foreground">
+          {{
+            settings.data.value?.configured === false
+              ? t('ai.modelNeedKey')
+              : t('ai.modelPriceNote')
+          }}
+        </p>
+        <AppBanner v-if="modelNotice" type="success">{{ modelNotice }}</AppBanner>
+      </template>
+      <template v-else>
+        <form class="flex flex-col gap-3" @submit.prevent="submitModelTest">
+          <label for="model-id" class="text-body text-muted-foreground">{{
+            t('ai.modelId')
+          }}</label>
+          <Input
+            id="model-id"
+            v-model="modelInput"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            class="h-12 text-body-lg"
+            placeholder="openai/gpt-6-luna"
+            :disabled="modelBusy"
+            :aria-invalid="!!modelMessage"
+            :aria-describedby="modelMessage ? 'model-id-error model-id-hint' : 'model-id-hint'"
+          />
+          <p id="model-id-hint" class="whitespace-pre-line text-body text-muted-foreground">
+            {{ t('ai.modelHint') }}
+          </p>
+          <p
+            v-if="modelMessage"
+            id="model-id-error"
+            role="alert"
+            class="text-body text-destructive"
+          >
+            {{ modelMessage }}
+          </p>
+          <AppBanner v-else-if="modelTest?.ok" type="success">
+            <p>{{ t('ai.modelPassed', { s: (modelTest.latency_ms / 1000).toFixed(1) }) }}</p>
+            <p>{{ priceLabel(modelTest) }}</p>
+          </AppBanner>
+          <div class="flex flex-wrap justify-end gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              :disabled="modelBusy"
+              @click="closeModelEditor"
+              >{{ t('common.cancel') }}</Button
+            >
+            <Button
+              type="submit"
+              variant="secondary"
+              :disabled="
+                modelBusy ||
+                !modelId ||
+                modelId === defaultModel?.id ||
+                !settings.data.value?.configured
+              "
+            >
+              <SpinnerIcon v-if="testModel.isPending.value" class="animate-spin" />
+              {{ testModel.isPending.value ? t('ai.modelTesting') : t('ai.modelTest') }}
+            </Button>
+            <Button type="button" :disabled="!canSaveModel" @click="setModel.mutate(modelId)">
+              {{ setModel.isPending.value ? t('common.saving') : t('common.save') }}
+            </Button>
+          </div>
+        </form>
+
+        <h3 class="text-body-lg font-medium text-foreground">{{ t('ai.modelSuggested') }}</h3>
+        <p class="text-body text-muted-foreground">{{ t('ai.modelPriceNote') }}</p>
+        <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <li
+            v-for="m in models.data.value ?? []"
+            :key="m.model_id"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-background px-4 py-3 text-body text-foreground"
+          >
+            <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              <p>{{ m.name }}</p>
+              <p class="text-muted-foreground">
+                {{
+                  t('ai.modelPrice', {
+                    input: formatUsd(m.input_price_usd),
+                    output: formatUsd(m.output_price_usd),
+                  })
+                }}
+              </p>
             </div>
-            <div>
-              <dt class="text-muted-foreground">{{ t('ai.perMillionOutput') }}</dt>
-              <dd>{{ formatUsd(m.output_price_usd) }}</dd>
-            </div>
-          </dl>
-        </li>
-      </ul>
-      <!-- relative：表頭裡給螢幕報讀器的隱藏文字（sr-only 是 absolute）才不會跑出捲動框、讓整頁可以左右滑 -->
-      <div class="relative hidden overflow-x-auto sm:block">
-        <table class="w-full min-w-[640px] text-left text-body text-foreground">
-          <thead class="text-muted-foreground">
-            <tr>
-              <th scope="col" class="py-2 font-normal">{{ t('ai.model') }}</th>
-              <th scope="col" class="py-2 font-normal">{{ t('ai.description') }}</th>
-              <th scope="col" class="py-2 font-normal">{{ t('ai.perMillionInput') }}</th>
-              <th scope="col" class="py-2 font-normal">{{ t('ai.perMillionOutput') }}</th>
-              <th scope="col" class="py-2">
-                <span class="sr-only">{{ t('ai.default') }}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="m in models.data.value ?? []" :key="m.model_id">
-              <th scope="row" class="py-2 pr-4 font-normal">{{ m.name }}</th>
-              <td class="py-2 pr-4">{{ m.description }}</td>
-              <td class="py-2 pr-4">{{ formatUsd(m.input_price_usd) }}</td>
-              <td class="py-2 pr-4">{{ formatUsd(m.output_price_usd) }}</td>
-              <td class="py-2 text-right">
-                <StatusTag v-if="m.model_id === defaultModelId" size="sm">{{
-                  t('ai.currentDefault')
-                }}</StatusTag>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+            <a
+              :href="openRouterModelUrl(m.model_id)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="touch-target flex shrink-0 items-center gap-1 rounded text-primary-dark outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              :aria-label="t('ai.modelAboutNamed', { name: m.name })"
+              >{{ t('ai.modelAbout') }} <ExternalIcon class="size-5" aria-hidden="true"
+            /></a>
+            <Button
+              type="button"
+              variant="secondary"
+              :aria-label="t('ai.modelUseNamed', { name: m.name })"
+              :disabled="modelBusy || modelId === m.model_id"
+              @click="modelInput = m.model_id"
+              >{{ t('ai.modelUse') }}</Button
+            >
+          </li>
+        </ul>
+        <a
+          :href="OPENROUTER_MODELS_URL"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="flex w-fit items-center gap-1 rounded text-body text-primary-dark outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >{{ t('ai.viewPrices') }} <ExternalIcon class="size-5 shrink-0" aria-hidden="true"
+        /></a>
+      </template>
     </section>
 
     <ConfirmDialog

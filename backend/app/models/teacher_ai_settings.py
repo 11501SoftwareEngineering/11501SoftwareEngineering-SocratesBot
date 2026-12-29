@@ -8,7 +8,11 @@ from app.core.database import Base
 
 
 class TeacherAiSettings(Base):
-    """One teacher's default model for new topics."""
+    """One teacher's default model for new topics.
+
+    Any OpenRouter model id is allowed. ``tested_model_id`` is the last one that
+    passed the teacher's test; only that id can become the default.
+    """
 
     __tablename__ = "teacher_ai_settings"
 
@@ -17,11 +21,8 @@ class TeacherAiSettings(Base):
         ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True,
     )
-    default_model_id: Mapped[str | None] = mapped_column(
-        Text,
-        ForeignKey("inquiry_models.model_id"),
-        nullable=True,
-    )
+    default_model_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tested_model_id: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     def __repr__(self) -> str:
         return (

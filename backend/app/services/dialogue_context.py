@@ -20,7 +20,6 @@ from app.services.model_client import (
 )
 from app.services.token_budget import (
     ContextWindowExceeded,
-    UnsupportedModelTokenizerError,
     estimate_total_request_tokens,
 )
 
@@ -268,7 +267,6 @@ __all__ = [
     "ContextWindowExceeded",
     "DialogueContextCheckpoint",
     "DialogueContextPrompts",
-    "UnsupportedModelTokenizerError",
     "build_bounded_context",
     "reply_material",
 ]

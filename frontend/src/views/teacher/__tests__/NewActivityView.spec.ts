@@ -38,7 +38,9 @@ describe('NewActivityView', () => {
     await router.push('/teacher/courses/course-1/activities/new')
     await router.isReady()
     const replace = vi.spyOn(router, 'replace')
-    const settings = vi.spyOn(aiApi, 'settings').mockResolvedValue({} as never)
+    const settings = vi
+      .spyOn(aiApi, 'settings')
+      .mockResolvedValue({ default_model: { id: 'mine/model', name: 'x' } } as never)
     const create = vi.spyOn(topicsApi, 'create').mockResolvedValue({ topic_id: 'topic-1' } as never)
     const i18n = createI18n({ legacy: false, locale: 'zh-TW', messages: { 'zh-TW': zhTW } })
     const wrapper = mount(NewActivityView, {
@@ -59,6 +61,8 @@ describe('NewActivityView', () => {
         'course-1',
         expect.objectContaining({ course_description: '校園午餐的食物浪費' }),
       )
+      // 模型由後端用課程建立者的預設；送自己的會讓共同授課老師被拒絕
+      expect(create.mock.calls[0]?.[1]).not.toHaveProperty('model_id')
       expect(replace).toHaveBeenCalledWith({
         name: 'TeacherActivitySetup',
         params: { courseId: 'course-1', topicId: 'topic-1' },

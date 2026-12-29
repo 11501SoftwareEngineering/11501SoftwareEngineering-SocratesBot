@@ -350,7 +350,7 @@ async def create_inquiry_topic(
     language = payload.content_language or settings.DEFAULT_LANGUAGE_CODE
     model_id = payload.model_id or await effective_default_model(db, course.created_by)
     if payload.model_id is not None:
-        await _require_catalog_model(db, model_id)
+        await _require_allowed_model(db, course.created_by, model_id)
     api_key = await openrouter_api_key(db, course.created_by, course_id=course.id)
     prompt = prompt_for(PromptStage.INQUIRY_DESIGN)
     generated, feedback = await _design(
@@ -423,9 +423,27 @@ def _setup_warnings(generated: GeneratedInquiry) -> list[str]:
     return [_SETUP_WARNING] if unspecified else []
 
 
-async def _require_catalog_model(db: AsyncSession, model_id: str) -> None:
-    if await inquiry_model_crud.get_inquiry_model(db, model_id) is None:
+async def _require_allowed_model(
+    db: AsyncSession, owner_id: UUID, model_id: str
+) -> None:
+    """Allow the suggested models and the course creator's own default.
+
+    The creator pays, so a TA cannot pick an arbitrary model on their key.
+    """
+    if await inquiry_model_crud.get_inquiry_model(db, model_id) is not None:
+        return
+    if model_id != await effective_default_model(db, owner_id):
         raise HTTPException(status_code=422, detail="Invalid model id")
+
+
+async def _require_topic_model(db: AsyncSession, topic: Topic, model_id: str) -> None:
+    """Like ``_require_allowed_model``, and the topic can always keep its model."""
+    if model_id == topic.model_id:
+        return
+    course = await course_crud.get_course_by_id(db, topic.course_id)
+    if course is None:
+        raise HTTPException(status_code=404, detail="Course not found")
+    await _require_allowed_model(db, course.created_by, model_id)
 
 
 async def _apply_selection(
@@ -433,7 +451,7 @@ async def _apply_selection(
 ) -> None:
     # Called after the setup row lock. Omitted selections preserve stored values.
     if payload.model_id is not None:
-        await _require_catalog_model(db, payload.model_id)
+        await _require_topic_model(db, topic, payload.model_id)
         topic.model_id = payload.model_id
     if payload.content_language is not None:
         topic.content_language = payload.content_language
@@ -541,22 +559,17 @@ async def generate_inquiry(
 
     Raises:
         HTTPException: 404 if the topic is missing; 403 if not an instructor;
-            400 if the topic is not in setup; 422 if the model is not in the
-            catalog; 502 or 503 if the model call fails.
+            400 if the topic is not in setup; 422 if the model is not allowed;
+            502 or 503 if the model call fails.
     """
     topic = await get_instructed_topic(db, teacher, topic_id, allow_ta=True)
     await _require_setup(topic)
-    catalog = await inquiry_model_crud.get_inquiry_model(db, payload.model_id)
-    if catalog is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Invalid model id",
-        )
+    await _require_topic_model(db, topic, payload.model_id)
     api_key = await course_api_key(db, topic.course_id, topic_id=topic.id)
     prompt = prompt_for(PromptStage.INQUIRY_DESIGN)
     await db.commit()
     generated, feedback = await _design(
-        catalog.model_id,
+        payload.model_id,
         prompt,
         _design_material(
             language=payload.content_language,
@@ -570,7 +583,7 @@ async def generate_inquiry(
         language=payload.content_language,
     )
     return _suggestion(
-        topic, generated, catalog.model_id, feedback, payload.content_language
+        topic, generated, payload.model_id, feedback, payload.content_language
     )
 
 
