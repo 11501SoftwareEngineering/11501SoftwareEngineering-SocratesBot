@@ -1,4 +1,8 @@
-"""Restore local demo courses from a portable topic list."""
+"""Import a local JSON course list for existing teacher and student accounts.
+
+From backend: python -m scripts.demo_backup PATH [--check]
+Use --teacher and --student to override the development account IDs.
+"""
 
 import argparse
 import asyncio
@@ -16,7 +20,6 @@ from app.services.course_invites import generate_invite_code
 from app.services.inquiry import publish_inquiry
 from app.services.teacher_ai_settings import effective_default_model
 from scripts.seed.catalog import ACCOUNT_STUDENT, ACCOUNT_TEACHER
-from scripts.seed.packs.auth import seed_auth
 from scripts.seed.runner import require_development
 
 NAMESPACE = UUID("07ea70ab-73b1-4310-985a-6cdaf674371a")
@@ -53,12 +56,15 @@ def parse_course(data):
     return name, data["description"], topics
 
 
-async def restore(courses):
+async def restore(courses, teacher_account, student_account):
     require_development()
     async with AsyncSessionLocal() as db:
-        await seed_auth(db)
-        teacher = await get_user_by_account(db, ACCOUNT_TEACHER.account_id)
-        student = await get_user_by_account(db, ACCOUNT_STUDENT.account_id)
+        teacher = await get_user_by_account(db, teacher_account)
+        student = await get_user_by_account(db, student_account)
+        if teacher is None or student is None:
+            raise ValueError(
+                "請先建立師生帳號，或用 --teacher 和 --student 指定既有帳號"
+            )
         if teacher.role != ACCOUNT_TEACHER.role or student.role != ACCOUNT_STUDENT.role:
             raise ValueError("測試帳號角色不符")
         model = await effective_default_model(db, teacher.id)
@@ -116,12 +122,20 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("file", type=Path)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--teacher", default=ACCOUNT_TEACHER.account_id)
+    parser.add_argument("--student", default=ACCOUNT_STUDENT.account_id)
     args = parser.parse_args()
-    courses = load(args.file)
+    try:
+        courses = load(args.file)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        parser.error(str(exc))
     if args.check:
         for name, _, topics in courses.values():
             print(name, len(topics), "題")
             for request in topics.values():
                 print(request.setup.topic)
     else:
-        asyncio.run(restore(courses))
+        try:
+            asyncio.run(restore(courses, args.teacher, args.student))
+        except ValueError as exc:
+            parser.error(str(exc))
