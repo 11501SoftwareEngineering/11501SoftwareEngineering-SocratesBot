@@ -79,7 +79,7 @@ const BUBBLES = [
 /* 全螢幕：整個視窗都是舞台 */
 .stage.full {
   width: 100%;
-  height: 100dvh;
+  height: 100%;
   aspect-ratio: auto;
 }
 .stage-bg {

@@ -227,3 +227,16 @@
     background-position: -100% 0;
   }
 }
+
+/* iOS 加入主畫面後，頁面會延伸到狀態列後面：用底色蓋住，捲動的內容才不會和時間疊在一起。
+   只限螢幕，免得色條印在匯出的 PDF 上 */
+@media screen {
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 30;
+    height: env(safe-area-inset-top);
+    background: hsl(var(--primary));
+  }
+}
