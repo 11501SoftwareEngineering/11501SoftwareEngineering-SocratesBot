@@ -972,6 +972,9 @@ export default {
     publish: 'まとめを公開',
     withdrawFailed: '取り下げられませんでした。しばらくしてからお試しください。',
     discussion: {
+      open: 'AIと相談',
+      openLabel: 'AIとの相談を開く',
+      closeLabel: 'AIとの相談を閉じる',
       title: 'AIとグループ分けを相談',
       intro:
         '今のグループ分けに納得できませんか？考えをAIに伝えてください。新しい分け方がまとまったら「この方針で再分類」を押すと、新しい下書きが作られます。',

@@ -947,6 +947,9 @@ export default {
     publish: '发布摘要',
     withdrawFailed: '撤回失败，请稍后再试',
     discussion: {
+      open: 'AI 讨论',
+      openLabel: '打开 AI 讨论',
+      closeLabel: '收起 AI 讨论',
       title: '与 AI 讨论分类',
       intro:
         '对目前的分组不满意吗？跟 AI 说说你的想法。讨论出新的分类方式后，按「依此重新分类」就会产生新的草稿。',

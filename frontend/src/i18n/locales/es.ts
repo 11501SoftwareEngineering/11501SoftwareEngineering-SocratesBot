@@ -986,6 +986,9 @@ export default {
     publish: 'Publicar resumen',
     withdrawFailed: 'No se pudo retirar. Inténtalo más tarde.',
     discussion: {
+      open: 'Hablar con la IA',
+      openLabel: 'Abrir la conversación con la IA',
+      closeLabel: 'Cerrar la conversación con la IA',
       title: 'Comentar los grupos con la IA',
       intro:
         '¿No te convencen los grupos actuales? Cuéntale a la IA lo que piensas. Cuando acuerden una nueva forma de agrupar, pulsa “Reagrupar así” para crear un nuevo borrador.',

@@ -997,6 +997,9 @@ export default {
     publish: 'Zusammenfassung veröffentlichen',
     withdrawFailed: 'Zurückziehen fehlgeschlagen. Bitte später erneut versuchen.',
     discussion: {
+      open: 'KI-Gespräch',
+      openLabel: 'KI-Gespräch öffnen',
+      closeLabel: 'KI-Gespräch schließen',
       title: 'Gruppierung mit der KI besprechen',
       intro:
         'Sie sind mit den aktuellen Gruppen nicht zufrieden? Erklären Sie der KI Ihre Sicht. Sobald eine neue Einteilung feststeht, klicken Sie auf „So neu gruppieren“, um einen neuen Entwurf zu erstellen.',

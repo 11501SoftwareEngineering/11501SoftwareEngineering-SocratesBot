@@ -16,9 +16,9 @@ import AppBanner from '@/components/common/AppBanner.vue'
  * 重新整理中內容留在畫面上但不能改，完成時顯示通知。
  * 課程建立者沒有 API 金鑰時仍可以結束對話，但報告和摘要會產生失敗：結束前先警告，失敗後提示設定金鑰再重試。
  * 摘要相關的 API 後端只允許老師，所以整理摘要的按鈕只給老師。
- * 摘要審閱旁邊的「與 AI 討論分類」（#307）也只給老師：討論完按「依此重新分類」＝ 帶 guidance 重新整理摘要。
+ * 編輯時的「與 AI 討論分類」（#307）也只給老師，可以收起（大螢幕在右邊，小螢幕從下方滑出）：討論完按「依此重新分類」＝ 帶 guidance 重新整理摘要。
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
@@ -39,6 +39,7 @@ import PageTitle from '@/components/common/PageTitle.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import TabNav from '@/components/common/TabNav.vue'
 import {
+  ChatIcon,
   CloseRingIcon,
   DoughnutIcon,
   EditIcon,
@@ -365,17 +366,31 @@ const generateLabel = computed(() =>
       ? t('perspective.endAndGenerate')
       : t('perspective.retryPrepare'),
 )
-/**
- * 與 AI 討論分類：只給老師，摘要階段、有草稿或正在重新整理時顯示。
- * 唯讀時只是藏起來，回到編輯時對話還在
- */
+/** 與 AI 討論分類：只給老師，在編輯畫面顯示。唯讀或收起時只是藏起來，對話和打到一半的字都還在 */
 const hasDiscussion = computed(
-  () =>
-    isTeacher.value &&
-    summary.data.value?.topic_status === 'summary' &&
-    (!!latest.value || preparing.value),
+  () => isTeacher.value && summary.data.value?.topic_status === 'summary' && !!latest.value,
 )
-const showDiscussion = computed(() => hasDiscussion.value && !readVersion.value)
+// 跟學生對話頁的查詢小幫手一樣：大螢幕預設打開，小螢幕預設收起
+const discussionOpen = ref(
+  typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 1024px)').matches,
+)
+const showDiscussion = computed(
+  () => hasDiscussion.value && !readVersion.value && discussionOpen.value,
+)
+const discussionPanel =
+  useTemplateRef<InstanceType<typeof SummaryDiscussionPanel>>('discussionPanel')
+// 藏起來時不能捲動：打開後才捲到最新一則
+watch(
+  showDiscussion,
+  (shown) => {
+    if (shown) discussionPanel.value?.showLatest()
+  },
+  { flush: 'post' },
+)
+function closeDiscussion() {
+  discussionOpen.value = false
+  document.getElementById('summary-discussion-toggle')?.focus()
+}
 
 const closeDescription = computed(() =>
   keyMissing.value
@@ -491,9 +506,7 @@ const closeDescription = computed(() =>
       <!-- 用 v-show：切到學生報告再回來，還沒儲存的文字和 AI 討論都還在 -->
       <div
         v-show="tab === 'summary'"
-        :class="
-          showDiscussion && 'grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]'
-        "
+        :class="showDiscussion && 'items-start gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_380px]'"
       >
         <QueryState
           :loading="summary.isPending.value"
@@ -547,6 +560,22 @@ const closeDescription = computed(() =>
               <template #version>
                 <SummaryVersionSelect v-model="selectedVersion" v-bind="versionProps" />
               </template>
+              <template v-if="hasDiscussion" #actions>
+                <Button
+                  id="summary-discussion-toggle"
+                  variant="secondary"
+                  :title="
+                    discussionOpen
+                      ? t('perspective.discussion.closeLabel')
+                      : t('perspective.discussion.openLabel')
+                  "
+                  :aria-expanded="discussionOpen"
+                  aria-controls="summary-discussion"
+                  @click="discussionOpen = !discussionOpen"
+                >
+                  <ChatIcon /> {{ t('perspective.discussion.open') }}
+                </Button>
+              </template>
             </SummaryReviewTab>
           </div>
           <ComingSoon
@@ -562,17 +591,24 @@ const closeDescription = computed(() =>
             }}
           </ComingSoon>
         </QueryState>
-        <SummaryDiscussionPanel
+        <aside
           v-if="hasDiscussion"
           v-show="showDiscussion"
-          :key="discussionKey"
-          class="lg:sticky lg:top-4"
-          :topic-id="topicId"
-          :preparing="preparing"
-          :failed="prepareFailed"
-          :regrouping="generate.isPending.value"
-          @regroup="regenerate"
-        />
+          id="summary-discussion"
+          class="fixed inset-x-0 bottom-0 z-30 flex h-[70dvh] flex-col p-2 pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:h-[680px] lg:max-h-[calc(100dvh-2rem)] lg:p-0"
+        >
+          <SummaryDiscussionPanel
+            :key="discussionKey"
+            ref="discussionPanel"
+            class="h-full"
+            :topic-id="topicId"
+            :preparing="preparing"
+            :failed="prepareFailed"
+            :regrouping="generate.isPending.value"
+            @regroup="regenerate"
+            @close="closeDiscussion"
+          />
+        </aside>
       </div>
       <QueryState
         v-if="tab === 'reports'"

@@ -113,7 +113,16 @@ async function poll() {
   await flushPromises()
 }
 
+/** jsdom 沒有 matchMedia；預設用大螢幕 */
+const setScreen = (wide: boolean) =>
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: wide && query.includes('min-width: 1024px'),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+
 beforeEach(() => {
+  setScreen(true)
   vi.useFakeTimers()
   processing = 0
   stored = {}
@@ -129,6 +138,7 @@ afterEach(() => {
   wrapper.unmount()
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 function mockGenerate() {
@@ -207,8 +217,7 @@ function publishedWithDraft() {
     summary: summaryOf(2, '草稿內容'),
   }
 }
-const discussionVisible = () =>
-  (wrapper.getComponent(SummaryDiscussionPanel).element as HTMLElement).style.display !== 'none'
+const discussionVisible = () => wrapper.getComponent(SummaryDiscussionPanel).isVisible()
 
 describe('發布後先唯讀', () => {
   it('先看到學生看到的版本；按「編輯」才打開草稿和 AI 討論', async () => {
@@ -633,5 +642,59 @@ describe('查看以前的版本', () => {
     await open('/c1/t1?version=1')
     expect(wrapper.text()).toContain('第三版內容')
     expect(wrapper.text()).not.toContain('第一版內容')
+  })
+})
+
+describe('AI 討論可以收起', () => {
+  const toggle = () => wrapper.find('#summary-discussion-toggle')
+
+  it('收起再打開：對話和打到一半的字都還在；焦點回到開關', async () => {
+    vi.spyOn(summariesApi, 'discuss').mockResolvedValue({
+      reply: '可以把兩組合併',
+      regroup_instruction: null,
+      version: 1,
+    })
+    await open()
+    expect(discussionVisible()).toBe(true)
+    expect(toggle().attributes('aria-expanded')).toBe('true')
+    const input = () => wrapper.getComponent(SummaryDiscussionPanel).get('textarea')
+    await input().setValue('為什麼分開？')
+    await input().trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    await input().setValue('打到一半')
+
+    await wrapper.get('[aria-label="收起 AI 討論"]').trigger('click')
+    expect(discussionVisible()).toBe(false)
+    expect(toggle().attributes('aria-expanded')).toBe('false')
+    expect(document.activeElement?.id).toBe('summary-discussion-toggle')
+
+    await toggle().trigger('click')
+    expect(discussionVisible()).toBe(true)
+    expect(wrapper.getComponent(SummaryDiscussionPanel).text()).toContain('可以把兩組合併')
+    expect(input().element.value).toBe('打到一半')
+  })
+
+  it('收起時重新分類照樣完成並通知', async () => {
+    mockGenerate()
+    await open()
+    await regroup()
+    await toggle().trigger('click')
+    server = { ...server, summary: summaryOf(1, '第二份草稿'), preparation_status: 'ready' }
+    await poll()
+    expect(discussionVisible()).toBe(false)
+    expect(wrapper.text()).toContain('新的草稿已經產生好了')
+    expect(wrapper.find('textarea').element.value).toBe('第二份草稿')
+  })
+
+  it('小螢幕預設收起；看發布的版本時沒有開關', async () => {
+    setScreen(false)
+    publishedWithDraft()
+    await open()
+    expect(toggle().exists()).toBe(false)
+    await click('編輯')
+    expect(toggle().isVisible()).toBe(true)
+    expect(discussionVisible()).toBe(false)
+    await toggle().trigger('click')
+    expect(discussionVisible()).toBe(true)
   })
 })

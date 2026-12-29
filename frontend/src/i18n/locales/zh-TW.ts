@@ -953,6 +953,9 @@ export default {
     publish: '發布摘要',
     withdrawFailed: '撤回失敗，請稍後再試',
     discussion: {
+      open: 'AI 討論',
+      openLabel: '打開 AI 討論',
+      closeLabel: '收起 AI 討論',
       title: '與 AI 討論分類',
       intro:
         '對目前的分組不滿意嗎？跟 AI 說說你的想法。討論出新的分類方式後，按「依此重新分類」就會產生新的草稿。',
