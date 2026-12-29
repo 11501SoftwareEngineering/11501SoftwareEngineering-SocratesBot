@@ -103,19 +103,26 @@ def test_demo_pack_is_opt_in_and_runs_last() -> None:
     assert resolve_packs("demo,course_graph,auth") == ("auth", "course_graph", "demo")
 
 
-def test_seeded_opening_translation_is_found_without_ai() -> None:
+@pytest.mark.parametrize("language", ["en", "es"])
+def test_seeded_opening_translation_is_found_without_ai(language: str) -> None:
     topic = Topic(
         opening_message="你好", content_language="zh-TW", model_id="openai/gpt-6-luna"
     )
-    key = opening_cache_key(topic, "en")
+    key = opening_cache_key(topic, language)
     session = SimpleNamespace(generation_meta={key: "Hello"})
 
-    text = asyncio.run(translated_opening(None, session, topic, "你好", "en"))
+    text = asyncio.run(translated_opening(None, session, topic, "你好", language))
 
     assert text == "Hello"
 
 
-def test_seeded_report_translation_is_found_without_ai() -> None:
+@pytest.mark.parametrize("language", sorted(c.TRANSLATIONS))
+def test_every_translated_text_has_each_language(language: str) -> None:
+    assert c.TRANSLATIONS[language].keys() == c.ENGLISH.keys()
+
+
+@pytest.mark.parametrize("language", ["en", "es"])
+def test_seeded_report_translation_is_found_without_ai(language: str) -> None:
     body = {"viewpoint_summary": "我覺得不行"}
     source = {
         "model_id": "openai/gpt-6-luna",
@@ -125,11 +132,11 @@ def test_seeded_report_translation_is_found_without_ai() -> None:
     attempt = SimpleNamespace(
         generation_meta={
             "report_source": source,
-            report_cache_key(body, source, "en"): texts,
+            report_cache_key(body, source, language): texts,
         }
     )
 
-    result = asyncio.run(translated_report(None, attempt, None, body, "en"))
+    result = asyncio.run(translated_report(None, attempt, None, body, language))
 
     assert texts
     assert result == {"viewpoint_summary": "No"}
@@ -155,7 +162,7 @@ def test_steps_mention_every_replay() -> None:
         (283, ["導魷：", "回應挑戰：尚未完成"]),
         (298, ["失敗（output_truncated）", "導魷："]),
         (303, ["是什麼讓你覺得不行", "請先針對目前的問題回答"]),
-        (323, ["回覆語言：zh-TW", "回覆語言：en"]),
+        (323, ["回覆語言：zh-TW", "回覆語言：en", "回覆語言：es"]),
         (353, ["被截斷", "上限 6750 tokens", "導魷："]),
         (355, ["畫面：正在分析", "畫面：正在想下一個問題\n", "收到一段："]),
         (420, ["西班牙文：No hay evidencia"]),

@@ -48,7 +48,7 @@ make -C backend demo RESET=1           # 展示完把資料還原
 | `demo-s03` | 張博宇 | 對話只剩 1 回合；另有一份回合用完的報告 |
 | `demo-s04` | 陳怡君 | 報告產生失敗，可以重試 |
 | `demo-s05` | 林子晴 | 還沒開始對話；另有一份沒有作答的報告 |
-| `demo-en` | Emma Clark | 偏好語言是英文，開場訊息和報告已有英文翻譯 |
+| `demo-en` | Emma Clark | 偏好語言是英文，開場訊息和報告已有英文和西班牙文翻譯 |
 | `demo-new` | 鄭心怡 | 還沒加入課程 |
 | `demo-left` | 周柏翰 | 退出過課程，可以再用課程代碼加入 |
 | `demo-blocked` | 謝宜蓁 | 在黑名單中，不能用課程代碼加入 |
@@ -260,7 +260,7 @@ make -C backend demo RESET=1           # 展示完把資料還原
 
 - 帳號：`demo-en`
 - 網址：<http://localhost:5173/student/courses>
-- 步驟：英文介面的產品名稱是 Squicrates，中文介面是「問導魷」。
+- 步驟：英文和西班牙文介面的產品名稱是 Squicrates，中文介面是「問導魷」。
 
 ### [PR 367](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/367) feat(observability): analyze failed requests with AI and reproduce them locally
 
@@ -291,7 +291,7 @@ make -C backend demo RESET=1           # 展示完把資料還原
 
 - 帳號：`demo-en`
 - 網址：<http://localhost:5173/student/courses/00000000-0000-4000-8000-0000000d0001/sessions/00000000-0000-4000-8000-0000000d0122/result/personal>
-- 步驟：報告內容顯示成英文，學生說過的話維持原文。譯文已經存好，不需要 AI。
+- 步驟：報告內容顯示成英文，學生說過的話維持原文。把語言切換成 Español，會改成西班牙文。這兩種譯文已經存好，不需要 AI。
 
 ### [PR 355](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/355) feat: AI 回覆改成邊生成邊顯示，等待時顯示步驟、光掃動畫與秒數
 
@@ -330,7 +330,7 @@ make -C backend demo RESET=1           # 展示完把資料還原
 
 - 帳號：`demo-en`
 - 網址：<http://localhost:5173/student/courses/00000000-0000-4000-8000-0000000d0001/topics/00000000-0000-4000-8000-0000000d0012>
-- 步驟：老師寫的中文開場訊息會顯示成英文。譯文已經存好，不需要 AI。
+- 步驟：老師寫的中文開場訊息會顯示成英文。把語言切換成 Español，會改成西班牙文。這兩種譯文已經存好，不需要 AI。
 
 ### [PR 340](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/340) style(frontend): 登入、註冊頁的魷魚 logo 拿掉米白底
 
@@ -408,7 +408,7 @@ make -C backend demo RESET=1           # 展示完把資料還原
 - 帳號：`demo-en`
 - 網址：<http://localhost:5173/student/courses/00000000-0000-4000-8000-0000000d0001/topics/00000000-0000-4000-8000-0000000d0012>
 - 還需要：有效的 OpenRouter API key（課程老師在「AI 用量與金鑰」頁加入）
-- 步驟：活動是中文，但 Emma 的語言是英文。送出回答後，導魷會用英文回覆。沒有 API key 時，執行 make -C backend demo-replay PR=323 可以看對話重播。
+- 步驟：活動是中文，但 Emma 的語言是英文。送出回答後，導魷會用英文回覆，切換成 Español 後改用西班牙文。沒有 API key 時，執行 make -C backend demo-replay PR=323 可以看對話重播。
 
 ### [PR 322](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/322) fix(backend): remove leaked identifier (#217)
 
@@ -812,7 +812,7 @@ make -C backend demo RESET=1           # 展示完把資料還原
 
 - 帳號：`demo-en`
 - 網址：<http://localhost:5173/student/courses>
-- 步驟：這個帳號的語言偏好是英文，登入後介面是英文。用右上角的語言選單可以切換並儲存。
+- 步驟：這個帳號的語言偏好是英文，登入後介面是英文。用右上角的語言選單可以切換並儲存，例如改成西班牙文（Español）。
 
 ### [PR 106](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/106) fix: adjust the response of `/auth/login and /user/me` to include `SUPERADMIN` (#100)
 

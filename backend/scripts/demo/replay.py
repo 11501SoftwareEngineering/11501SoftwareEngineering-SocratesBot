@@ -386,6 +386,13 @@ async def _student_language() -> None:
             "After a hundred essays a teacher is tired and grades unevenly. "
             "Is that still fairer than AI?",
         ),
+        (
+            "學生的語言是西班牙文，活動仍是中文：",
+            "es",
+            c.SPANISH[ARGUMENT.reason],
+            "Después de cien redacciones, un docente está cansado y califica de forma "
+            "irregular. ¿Sigue siendo más justo que la IA?",
+        ),
     ):
         print(label)
         model = ScriptedModel(

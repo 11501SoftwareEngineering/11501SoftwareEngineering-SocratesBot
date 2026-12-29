@@ -71,7 +71,7 @@ ACCOUNT_NOTES = {
     STUDENT_3.account_id: "對話只剩 1 回合；另有一份回合用完的報告",
     STUDENT_4.account_id: "報告產生失敗，可以重試",
     STUDENT_5.account_id: "還沒開始對話；另有一份沒有作答的報告",
-    ENGLISH_STUDENT.account_id: "偏好語言是英文，開場訊息和報告已有英文翻譯",
+    ENGLISH_STUDENT.account_id: "偏好語言是英文，開場訊息和報告已有英文和西班牙文翻譯",
     NEW_STUDENT.account_id: "還沒加入課程",
     LEFT_STUDENT.account_id: "退出過課程，可以再用課程代碼加入",
     BLOCKED_STUDENT.account_id: "在黑名單中，不能用課程代碼加入",
@@ -255,7 +255,7 @@ ASK_REASON = "你說了自己的立場。可以再說說為什麼會這樣想嗎
 ASK_RESPONSE = "想過這個情況之後，你原本的想法要修改，還是可以繼續堅持？為什麼？"
 CLOSING = "你把立場、理由和遇到的挑戰都說清楚了。還有想補充的地方嗎？"
 
-# --- 英文翻譯（demo-en 不用呼叫 AI 就能看到翻譯後的畫面） ---
+# --- 英文和西班牙文翻譯（demo-en 不用呼叫 AI 就能看到翻譯後的畫面） ---
 ENGLISH = {
     ESSAY_OPENING: "The school plans to let AI grade essays first, with teachers "
     "checking only some of them. Do you think this is acceptable? Start with your position.",
@@ -272,6 +272,24 @@ ENGLISH = {
     ESSAY_TEACHER_DECIDES.question: "If the teacher always accepts the AI's grade, is it "
     "still the teacher's decision?",
 }
+SPANISH = {
+    ESSAY_OPENING: "La escuela quiere que la IA califique primero las redacciones y que "
+    "los docentes revisen solo una parte. ¿Te parece aceptable? Empieza por tu postura.",
+    ESSAY_TEACHER_DECIDES.position: "Creo que no. La IA puede leer primero las "
+    "redacciones, pero la nota final debe decidirla el docente.",
+    ESSAY_TEACHER_DECIDES.reason: "Cuando un estudiante no está de acuerdo con su nota, "
+    "alguien tiene que explicar por qué perdió puntos. La IA no puede decir por qué juzgó así.",
+    ESSAY_TEACHER_DECIDES.challenge: "Es verdad que un docente cansado puede ser menos "
+    "justo, así que no podemos decir que los docentes siempre acierten más.",
+    ESSAY_TEACHER_DECIDES.response: "Lo corrijo: la IA califica primero y se vuelven a leer "
+    "las redacciones en las que el docente discrepa mucho, pero el docente sigue "
+    "explicando la nota y siendo responsable.",
+    ESSAY_TEACHER_DECIDES.focus: "Distingue entre tener criterios uniformes y tener a "
+    "alguien responsable de explicar, y sostiene que la justicia necesita ambas cosas.",
+    ESSAY_TEACHER_DECIDES.question: "Si el docente siempre acepta la nota de la IA, "
+    "¿sigue siendo una decisión del docente?",
+}
+TRANSLATIONS = {"en": ENGLISH, "es": SPANISH}
 
 # --- 全班摘要 ---
 SUMMARY_GUIDANCE = "請把「有條件贊成」的兩種想法合併成一組，並說明彼此的差異。"

@@ -117,7 +117,7 @@ prs:
     title: "feat(backend): add preference language update (#6)"
     account: "demo-en"
     page: "/student/courses"
-    steps: "這個帳號的語言偏好是英文，登入後介面是英文。用右上角的語言選單可以切換並儲存。"
+    steps: "這個帳號的語言偏好是英文，登入後介面是英文。用右上角的語言選單可以切換並儲存，例如改成西班牙文（Español）。"
     checks:
       - {get: "/users/me", status: 200, has: ["\"en\""]}
   - pr: 113
@@ -634,7 +634,7 @@ prs:
     account: "demo-en"
     page: "/student/courses/{course}/topics/{open}"
     needs: ["ai"]
-    steps: "活動是中文，但 Emma 的語言是英文。送出回答後，導魷會用英文回覆。沒有 API key 時，執行 make -C backend demo-replay PR=323 可以看對話重播。"
+    steps: "活動是中文，但 Emma 的語言是英文。送出回答後，導魷會用英文回覆，切換成 Español 後改用西班牙文。沒有 API key 時，執行 make -C backend demo-replay PR=323 可以看對話重播。"
     checks:
       - {get: "/users/me", status: 200, has: ["\"en\""]}
   - pr: 324
@@ -721,7 +721,7 @@ prs:
     title: "fix(ai): translate opening messages and share cached translations"
     account: "demo-en"
     page: "/student/courses/{course}/topics/{open}"
-    steps: "老師寫的中文開場訊息會顯示成英文。譯文已經存好，不需要 AI。"
+    steps: "老師寫的中文開場訊息會顯示成英文。把語言切換成 Español，會改成西班牙文。這兩種譯文已經存好，不需要 AI。"
     checks:
       - {get: "/sessions/{s_en}/messages", status: 200, has: ["The school plans to let AI grade"]}
       - {get: "/sessions/{s_en}/messages?original=true", status: 200, has: ["學校打算讓 AI"]}
@@ -760,7 +760,7 @@ prs:
     title: "fix(ai): translate personal reports"
     account: "demo-en"
     page: "/student/courses/{course}/sessions/{r_en}/result/personal"
-    steps: "報告內容顯示成英文，學生說過的話維持原文。譯文已經存好，不需要 AI。"
+    steps: "報告內容顯示成英文，學生說過的話維持原文。把語言切換成 Español，會改成西班牙文。這兩種譯文已經存好，不需要 AI。"
     checks:
       - {get: "/sessions/{r_en}/report", status: 200, has: ["someone has to explain why points were lost", "我覺得不行"]}
       - {get: "/sessions/{r_en}/report?original=true", status: 200, lacks: ["someone has to explain why points were lost"]}
@@ -799,7 +799,7 @@ prs:
     title: "fix: 外語介面和 API 文件的名稱改成 Squicrates"
     account: "demo-en"
     page: "/student/courses"
-    steps: "英文介面的產品名稱是 Squicrates，中文介面是「問導魷」。"
+    steps: "英文和西班牙文介面的產品名稱是 Squicrates，中文介面是「問導魷」。"
     checks:
       - {get: "http://localhost:8000/openapi.json", status: 200, has: ["Squicrates"]}
   - pr: 372

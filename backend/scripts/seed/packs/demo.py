@@ -369,13 +369,15 @@ async def _dialogue(
     started: datetime,
     ending_reason: str | None = None,
     awaiting_end_consent: bool = False,
-    english_opening: bool = False,
+    translated: bool = False,
 ) -> tuple[Session, list[DialogueMessage]]:
     completed = ending_reason == "goal_reached"
     ended = started + timedelta(minutes=3 * len(exchanges) + 1)
     meta: dict = {} if progress is None else {"progress": progress}
-    if english_opening:
-        meta[opening_cache_key(topic, "en")] = c.ENGLISH[topic.opening_message or ""]
+    if translated:
+        for language, texts in c.TRANSLATIONS.items():
+            key = opening_cache_key(topic, language)
+            meta[key] = texts[topic.opening_message or ""]
     session = Session(
         id=session_id,
         topic_id=topic.id,
@@ -438,7 +440,7 @@ async def _open_dialogues(
         c.ENGLISH_STUDENT,
         c.ESSAY_AI_DECIDES,
         0,
-        english_opening=True,
+        translated=True,
     )
     await add(
         c.SESSION_FAILED_REPORT,
@@ -504,7 +506,7 @@ async def _report(
     messages: list[DialogueMessage],
     argument: c.Argument | None,
     turns: int,
-    english: bool = False,
+    translated: bool = False,
 ) -> ReportAttempt:
     progress = (session.generation_meta or {}).get("progress")
     source = source_snapshot(session, topic, messages, progress)
@@ -527,11 +529,12 @@ async def _report(
         "prompt_stage": prompt.stage.value,
         "prompt_version": prompt.version,
     }
-    if english:
-        meta[report_cache_key(body, source, "en")] = {
-            f"s{index}": _english(text)
-            for index, text in enumerate(text_slots(body).values())
-        }
+    if translated:
+        for language, texts in c.TRANSLATIONS.items():
+            meta[report_cache_key(body, source, language)] = {
+                f"s{index}": _translate(text, texts)
+                for index, text in enumerate(text_slots(body).values())
+            }
     finished = session.ended_at or session.started_at
     attempt = ReportAttempt(
         id=report_id,
@@ -547,9 +550,9 @@ async def _report(
     return attempt
 
 
-def _english(text: str) -> str:
+def _translate(text: str, texts: dict[str, str]) -> str:
     """Joined fields (position, then reason) are translated part by part."""
-    return "\n\n".join(c.ENGLISH[part] for part in text.split("\n\n"))
+    return "\n\n".join(texts[part] for part in text.split("\n\n"))
 
 
 def _digest(values: list, *, sort_keys: bool) -> str:
@@ -557,7 +560,7 @@ def _digest(values: list, *, sort_keys: bool) -> str:
 
 
 # These two keys mirror opening_translation.py and report_translation.py. If the
-# app changes its key, `make demo-check` fails on the English demo.
+# app changes its key, `make demo-check` fails on the translated demo.
 def opening_cache_key(topic: Topic, language: str) -> str:
     version = prompt_for(PromptStage.OPENING_TRANSLATION).version
     source = topic.opening_message
@@ -723,7 +726,7 @@ async def _published_summary(
     )
     reports = []
     for index, (session_id, account, argument, turns, reason) in enumerate(plans):
-        english = account is c.ENGLISH_STUDENT
+        translated = account is c.ENGLISH_STUDENT
         exchanges = [] if argument is None else exchanges_of(argument, turns)
         if reason == "turn_limit" and argument is not None:
             # Off-topic turns use up the cap without adding evidence.
@@ -738,7 +741,7 @@ async def _published_summary(
             progress=None if argument is None else progress_of(argument, turns),
             started=now - timedelta(days=9, hours=index),
             ending_reason=reason,
-            english_opening=english,
+            translated=translated,
         )
         reports.append(
             await _report(
@@ -749,7 +752,7 @@ async def _published_summary(
                 messages=messages,
                 argument=argument,
                 turns=turns,
-                english=english,
+                translated=translated,
             )
         )
     arguments = [
