@@ -4,6 +4,9 @@ export type Env = {
 	NEW_VM: string;
 };
 
+// Not a binding: the switch page keeps only OLD_VM and NEW_VM when it changes ACTIVE_VM.
+const TEMP_HOST = "squicrates-temp.tsou.me";
+
 const MAINTENANCE_PAGE = `<!doctype html>
 <html lang="zh-Hant">
 	<head>
@@ -31,6 +34,7 @@ export default {
 		const url = new URL(request.url);
 		if (env.ACTIVE_VM === "OLD_VM") url.host = env.OLD_VM;
 		else if (env.ACTIVE_VM === "NEW_VM") url.host = env.NEW_VM;
+		else if (env.ACTIVE_VM === "TEMP_VM") url.host = TEMP_HOST;
 		else return maintenance(url.pathname);
 		return fetch(new Request(url, request));
 	},

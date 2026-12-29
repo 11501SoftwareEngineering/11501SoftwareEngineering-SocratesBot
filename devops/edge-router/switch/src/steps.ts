@@ -164,7 +164,7 @@ export class Steps {
 			await this.#deps.route(target, by);
 		} catch (error) {
 			console.error("route failed", error);
-			this.#notifier.raise("route", "無法更改流量方向", `Cloudflare API 失敗：${error}`);
+			this.#notifier.raise("route", "無法更改流量方向", `${error}`);
 			return false;
 		}
 		this.#notifier.clear("route");
