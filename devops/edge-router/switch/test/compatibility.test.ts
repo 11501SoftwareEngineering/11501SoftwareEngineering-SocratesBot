@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { statusPage } from "../src/pages.ts";
 import { viewOf } from "../src/view.ts";
 import { Simulation } from "./simulation.ts";
 
@@ -11,7 +12,8 @@ async function versions(oldVm: string, newVm: string) {
 	return sim;
 }
 const begin = (sim: Simulation, force = false) => sim.controller.begin("alice", force);
-const passed = (to: string) => ({ to, upgrade: "", downgrade: "" });
+const passed = (to: string, live = false) => ({ to, live, upgrade: "", downgrade: "" });
+const view = (sim: Simulation) => viewOf(sim.controller.state, sim.now);
 
 test("a VM whose backend cannot start never stops the running one", async () => {
 	const sim = await versions("a", "a");
@@ -27,7 +29,7 @@ test("a VM whose backend cannot start never stops the running one", async () => 
 test("switching to newer code waits for a successful migration rehearsal", async () => {
 	const sim = await versions("a", "b");
 	assert.match(await begin(sim), /還在試跑 migration/);
-	sim.vms.NEW_VM.rehearsal = { to: "a", upgrade: "bad column", downgrade: "" };
+	sim.vms.NEW_VM.rehearsal = { ...passed("a"), upgrade: "bad column" };
 	await sim.run(1);
 	assert.match(await begin(sim), /bad column/);
 	sim.vms.NEW_VM.rehearsal = passed("a");
@@ -39,10 +41,10 @@ test("switching to newer code waits for a successful migration rehearsal", async
 
 test("warns before the switch when there will be no way back", async () => {
 	const sim = await versions("a", "b");
-	sim.vms.NEW_VM.rehearsal = { to: "a", upgrade: "", downgrade: "cannot downgrade" };
+	sim.vms.NEW_VM.rehearsal = { ...passed("a"), downgrade: "cannot downgrade" };
 	await sim.run(1);
-	assert.match(viewOf(sim.controller.state, sim.now).returnWarning, /cannot downgrade/);
-	assert.equal(viewOf(sim.controller.state, sim.now).blocked, "");
+	assert.match(view(sim).returnWarning, /cannot downgrade/);
+	assert.equal(view(sim).blocked, "");
 });
 
 test("switching back to older code needs a successful downgrade rehearsal", async () => {
@@ -50,13 +52,36 @@ test("switching back to older code needs a successful downgrade rehearsal", asyn
 	sim.vms.NEW_VM.backupTooNew = true;
 	await sim.run(1);
 	assert.match(await begin(sim), /還在試跑資料庫降版/);
-	sim.vms.OLD_VM.rehearsal = passed("something else");
+	sim.vms.OLD_VM.rehearsal = passed("something else", true);
 	await sim.run(1);
 	assert.match(await begin(sim), /還在試跑資料庫降版/);
 	sim.vms.OLD_VM.rehearsal = passed("a");
 	await sim.run(1);
+	assert.match(await begin(sim), /還在試跑資料庫降版/, "a rehearsal from before the switch");
+	sim.vms.OLD_VM.rehearsal = { ...passed("a", true), downgrade: "duplicate key" };
+	await sim.run(1);
+	assert.match(await begin(sim), /duplicate key/);
+	sim.vms.OLD_VM.rehearsal = passed("a", true);
+	await sim.run(1);
 	const command = await sim.controller.report("OLD_VM", sim.vms.OLD_VM.report());
 	assert.equal(command.revision, "a");
+	assert.equal(command.active, true);
+	assert.equal(await begin(sim), "");
+	await sim.run(6);
+	assert.equal(sim.route, "NEW_VM");
+});
+
+test("can switch back while the backend of the newer version is down", async () => {
+	const sim = await versions("b", "a");
+	sim.vms.NEW_VM.backupTooNew = true;
+	sim.vms.OLD_VM.backend = false;
+	await sim.run(16);
+	assert.match(await begin(sim), /超過 3 分鐘沒有新備份/);
+	assert.match(await begin(sim, true), /重新啟動舊 VM 的 backend/);
+	sim.vms.OLD_VM.rehearsal = passed("a", true);
+	await sim.run(1);
+	const page = String(await statusPage(view(sim), { name: "alice", owner: false }));
+	assert.match(page, /href="\/admin\/switch"/);
 	assert.equal(await begin(sim), "");
 	await sim.run(6);
 	assert.equal(sim.route, "NEW_VM");

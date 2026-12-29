@@ -46,9 +46,8 @@ class Host:
     def backup_revision(self) -> str:
         return self._run(str(HERE / "copy.sh"), "backup-revision").strip()
 
-    def rehearse_upgrade(self) -> None:
-        source = "live" if self.backend_running() else "latest"
-        self._run(str(HERE / "copy.sh"), "rehearse-upgrade", source)
+    def rehearse_upgrade(self, live: bool) -> None:
+        self._run(str(HERE / "copy.sh"), "rehearse-upgrade", "live" if live else "latest")
 
     def rehearse_downgrade(self, revision: str) -> None:
         self._run(str(HERE / "copy.sh"), "rehearse-downgrade", revision)

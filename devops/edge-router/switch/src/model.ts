@@ -35,7 +35,7 @@ export type Report = {
 	revision: string;
 	problem: string;
 	backupTooNew: boolean;
-	rehearsal: { to: string; upgrade: string; downgrade: string } | null;
+	rehearsal: { to: string; live: boolean; upgrade: string; downgrade: string } | null;
 };
 export type Command = {
 	action: "serve" | "standby" | "drain" | "take_over";
@@ -43,6 +43,7 @@ export type Command = {
 	sha: string | null;
 	fence: boolean;
 	revision: string;
+	active: boolean;
 };
 
 export type Switch = {

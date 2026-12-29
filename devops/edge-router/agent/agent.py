@@ -40,7 +40,7 @@ class Agent:
         self.last_contact = self.clock()
         self._save(fence=command["fence"])
         self._start_job(lambda: self._apply(command))
-        self.preflight.update(command.get("revision", ""))
+        self.preflight.update(command.get("revision", ""), command.get("active", False))
 
     def _report(self) -> dict:
         return {

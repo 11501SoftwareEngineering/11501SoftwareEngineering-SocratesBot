@@ -29,8 +29,9 @@ function parseBackup(value: unknown): Backup | null {
 const message = (value: unknown): string => (typeof value === "string" ? value.slice(0, 500) : "");
 
 function parseRehearsal(value: unknown): Report["rehearsal"] {
-	const { to, upgrade, downgrade } = (value ?? {}) as Record<string, unknown>;
-	return text(to, ID) ? { to, upgrade: message(upgrade), downgrade: message(downgrade) } : null;
+	const { to, live, upgrade, downgrade } = (value ?? {}) as Record<string, unknown>;
+	if (!text(to, ID)) return null;
+	return { to, live: live === true, upgrade: message(upgrade), downgrade: message(downgrade) };
 }
 
 export function parseReport(body: unknown): Report | null {

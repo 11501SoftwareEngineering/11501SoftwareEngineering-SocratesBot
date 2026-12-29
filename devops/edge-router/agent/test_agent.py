@@ -22,17 +22,9 @@ class FakeHost:
     def disk_percent(self) -> int:
         return 50
 
-    def fingerprint(self) -> str:
-        return "image"
-
-    def revisions(self) -> list[str]:
-        return ["b", "a"]
-
-    def rehearse_upgrade(self) -> None:
-        """Nothing to do."""
-
-    def rehearse_downgrade(self, revision: str) -> None:
-        """Nothing to do."""
+    fingerprint = lambda self: "image"
+    revisions = lambda self: ["b", "a"]
+    rehearse_upgrade = rehearse_downgrade = lambda self, _: None
 
     def _act(self, name: str, running: bool) -> None:
         self.calls.append(name)

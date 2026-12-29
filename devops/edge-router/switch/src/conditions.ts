@@ -1,4 +1,4 @@
-import { migrationBlocker } from "./compatibility.ts";
+import { downgradeReady, migrationBlocker } from "./compatibility.ts";
 import {
 	BACKUP_MAX_AGE_MS,
 	FENCED_MS,
@@ -68,11 +68,12 @@ export function blocker(state: State, now: number, force: boolean): string {
 	if (!report.received && !ownDatabaseIsNewer(state, target))
 		return `${VM_NAMES[target]} 沒有任何備份`;
 	if (force) {
-		return report.backupTooNew && !ownDatabaseIsNewer(state, target)
-			? `${VM_NAMES[target]} 的程式比備份舊，請先更新它（make deploy-standby）`
-			: "";
+		if (!report.backupTooNew || ownDatabaseIsNewer(state, target)) return "";
+		return online(state, now, active)
+			? `${VM_NAMES[target]} 的程式比備份舊，請先重新啟動${VM_NAMES[active]} 的 backend，或處理資料庫降版的問題`
+			: `${VM_NAMES[target]} 的程式比備份舊，請先更新它（make deploy-standby）`;
 	}
 	if (!online(state, now, active)) return `${VM_NAMES[active]} 的代理程式離線，無法取得最後一份備份`;
-	if (!backupIsFresh(state, now, target)) return "超過 3 分鐘沒有新備份";
+	if (!backupIsFresh(state, now, target) && !downgradeReady(state)) return "超過 3 分鐘沒有新備份";
 	return migrationBlocker(state);
 }

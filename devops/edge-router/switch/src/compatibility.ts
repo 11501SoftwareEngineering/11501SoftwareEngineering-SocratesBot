@@ -5,17 +5,27 @@ const rehearsalOf = (state: State, vm: Vm) => {
 	return rehearsal?.to === state.reports[other(vm)]?.revision ? rehearsal : null;
 };
 
+/** The rehearsal on current data. One from before the switch says nothing about newer rows. */
+function downgradeOf(state: State) {
+	const rehearsal = rehearsalOf(state, state.active);
+	return rehearsal?.live ? rehearsal : null;
+}
+
+export function downgradeReady(state: State): boolean {
+	const rehearsal = downgradeOf(state);
+	return rehearsal !== null && !rehearsal.upgrade && !rehearsal.downgrade;
+}
+
 /** Why the target cannot use the database that the running VM would hand over. */
 export function migrationBlocker(state: State): string {
 	const { active } = state;
 	const target = other(active);
 	const [from, to] = [state.reports[active]?.revision, state.reports[target]?.revision];
-	if (!from || !to || from === to) return "";
+	if (!from || !to || from === to || downgradeReady(state)) return "";
 	if (state.reports[target]?.backupTooNew) {
-		const rehearsal = rehearsalOf(state, active);
+		const rehearsal = downgradeOf(state);
 		if (!rehearsal) return `${VM_NAMES[active]} 還在試跑資料庫降版，完成後才能切換`;
-		const error = rehearsal.upgrade || rehearsal.downgrade;
-		return error ? `資料庫無法降回${VM_NAMES[target]} 的版本：${error}` : "";
+		return `資料庫無法降回${VM_NAMES[target]} 的版本：${rehearsal.upgrade || rehearsal.downgrade}`;
 	}
 	const rehearsal = rehearsalOf(state, target);
 	if (!rehearsal) return `${VM_NAMES[target]} 還在試跑 migration，完成後才能切換`;

@@ -19,7 +19,7 @@ class Preflight:
         self.backup_too_new = False
         self.rehearsal: dict | None = None
         self.checked: tuple[str, float] | None = None
-        self.rehearsed: tuple[str, str, float] | None = None
+        self.rehearsed: tuple[str, str, bool, float] | None = None
         self.thread: threading.Thread | None = None
 
     def report(self) -> dict:
@@ -36,13 +36,13 @@ class Preflight:
             raise RuntimeError("還沒檢查完 migration 版本")
         return revision if revision in self.known[1:] else None
 
-    def update(self, other_revision: str) -> None:
+    def update(self, other_revision: str, active: bool) -> None:
         if self.thread and self.thread.is_alive():
             return
-        self.thread = threading.Thread(target=self._run, args=(other_revision,), daemon=True)
+        self.thread = threading.Thread(target=self._run, args=(other_revision, active), daemon=True)
         self.thread.start()
 
-    def _run(self, other_revision: str) -> None:
+    def _run(self, other_revision: str, active: bool) -> None:
         try:
             self._check()
             if self.problem:
@@ -54,7 +54,7 @@ class Preflight:
                 )
                 self.backup = received
             if self.older(other_revision):
-                self._rehearse(self.checked[0], other_revision)
+                self._rehearse(self.checked[0], other_revision, active)
             else:
                 self.rehearsal = self.rehearsed = None
         except Exception as error:
@@ -75,19 +75,22 @@ class Preflight:
             print(f"backend 設定檢查失敗：{error}", flush=True)
         self.checked = (fingerprint, self.clock())
 
-    def _rehearse(self, fingerprint: str, target: str) -> None:
+    def _rehearse(self, fingerprint: str, target: str, active: bool) -> None:
         usable = self.backup and not self.backup_too_new
-        if not usable and not self.host.backend_running():
+        if not usable and not active:
             return
-        if self.rehearsed and self.rehearsed[:2] == (fingerprint, target):
-            failed = self.rehearsal and (self.rehearsal["upgrade"] or self.rehearsal["downgrade"])
-            if not failed or self.clock() - self.rehearsed[2] < RETRY_SECONDS:
+        key = (fingerprint, target, active)
+        if self.rehearsed and self.rehearsed[:3] == key:
+            failed = self.rehearsal["upgrade"] or self.rehearsal["downgrade"]
+            # New rows on the running VM can break a downgrade that used to pass.
+            repeat = active or failed
+            if not repeat or self.clock() - self.rehearsed[3] < RETRY_SECONDS:
                 return
         else:
             self.rehearsal = None
-        result = {"to": target, "upgrade": "", "downgrade": ""}
+        result = {"to": target, "live": active, "upgrade": "", "downgrade": ""}
         for name, action in (
-            ("upgrade", self.host.rehearse_upgrade),
+            ("upgrade", lambda: self.host.rehearse_upgrade(active)),
             ("downgrade", lambda: self.host.rehearse_downgrade(target)),
         ):
             try:
@@ -97,4 +100,4 @@ class Preflight:
                 print(f"migration 試跑失敗（{name}）：{error}", flush=True)
                 break
         self.rehearsal = result
-        self.rehearsed = (fingerprint, target, self.clock())
+        self.rehearsed = (*key, self.clock())

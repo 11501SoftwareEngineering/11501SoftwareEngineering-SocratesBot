@@ -77,8 +77,9 @@ const switchCard = (view: View) => html`<section class="card">
 	<h2>切換主機</h2>
 	<p class="muted">上次切換：${view.last}</p>
 	${
-		view.forceBlocked
-			? html`<p>目前不能切換：${view.forceBlocked}。</p>`
+		view.blocked && view.forceBlocked
+			? html`<p>目前不能切換：${view.blocked}。</p>
+				${view.forceBlocked === view.blocked ? "" : html`<p>也不能強制切換：${view.forceBlocked}。</p>`}`
 			: html`${view.blocked ? html`<p>目前不能正常切換：${view.blocked}。</p>` : ""}
 				<div><a class="button" href="/admin/switch">切換到${view.target}</a></div>`
 	}
