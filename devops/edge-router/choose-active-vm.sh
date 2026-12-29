@@ -30,6 +30,6 @@ OLD_VM | NEW_VM)
 esac
 
 if [[ -n "${host:-}" ]]; then
-	curl -fsS --max-time 10 --retry 3 -o /dev/null "https://${host}/api/v1/health" || fail "${requested} is not healthy, traffic was not moved"
+	"$(dirname "$0")/check-url.sh" "https://${host}/api/v1/health" || fail "${requested} is not healthy, traffic was not moved"
 fi
 echo "ACTIVE_VM=${requested}"

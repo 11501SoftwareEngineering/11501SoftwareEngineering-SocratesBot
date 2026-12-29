@@ -7,14 +7,14 @@ cat >"$work/curl" <<'SH'
 #!/usr/bin/env bash
 case "${!#}" in
 *api.cloudflare.com*) [[ "$LIVE" != error ]] && echo "{\"result\":{\"bindings\":[{\"name\":\"ACTIVE_VM\",\"text\":\"$LIVE\"}]}}" ;;
-*) [[ " $UP " == *" ${!#} "* ]] ;;
+*) if [[ " $UP " == *" ${!#} "* ]]; then echo status=200; else echo status=502; fi ;;
 esac
 SH
 chmod +x "$work/curl"
 
 check() { # <name> <live value> <healthy host> <requested> <expected value, empty when it must fail>
 	local actual
-	actual="$(PATH="$work:$PATH" LIVE="$2" UP="https://$3/api/v1/health" CLOUDFLARE_API_TOKEN=x CLOUDFLARE_ACCOUNT_ID=y \
+	actual="$(PATH="$work:$PATH" LIVE="$2" UP="https://$3/api/v1/health" CLOUDFLARE_API_TOKEN=x CLOUDFLARE_ACCOUNT_ID=y DELAY=0 \
 		./choose-active-vm.sh "$4" 2>/dev/null)" || actual=""
 	[[ "$actual" = "${5:+ACTIVE_VM=$5}" ]] || { echo "FAILED - $1: got '$actual'" >&2; exit 1; }
 	echo "ok - $1"
