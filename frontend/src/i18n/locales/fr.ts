@@ -13,6 +13,8 @@ export default {
     saving: 'Enregistrement…',
     add: 'Ajouter',
     edit: 'Modifier',
+    markdownSource: 'Édition en texte brut',
+    richEditor: 'Édition Markdown',
     delete: 'Supprimer',
     remove: 'Retirer',
     processing: 'Traitement…',
@@ -120,6 +122,8 @@ export default {
       invalidLanguage: 'Paramètre de langue invalide',
       csrf: 'Problème avec votre session. Reconnectez-vous.',
       adminRequired: 'Réservé aux administrateurs',
+      aiCreditsInsufficient:
+        'Le crédit IA est épuisé. Vérifiez que votre clé API dispose encore de crédit, puis réessayez.',
       teacherRequired: 'Réservé aux enseignants',
       studentRequired: 'Réservé aux élèves',
       instructorRequired: 'Vous n’enseignez pas dans ce cours',
@@ -479,6 +483,7 @@ export default {
       },
       reasons: {
         http: 'HTTP {code}',
+        insufficientCredits: 'Crédit épuisé (HTTP 402)',
         timeout: 'Délai dépassé',
         transport_error: 'Échec de connexion',
         cancelled: 'Interrompu',
@@ -916,6 +921,8 @@ export default {
     reportsTab: 'Rapports des élèves',
     summaryError: 'Impossible de charger la synthèse de la classe',
     reportsError: 'Impossible de charger les rapports des élèves',
+    taNoAccess:
+      'Les assistants ne peuvent pas consulter la synthèse de la classe ni les rapports des élèves.',
     noSummaryTitle: 'Pas encore de synthèse de la classe',
     searchReports: 'Rechercher un élève ou un point de vue',
     clearTag: 'Effacer l’étiquette',

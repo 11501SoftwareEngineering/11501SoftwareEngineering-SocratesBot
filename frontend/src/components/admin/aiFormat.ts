@@ -37,6 +37,8 @@ const KNOWN_REASONS = [
 /** 失敗原因代碼 → 文字；http_429 → 「HTTP 429」；不認得的代碼原樣顯示 */
 export function errorReasonLabel(reason: string | null | undefined) {
   if (!reason) return ''
+  // 402 是供應商額度用完；管理員不論是哪一把 key 都要看得出來
+  if (reason === 'http_402') return translate('adminConsole.ai.reasons.insufficientCredits')
   const http = /^http_(\d{3})$/.exec(reason)
   if (http) return translate('adminConsole.ai.reasons.http', { code: http[1] })
   if ((KNOWN_REASONS as readonly string[]).includes(reason))

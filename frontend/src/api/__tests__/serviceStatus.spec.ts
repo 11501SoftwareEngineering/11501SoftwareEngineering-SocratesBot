@@ -30,6 +30,11 @@ describe('isMaintenanceResponse', () => {
     expect(isMaintenanceResponse(500, { detail: 'maintenance' })).toBe(false)
     expect(isMaintenanceResponse(undefined, null)).toBe(false)
   })
+
+  it('treats a 502 with a backend JSON detail as an application error', () => {
+    expect(isMaintenanceResponse(502, { detail: 'Model call failed' })).toBe(false)
+    expect(isMaintenanceResponse(502, { detail: '' })).toBe(false)
+  })
 })
 
 describe('apiClient 攔截器', () => {
@@ -41,6 +46,11 @@ describe('apiClient 攔截器', () => {
   it('收到 502 會顯示系統更新中', async () => {
     await request(502, '')
     expect(maintenance.value).toBe(true)
+  })
+
+  it('does not show maintenance for a 502 carrying a backend detail', async () => {
+    await request(502, { detail: 'Model call failed' })
+    expect(maintenance.value).toBe(false)
   })
 
   it('其他 503（例如健康檢查異常）不會', async () => {

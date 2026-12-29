@@ -27,6 +27,7 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import { CloseRingIcon, TimeIcon, UploadCircleIcon } from '@/components/icons'
 import GroupCard from '@/components/report/GroupCard.vue'
 import SummaryDetails from '@/components/report/SummaryDetails.vue'
+import MarkdownText from '@/components/common/MarkdownText.vue'
 import SummaryOverview from '@/components/report/SummaryOverview.vue'
 import { Button } from '@/components/ui/button'
 import { getApiErrorMessage } from '@/lib/utils'
@@ -202,12 +203,13 @@ const date = computed(() =>
         <LongTextField
           v-if="canEdit"
           v-model="overview"
+          markdown
           :maxlength="limit"
           :label="t('report.summary')"
           :rows="3"
           :error="overview.length > limit ? t('errors.maxChars', { max: limit }) : ''"
         />
-        <p v-else class="text-body text-foreground">{{ summary.overview }}</p>
+        <MarkdownText v-else :text="summary.overview" class="text-body text-foreground" />
         <div v-if="canEdit && dirty" class="flex items-center gap-3">
           <Button variant="secondary" :disabled="busy || invalid" @click="save.mutate()">{{
             t('perspective.saveChanges')
@@ -223,9 +225,11 @@ const date = computed(() =>
       :class="[cardClass, 'p-5']"
     >
       <h2 v-if="!canEdit" class="font-heading text-h2-title">{{ t('report.viewpointSummary') }}</h2>
-      <p v-if="!canEdit" class="text-body-lg text-muted-foreground">
-        {{ summary.viewpoint_summary }}
-      </p>
+      <MarkdownText
+        v-if="!canEdit"
+        :text="summary.viewpoint_summary"
+        class="text-body-lg text-muted-foreground"
+      />
       <LongTextField
         v-if="canEdit"
         v-model="text"

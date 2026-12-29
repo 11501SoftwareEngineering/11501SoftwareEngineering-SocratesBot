@@ -569,6 +569,8 @@ watchEffect((onCleanup) => {
   right: var(--story-log);
 }
 .story-full {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
   background: #030c12;
 }
 .story-title {

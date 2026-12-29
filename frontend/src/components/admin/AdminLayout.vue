@@ -115,7 +115,7 @@ watch(isWide, (wide) => {
         <DialogOverlay class="fixed inset-0 z-50 bg-black/30 lg:hidden" />
         <DialogContent
           :aria-describedby="undefined"
-          class="fixed inset-y-0 left-0 z-50 flex w-[260px] max-w-[85vw] flex-col gap-2 bg-card p-4 shadow-elevated outline-none lg:hidden"
+          class="fixed inset-y-0 left-0 z-50 flex w-[260px] max-w-[85vw] flex-col gap-2 bg-card p-4 pt-[max(1rem,env(safe-area-inset-top))] shadow-elevated outline-none lg:hidden"
         >
           <div class="flex items-center justify-end">
             <!-- 標題只給螢幕報讀器，畫面上不顯示 -->

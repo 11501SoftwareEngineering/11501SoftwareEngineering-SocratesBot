@@ -390,6 +390,7 @@ const breadcrumbs = computed(() => [
                 v-model="taAccount"
                 :placeholder="t('course.accountPlaceholder')"
                 autocomplete="off"
+                autocapitalize="none"
                 class="h-9 flex-1 rounded-2xl bg-card"
                 :aria-invalid="!!taError"
               />

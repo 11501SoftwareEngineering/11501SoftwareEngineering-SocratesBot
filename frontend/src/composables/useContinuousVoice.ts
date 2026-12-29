@@ -102,6 +102,7 @@ export function useContinuousVoice(options: {
     if (active.value || !canListen.value) return
     // 學生自己按喇叭在聽朗讀時按麥克風：先停掉，免得收到導魷的聲音
     tts.stop()
+    tts.unlock()
     active.value = true
     quietSince = Date.now()
     listen()

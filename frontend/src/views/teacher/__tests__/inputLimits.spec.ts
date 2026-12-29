@@ -1,4 +1,5 @@
 import AppCheckbox from '@/components/common/AppCheckbox.vue'
+import LongTextField from '@/components/form/LongTextField.vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { VueQueryPlugin } from '@tanstack/vue-query'
@@ -87,11 +88,15 @@ describe('teacher input limits', () => {
         [key]: '文'.repeat(8001),
       }
       await wrapper.setProps({ data: { ...data, summary } })
-      const fields = wrapper.findAll('textarea')
-      expect(fields.map((f) => f.element.maxLength)).toEqual([8000, 8000, 8000, 8000])
+      const fields = wrapper.findAllComponents(LongTextField)
+      expect(fields.map((f) => f.props('maxlength'))).toEqual([8000, 8000, 8000, 8000])
       const field = fields[key === 'overview' ? 0 : 1]!
+      const setField = async (value: string) => {
+        field.vm.$emit('update:modelValue', value)
+        await flushPromises()
+      }
       const checkbox = wrapper.getComponent(AppCheckbox)
-      expect(field.element.value).toBe(summary[key])
+      expect(field.props('modelValue')).toBe(summary[key])
       expect(checkbox.props('modelValue')).toBe(true)
       expect(checkbox.props('disabled')).toBe(true)
       expect(button('發布摘要').element.disabled).toBe(true)
@@ -103,7 +108,7 @@ describe('teacher input limits', () => {
       expect(edit).not.toHaveBeenCalled()
 
       for (const value of ['字'.repeat(8001), '   ']) {
-        await field.setValue(value)
+        await setField(value)
         expect(button('儲存修改').element.disabled).toBe(true)
         expect(checkbox.props('disabled')).toBe(true)
         await button('儲存修改').trigger('click')
@@ -113,10 +118,10 @@ describe('teacher input limits', () => {
         expect(review).not.toHaveBeenCalled()
       }
       await button('還原').trigger('click')
-      expect(field.element.value).toBe(summary[key])
+      expect(field.props('modelValue')).toBe(summary[key])
       const valid = '字'.repeat(8000)
       const payload = { overview: 'Overview', viewpoint_summary: 'View', [key]: valid }
-      await field.setValue(valid)
+      await setField(valid)
       expect(button('發布摘要').element.disabled).toBe(true)
       await button('儲存修改').trigger('click')
       await flushPromises()
@@ -144,9 +149,10 @@ describe('teacher input limits', () => {
       limitations: ['Limit'],
     }
     await wrapper.setProps({ data: { ...data, summary: { ...summary, summary_id: 's2' } } })
-    const [, , reasons, questions] = wrapper.findAll('textarea')
-    await reasons!.setValue('Keep\n')
-    await questions!.setValue('')
+    const [, , reasons, questions] = wrapper.findAllComponents(LongTextField)
+    reasons!.vm.$emit('update:modelValue', 'Keep\n')
+    questions!.vm.$emit('update:modelValue', '')
+    await flushPromises()
     await button('儲存修改').trigger('click')
     await flushPromises()
     expect(edit).toHaveBeenCalledWith('t', {
@@ -158,9 +164,9 @@ describe('teacher input limits', () => {
     })
   })
 
-  it('renders the summary read-only without edit permission', () => {
+  it('renders the summary read-only without edit permission', async () => {
     const { wrapper } = mountReview(false)
-    expect(wrapper.text()).toContain('Overview')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Overview'))
     expect(wrapper.text()).toContain('View')
     expect(wrapper.find('textarea,button,input').exists()).toBe(false)
   })

@@ -163,6 +163,8 @@ version: 0.2
 | `edit_summary` | 在 `summary` 階段重新產生及修訂摘要草稿；不能審閱、發布或撤回 |
 | `view_members` | 在課程列表看到學生人數（`student_count`）；不能移除學生或管理助教。課程成員名單 API 已對所有成員開放，不需此權限 |
 
+> 注意：目前全班摘要與報告的端點（`/reports`、`/summary` 系列、`/summary/discuss`、重試報告）都只允許全域老師且為課程 instructor，助教即使有 `view_reports` 或 `edit_summary` 也不能呼叫，前端對助教顯示說明、不發出這些請求。上表的 `view_reports`、`edit_summary` 是保留給日後開放助教時使用；開放前需同時調整後端的路由與服務層檢查，並更新各端點的權限說明。
+
 ### 取得課程成員名單
 - 功能說明: 取得課程的老師、助教及學生名單，可用 `role` 參數篩選
 - 呼叫方式: GET /courses/{courseId}/members?role={role}
@@ -891,6 +893,8 @@ Inconclusive reports retain the full report structure, with `evidence_status=ins
 各階段優先使用題目已儲存的模型；未設定時使用 `OPENROUTER_DEFAULT_MODEL`，包含 validity、status、planning、context/catch-up、個人報告與班級摘要。Stage1 generate 的明確模型選擇仍只影響該次產生，需 Save/Publish 才儲存。報告來源快照與摘要請求保留非機密模型資訊；重試已捕捉的請求不改用其他模型。
 
 課程的 AI 一律使用課程擁有者自己的 key，伺服器的 `OPENROUTER_API_KEYS` 不會代付；助教／學生觸發不改變付費者。沒有 key 時，需要模型的 API 回 409 `Teacher API key is not configured`，背景的報告與摘要則標為 `failed`；已完成的內容仍可讀取。憑證不寫入報告、來源快照或摘要 JSON。伺服器憑證可設定 key 輪替池，老師 key 不會改用伺服器額度；沒有新增前端欄位或端點。完整順序圖見 [AI backend contract](AI_BACKEND_CONTRACT.md#model-and-credential-routing-combined-chunk0708)。
+
+額度不足（供應商回 402）的文案只分對象：付費的是老師自己的 key 時，同步的題目 AI 設定（產生、修訂、開場白、建立）與摘要討論回 `502` 且 `detail` 為 `AI credits insufficient`，只有該老師本人會看到「額度不足」；學生、助教、伺服器 key 一律是一般的暫時無法使用文案。管理員在 `/admin/ai` 的事件列表看到「額度不足（HTTP 402）」。背景產生的摘要與報告失敗不另外區分原因。
 
 
 ## Stage3 原生整合與報告就緒條件

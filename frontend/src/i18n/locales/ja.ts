@@ -13,6 +13,8 @@ export default {
     saving: '保存中…',
     add: '追加',
     edit: '編集',
+    markdownSource: 'プレーンテキスト編集',
+    richEditor: 'Markdown 編集',
     delete: '削除',
     remove: '外す',
     processing: '処理中…',
@@ -119,6 +121,8 @@ export default {
       invalidLanguage: '言語の設定が正しくありません',
       csrf: 'ログイン状態に問題があります。もう一度ログインしてください。',
       adminRequired: '管理者のみ利用できます',
+      aiCreditsInsufficient:
+        'AI の残高が不足しています。API キーの残高を確認してから、もう一度お試しください。',
       teacherRequired: '教師のみ利用できます',
       studentRequired: '生徒のみ利用できます',
       instructorRequired: 'このコースの担当教師ではありません',
@@ -474,6 +478,7 @@ export default {
       },
       reasons: {
         http: 'HTTP {code}',
+        insufficientCredits: '残高不足（HTTP 402）',
         timeout: 'タイムアウト',
         transport_error: '接続失敗',
         cancelled: '中断',
@@ -904,6 +909,7 @@ export default {
     reportsTab: '生徒レポート',
     summaryError: 'クラスのまとめを取得できませんでした',
     reportsError: '生徒レポートを取得できませんでした',
+    taNoAccess: '助手はクラス全体のまとめと生徒レポートを見ることができません。',
     noSummaryTitle: 'クラスのまとめはまだありません',
     searchReports: '生徒または考えを検索',
     clearTag: 'タグをクリア',

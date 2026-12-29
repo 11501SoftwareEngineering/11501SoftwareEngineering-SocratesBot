@@ -490,7 +490,7 @@ function lookupSelection() {
           v-if="sessionId"
           v-show="lookupOpen && !immersiveActive"
           id="chat-lookup"
-          class="fixed inset-x-0 bottom-0 z-30 flex h-[70dvh] flex-col p-2 lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:h-[calc(100dvh-9rem)] lg:w-[360px] lg:shrink-0 lg:p-0"
+          class="fixed inset-x-0 bottom-0 z-30 flex h-[70dvh] flex-col p-2 pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:h-[calc(100dvh-9rem)] lg:w-[360px] lg:shrink-0 lg:p-0"
         >
           <LookupPanel
             ref="lookupPanel"
@@ -550,7 +550,7 @@ function lookupSelection() {
       @confirm="finishEarly.mutate()"
     />
 
-    <div class="sticky bottom-0 z-10">
+    <div class="sticky bottom-0 z-10 bg-background pb-[env(safe-area-inset-bottom)]">
       <div v-if="sendError || speech.errorMessage.value" class="bg-background px-4 pt-2">
         <AppBanner type="error">{{ sendError || speech.errorMessage.value }}</AppBanner>
       </div>

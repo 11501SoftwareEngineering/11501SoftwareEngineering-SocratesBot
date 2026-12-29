@@ -13,6 +13,8 @@ export default {
     saving: 'Wird gespeichert…',
     add: 'Hinzufügen',
     edit: 'Bearbeiten',
+    markdownSource: 'Nur-Text-Bearbeitung',
+    richEditor: 'Markdown-Bearbeitung',
     delete: 'Löschen',
     remove: 'Entfernen',
     processing: 'Wird verarbeitet…',
@@ -121,6 +123,8 @@ export default {
       invalidLanguage: 'Ungültige Spracheinstellung',
       csrf: 'Problem mit Ihrer Sitzung. Bitte erneut anmelden.',
       adminRequired: 'Nur für Administratoren',
+      aiCreditsInsufficient:
+        'Das KI-Guthaben reicht nicht aus. Prüfen Sie, ob Ihr API-Schlüssel noch Guthaben hat, und versuchen Sie es dann erneut.',
       teacherRequired: 'Nur für Lehrkräfte',
       studentRequired: 'Nur für Schüler/innen',
       instructorRequired: 'Sie unterrichten diesen Kurs nicht',
@@ -485,6 +489,7 @@ export default {
       },
       reasons: {
         http: 'HTTP {code}',
+        insufficientCredits: 'Guthaben aufgebraucht (HTTP 402)',
         timeout: 'Zeitüberschreitung',
         transport_error: 'Verbindung fehlgeschlagen',
         cancelled: 'Abgebrochen',
@@ -927,6 +932,8 @@ export default {
     reportsTab: 'Berichte der Schüler/innen',
     summaryError: 'Klassenzusammenfassung konnte nicht geladen werden',
     reportsError: 'Berichte der Schüler/innen konnten nicht geladen werden',
+    taNoAccess:
+      'Assistenzkräfte können die Klassenzusammenfassung und die Schülerberichte nicht einsehen.',
     noSummaryTitle: 'Noch keine Klassenzusammenfassung',
     searchReports: 'Schüler/innen oder Sichtweisen suchen',
     clearTag: 'Tag entfernen',

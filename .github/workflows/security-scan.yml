@@ -42,6 +42,10 @@ jobs:
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+          # extract-zip (through @bubblewrap/core in android/) has no patched version.
+          # Bubblewrap only unzips a JDK or Android SDK it has to download; release CI
+          # installs both ahead of time. Remove when Bubblewrap stops depending on extract-zip.
+          allow-ghsas: GHSA-jmr9-qjv8-65gv,GHSA-7pqw-9j4j-h8q3
 
   semgrep:
     name: Semgrep

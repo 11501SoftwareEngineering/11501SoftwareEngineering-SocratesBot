@@ -11,6 +11,7 @@ import ComingSoon from '@/components/common/ComingSoon.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import GroupCard from '@/components/report/GroupCard.vue'
 import SummaryDetails from '@/components/report/SummaryDetails.vue'
+import MarkdownText from '@/components/common/MarkdownText.vue'
 import SummaryOverview from '@/components/report/SummaryOverview.vue'
 import { useI18n } from 'vue-i18n'
 
@@ -62,7 +63,7 @@ const meta = computed(() => {
         <h2 class="font-heading text-h2-title text-foreground">
           {{ t('report.viewpointSummary') }}
         </h2>
-        <p class="whitespace-pre-line text-body-lg text-foreground">{{ data.viewpoint_summary }}</p>
+        <MarkdownText :text="data.viewpoint_summary" class="text-body-lg text-foreground" />
       </section>
       <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
         <GroupCard

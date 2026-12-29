@@ -1,0 +1,129 @@
+{
+  "courses": [
+    {
+      "id": "school",
+      "course": "校園議題",
+      "description": "我們將會討論一些校園議題",
+      "topics": [
+        {
+          "id": "bullying",
+          "setup": {
+            "age_band": "16-18",
+            "max_turns": 10,
+            "topic": "校園霸凌與旁觀者責任",
+            "core_question": "一所高中有學生在班級群組中反覆嘲笑同學，當事人沒有公開求助，部分同學認為只是玩笑。旁觀者應該在什麼情況下介入？",
+            "inquiry_focus": "比較私下關心、公開制止和向老師求助的效果。",
+            "background_info": "群組訊息可能被轉傳，當事人也可能擔心報復。",
+            "exclusions": "避免重述侮辱內容或辨識真實同學。",
+            "opening_message": "你看到班級群組裡有人反覆嘲笑同學。你會先做什麼？"
+          }
+        },
+        {
+          "id": "boundary",
+          "setup": {
+            "age_band": "16-18",
+            "max_turns": 10,
+            "topic": "師生戀與權力界線",
+            "core_question": "一名高中生對任課教師產生戀愛感情，教師也可能有相同感受。即使雙方自認出於自願，教師應如何維持專業界線？",
+            "inquiry_focus": "討論評分權、拒絕的自由與教師的保護責任。",
+            "background_info": "教師掌握評量與推薦機會，學生可能擔心拒絕的後果。",
+            "exclusions": "不描述親密情節，不要求學生透露個人經歷。",
+            "opening_message": "如果教師能決定學生的成績，這會如何影響雙方自由表達意願的能力？"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ethics",
+      "course": "道德與標準",
+      "description": "我們會再課堂中討論人們的道德與標準",
+      "topics": [
+        {
+          "id": "trolley",
+          "setup": {
+            "age_band": "16-18",
+            "max_turns": 10,
+            "topic": "電車難題與道德抉擇",
+            "core_question": "一輛失控電車正沿著軌道駛向前方，軌道上有五名無法及時離開的人。你站在轉轍器旁，能讓電車改道，但另一條軌道上有一人。你會拉下拉桿嗎？",
+            "inquiry_focus": "比較減少傷亡與主動造成傷害的責任。",
+            "background_info": "沒有時間警告任何人，電車無法煞車。",
+            "exclusions": "避免血腥描述。",
+            "opening_message": "你能拉下拉桿救五人，但會使另一人陷入危險。你的選擇是什麼？"
+          }
+        },
+        {
+          "id": "war",
+          "setup": {
+            "age_band": "16-18",
+            "max_turns": 10,
+            "topic": "戰爭決策與正當性",
+            "core_question": "某國遭受武裝攻擊後，政府正考慮是否以軍事行動阻止後續傷害。何種條件下採取行動才有正當性？",
+            "inquiry_focus": "比較威脅的迫切性、證據可信度、談判可能性與平民風險。",
+            "background_info": "政府尚未確定下一次攻擊是否即將發生。",
+            "exclusions": "不討論戰術或武器操作，避免仇恨言論。",
+            "opening_message": "政府認為可能再受攻擊，但證據仍不完整。你會要求政府先確認什麼？"
+          }
+        },
+        {
+          "id": "buttons",
+          "setup": {
+            "age_band": "16-18",
+            "max_turns": 10,
+            "topic": "群體生存與按鈕抉擇",
+            "core_question": "一群人必須同時在紅、藍兩個按鈕中選一個。若超過半數選藍，所有人都安全，否則只有選紅的人安全。你會怎麼選？",
+            "inquiry_focus": "探究個人安全、集體利益與對他人的信任。",
+            "background_info": "此版假設所有人知道規則，投票前無法溝通。",
+            "exclusions": "避免血腥描述與責怪個人。",
+            "opening_message": "你不知道其他人會按哪個按鈕。你會依據什麼做決定？"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ai",
+      "course": "AI 與社會",
+      "description": "討論生成式 AI 對學習、創作與遊戲產業的影響。",
+      "topics": [
+        {
+          "id": "learning",
+          "setup": {
+            "age_band": "16-18",
+            "max_turns": 15,
+            "topic": "學生使用 AI 作為學習輔助工具",
+            "core_question": "學校應該允許學生在學習中使用 AI 輔助工具嗎？",
+            "inquiry_focus": "比較理解概念、獨立分析、使用揭露與評量公平。",
+            "background_info": "學生可用 AI 解釋概念或整理資料，教師希望確認學生能獨立完成分析。",
+            "exclusions": "不要求提供帳號或真實作業。",
+            "opening_message": "如果 AI 能解釋難懂的概念，學校應該如何規範學生使用它？"
+          }
+        },
+        {
+          "id": "art",
+          "setup": {
+            "age_band": "16-18",
+            "max_turns": 10,
+            "topic": "AI繪圖與畫師尊重",
+            "core_question": "某校社團準備製作活動海報，成員可以請生成式 AI 產圖，也可以委託畫師或自行繪製。如何兼顧預算與對畫師的尊重？",
+            "inquiry_focus": "比較創作授權、報酬、署名與使用方式的透明度。",
+            "background_info": "社團預算有限，海報將公開展示。",
+            "exclusions": "避免指名模仿特定畫師或公開私人作品。",
+            "opening_message": "社團需要一張海報，你會用什麼標準決定是否使用 AI 產圖？"
+          }
+        },
+        {
+          "id": "games",
+          "setup": {
+            "age_band": "16-18",
+            "max_turns": 10,
+            "topic": "生成式AI與獨立遊戲發展",
+            "core_question": "假設生成式 AI 工具讓更多人能以較低門檻製作遊戲，但也使玩家更難在大量新作品中找到合適的遊戲。這對獨立遊戲發展有利嗎？",
+            "inquiry_focus": "比較創作門檻、作品曝光、品質與市場競爭。",
+            "background_info": "小型團隊的預算和宣傳資源有限。",
+            "exclusions": "避免未經證實的產業數據與個人攻擊。",
+            "opening_message": "若製作遊戲更容易，讓玩家找到作品卻更難，你會如何評估這項改變？"
+          }
+        }
+      ]
+    }
+  ]
+}

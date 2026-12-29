@@ -101,6 +101,7 @@ function submit() {
         v-bind="field"
         :id="field.id"
         autocomplete="off"
+        autocapitalize="none"
         maxlength="64"
       />
     </FormField>

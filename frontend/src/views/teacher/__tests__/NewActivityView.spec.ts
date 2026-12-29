@@ -6,6 +6,7 @@ import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { aiApi } from '@/api/ai'
 import { topicsApi } from '@/api/topics'
+import LongTextField from '@/components/form/LongTextField.vue'
 import zhTW from '@/i18n/locales/zh-TW'
 import NewActivityView from '../NewActivityView.vue'
 
@@ -51,10 +52,11 @@ describe('NewActivityView', () => {
     })
 
     try {
-      const description = wrapper.get('textarea')
-      expect(description.attributes('placeholder')).toContain('請盡量詳細描述活動設定')
-      expect(description.attributes('placeholder')).toContain('電車難題')
-      await description.setValue('  校園午餐的食物浪費  ')
+      const description = wrapper.findComponent(LongTextField)
+      expect(description.props('placeholder')).toContain('請盡量詳細描述活動設定')
+      expect(description.props('placeholder')).toContain('電車難題')
+      description.vm.$emit('update:modelValue', '  校園午餐的食物浪費  ')
+      await flushPromises()
       await wrapper.get('form').trigger('submit')
       await flushPromises()
       expect(create).toHaveBeenCalledWith(

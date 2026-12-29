@@ -1,0 +1,7 @@
+{
+  "name": "squicrates-android-build",
+  "private": true,
+  "dependencies": {
+    "@bubblewrap/cli": "1.28.1"
+  }
+}

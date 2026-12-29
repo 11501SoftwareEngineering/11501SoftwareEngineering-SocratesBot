@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "cc.ntnu.squicrates",
+      "sha256_cert_fingerprints": [
+        "6C:57:F3:43:9F:F7:74:7A:EE:9F:7F:53:D5:1F:C8:F5:32:2B:3D:24:95:14:4B:A6:98:93:47:23:42:1C:6B:4C"
+      ]
+    }
+  }
+]
