@@ -16,6 +16,7 @@ import LongTextField from '@/components/form/LongTextField.vue'
 import { computed, ref, watch } from 'vue'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import {
+  isPreparing,
   groupCode,
   summariesApi,
   summaryKeys,
@@ -79,6 +80,13 @@ watch(
   ],
   revert,
   { immediate: true },
+)
+// 草稿是原地取代，新草稿的文字可能剛好一樣，只有分組不同：整理好了就換掉畫面上的文字
+watch(
+  () => isPreparing(props.data),
+  (preparing) => {
+    if (!preparing && props.data.preparation_status === 'ready') revert()
+  },
 )
 const edits = computed(() => ({
   discussion_questions: edited(questions.value, summary.value.discussion_questions),

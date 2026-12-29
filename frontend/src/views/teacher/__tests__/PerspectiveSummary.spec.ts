@@ -138,6 +138,17 @@ describe('重新整理全班摘要', () => {
     expect(wrapper.find('textarea').element.value).toBe('第二份草稿')
   })
 
+  it('新草稿的文字和原本一樣，也會取代還沒儲存的文字', async () => {
+    mockGenerate()
+    await open()
+    await wrapper.find('textarea').setValue('還沒儲存的文字')
+    await click('重新整理摘要')
+    server = { ...server, preparation_status: 'ready' }
+    await poll()
+    expect(wrapper.text()).toContain('新的草稿已經產生好了')
+    expect(wrapper.find('textarea').element.value).toBe('第一份草稿')
+  })
+
   it('整理失敗：還沒儲存的文字還在，可以繼續改', async () => {
     mockGenerate()
     await open()
