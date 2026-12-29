@@ -35,10 +35,16 @@ test("treats HTTP errors and success: false as failures", async () => {
 });
 
 test("never moves traffic away from the fallback computer", async () => {
-	for (const target of ["NEW_VM", "OLD_VM", "MAINTENANCE"]) {
+	for (const target of ["NEW_VM", "OLD_VM"]) {
 		const request = respond(Response.json({ success: true }), "TEMP_VM");
 		await assert.rejects(setRoute(env, target, "auto"), /temp-off/);
 		assert.equal(request.callCount(), 1);
 		mock.restoreAll();
 	}
+});
+
+test("skips maintenance mode while the fallback computer serves the site", async () => {
+	const request = respond(Response.json({ success: true }), "TEMP_VM");
+	await setRoute(env, "MAINTENANCE", "alice");
+	assert.equal(request.callCount(), 1);
 });

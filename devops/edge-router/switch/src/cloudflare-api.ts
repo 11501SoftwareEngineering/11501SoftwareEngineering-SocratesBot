@@ -17,15 +17,18 @@ async function callSettings(env: ApiEnv, init: RequestInit): Promise<Settings> {
 	return result;
 }
 
-/** Data written on the fallback computer stays there, so only a person may move traffic away. */
-async function refuseWhileOnFallback(env: ApiEnv): Promise<void> {
+async function onFallback(env: ApiEnv): Promise<boolean> {
 	const { bindings } = await callSettings(env, { method: "GET" });
-	if (bindings.find(({ name }) => name === "ACTIVE_VM")?.text !== "TEMP_VM") return;
-	throw new Error("流量在備援電腦上，要在那台電腦執行 make -C devops temp-off 才能移回 VM");
+	return bindings.find(({ name }) => name === "ACTIVE_VM")?.text === "TEMP_VM";
 }
 
+/** Data written on the fallback computer stays there, so only a person may move traffic away. */
 export async function setRoute(env: ApiEnv, target: string, by: string): Promise<void> {
-	await refuseWhileOnFallback(env);
+	if (await onFallback(env)) {
+		// Visitors do not reach the VMs now, so a switch can go on and start the backend.
+		if (target === "MAINTENANCE") return;
+		throw new Error("流量在備援電腦上，要在那台電腦執行 make -C devops temp-off 才能移回 VM");
+	}
 	const change = {
 		bindings: [
 			{ name: "OLD_VM", type: "inherit" },

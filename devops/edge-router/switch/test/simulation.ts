@@ -34,6 +34,10 @@ export class Simulation {
 			route: async (target) => {
 				this.savedWhenRouting.push(this.#saved.phase);
 				if (this.routeFails) throw new Error("HTTP 500");
+				if (this.route === "TEMP_VM") {
+					if (target === "MAINTENANCE") return;
+					throw new Error("on the fallback computer");
+				}
 				this.route = target;
 			},
 			healthy: async (vm) => this.vms[vm].serving,

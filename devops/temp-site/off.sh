@@ -7,7 +7,7 @@ if ! traffic_is_on_a_vm; then
 	if healthy squicrates-new.tsou.me; then target="${target:+both}"; target="${target:-NEW_VM}"; fi
 
 	case "$target" in
-	"") fail "兩台 VM 都沒有恢復，流量維持不變" ;;
+	"") fail "兩台 VM 都沒有恢復，流量維持不變。待命的 VM 已經開機時，先到 https://squicrates-switch.tsou.me 強制切換過去，等它啟動後再執行一次" ;;
 	both)
 		read -rp "兩台 VM 都正常。輸入切換頁顯示的主機（OLD_VM 或 NEW_VM）：" target || true
 		[[ "$target" = OLD_VM || "$target" = NEW_VM ]] || fail "沒有選擇，流量維持不變"
