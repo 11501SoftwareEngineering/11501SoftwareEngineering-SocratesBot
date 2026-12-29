@@ -19,7 +19,7 @@ import AppBanner from '@/components/common/AppBanner.vue'
  * 編輯時的「與 AI 討論分類」（#307）也只給老師，可以收起（大螢幕在右邊，小螢幕從下方滑出）：討論完按「依此重新分類」＝ 帶 guidance 重新整理摘要。
  */
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
-import { useResizeObserver } from '@vueuse/core'
+import { createReusableTemplate, useResizeObserver } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { aiApi, aiKeys } from '@/api/ai'
@@ -129,6 +129,8 @@ const preparing = computed(() => isPreparing(summary.data.value))
 const prepareFailed = computed(() => summary.data.value?.preparation_status === 'failed')
 
 const latest = computed(() => summary.data.value?.summary ?? null)
+/** 整理的進度和結果：還沒有摘要時靠近右上的按鈕，有摘要後在分頁下面、內容的正上方 */
+const [DefineNotices, SummaryNotices] = createReusableTemplate()
 const liveVersion = computed(() => summary.data.value?.published_version ?? null)
 
 // 發布後先唯讀，按「編輯」才能改；只存在畫面上，重新載入就回到唯讀
@@ -454,40 +456,43 @@ const closeDescription = computed(() =>
         {{ questionExpanded ? t('perspective.collapseQuestion') : t('perspective.expandQuestion') }}
       </button>
     </template>
-    <AppBanner v-if="preparing || generate.isPending.value" type="progress" class="mt-4">
-      {{
-        summary.data.value?.summary
-          ? t('perspective.refreshingHint')
-          : t('perspective.generatingHint')
-      }}
-    </AppBanner>
-    <AppBanner v-else-if="refreshDone" type="success" class="mt-4">
-      {{ t('perspective.refreshDone') }}
-      <button
-        v-if="readVersion"
-        type="button"
-        class="rounded font-bold underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        @click="startEdit"
-      >
-        {{ t('perspective.viewDraft') }}
-      </button>
-    </AppBanner>
-    <AppBanner v-if="prepareFailed && !busy" type="error" class="mt-2">
-      {{
-        keyMissing
-          ? t('perspective.prepareNoKey')
-          : latest
-            ? t('perspective.refreshFailed')
-            : t('perspective.prepareFailed')
-      }}
-      <RouterLink
-        v-if="keyMissing && canSetKey"
-        :to="{ name: 'TeacherAiSettings' }"
-        class="font-bold underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >{{ t('setup.apiKeyReminderLink') }}</RouterLink
-      >
-    </AppBanner>
-    <AppBanner v-if="generateError" type="error" class="mt-2">{{ generateError }}</AppBanner>
+    <DefineNotices>
+      <AppBanner v-if="preparing || generate.isPending.value" type="progress" class="mt-4">
+        {{
+          summary.data.value?.summary
+            ? t('perspective.refreshingHint')
+            : t('perspective.generatingHint')
+        }}
+      </AppBanner>
+      <AppBanner v-else-if="refreshDone" type="success" class="mt-4">
+        {{ t('perspective.refreshDone') }}
+        <button
+          v-if="readVersion"
+          type="button"
+          class="rounded font-bold underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          @click="startEdit"
+        >
+          {{ t('perspective.viewDraft') }}
+        </button>
+      </AppBanner>
+      <AppBanner v-if="prepareFailed && !busy" type="error" class="mt-2">
+        {{
+          keyMissing
+            ? t('perspective.prepareNoKey')
+            : latest
+              ? t('perspective.refreshFailed')
+              : t('perspective.prepareFailed')
+        }}
+        <RouterLink
+          v-if="keyMissing && canSetKey"
+          :to="{ name: 'TeacherAiSettings' }"
+          class="font-bold underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >{{ t('setup.apiKeyReminderLink') }}</RouterLink
+        >
+      </AppBanner>
+      <AppBanner v-if="generateError" type="error" class="mt-2">{{ generateError }}</AppBanner>
+    </DefineNotices>
+    <SummaryNotices v-if="!latest" />
 
     <dl class="mt-4 grid grid-cols-3 gap-2 sm:gap-4">
       <StatTile
@@ -500,6 +505,7 @@ const closeDescription = computed(() =>
     </dl>
 
     <TabNav v-model="tab" class="mt-4" :items="tabs" :label="t('perspective.tabs')" />
+    <SummaryNotices v-if="latest" />
 
     <ComingSoon v-if="showTaNotice" class="mt-4" :title="t('perspective.taNoAccess')" />
     <section v-else class="mt-4">

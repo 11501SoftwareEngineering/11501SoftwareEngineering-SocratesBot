@@ -156,6 +156,22 @@ async function regroup() {
 }
 
 describe('依 AI 討論重新整理摘要', () => {
+  it('進度和完成通知在分頁下面、草稿上面，只出現一次', async () => {
+    mockGenerate()
+    await open()
+    const expectBetween = (notice: string) => {
+      const text = wrapper.text()
+      expect(text.split(notice)).toHaveLength(2)
+      expect(text.indexOf(notice)).toBeGreaterThan(text.indexOf('學生報告'))
+      expect(text.indexOf(notice)).toBeLessThan(text.indexOf('全班觀點分布'))
+    }
+    await regroup()
+    expectBetween('AI 正在重新產生全班摘要')
+    server = { ...server, preparation_status: 'ready' }
+    await poll()
+    expectBetween('新的草稿已經產生好了')
+  })
+
   it('整理中草稿留著但不能改；完成後換成新的草稿並通知', async () => {
     const generate = mockGenerate()
     await open()
