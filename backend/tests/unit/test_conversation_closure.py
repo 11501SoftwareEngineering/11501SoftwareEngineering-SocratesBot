@@ -215,7 +215,11 @@ def test_nonparticipants_excluded_but_inconclusive_participants_count():
     assert draft["denominator"] == 1 and draft["ungrouped_report_ids"] == [partial.id]
     all_zero = finalize(no_evidence_output("en"), [zero], "en")
     assert all_zero["denominator"] == 0 and all_zero["ungrouped_report_ids"] == []
-    assert "excluded" in all_zero["viewpoint_summary"]
+    from app.services.summary_text import public_summary, summary_sections
+
+    published = public_summary({**all_zero, **summary_sections(all_zero)})
+    assert any("excluded" in item for item in published["limitations"])
+    assert "excluded" not in published["viewpoint_summary"]
     assert finalize(no_evidence_output("en"), [], "en")["denominator"] == 0
 
 
