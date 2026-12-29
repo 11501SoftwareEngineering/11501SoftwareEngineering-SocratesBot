@@ -727,7 +727,7 @@ version: 0.2
 - 呼叫方式: POST /users/me/ai/model/test
 - 授權: 老師
 - 輸入資料: `model_id`（`作者/模型`，可加 `:free` 等版本，最多 128 字元）
-- 成功回應: HTTP 200，`ok`, `model_id`, `latency_ms`, `reason`, `input_price_usd`, `output_price_usd`（通過時附上每百萬 token 的公開價格，查不到時為 null）。模型不能用也是 200，`ok` 為 false，`reason` 為下列之一：`invalid_key`（key 無效）、`no_credit`（額度不足或達到 key 上限）、`model_not_found`、`unsupported_format`（沒有依格式回答）、`rate_limited`、`timeout`、`provider_error`（其他）
+- 成功回應: HTTP 200，`ok`, `model_id`, `latency_ms`, `reason`, `input_price_usd`, `output_price_usd`（通過時附上每百萬 token 的公開價格，查不到時為 null）。模型不能用也是 200，`ok` 為 false，`reason` 為下列之一：`invalid_key`（key 無效）、`no_credit`（額度不足或達到 key 上限）、`model_not_found`、`unsupported_format`（沒有依要求回答：格式不符、`reply` 空白或 `ready` 不是 true）、`rate_limited`、`timeout`、`provider_error`（其他）
 - 錯誤:
     - `model_id` 格式不正確 (422)
     - 沒有設定 API key (409)

@@ -413,6 +413,8 @@ def test_only_the_model_that_passed_the_test_can_be_saved(
         (_answer("Sure! Here is the JSON"), "unsupported_format"),
         (_answer('{"greeting": "hi"}'), "unsupported_format"),
         (_answer('{"reply": "hi", "ready": "yes"}'), "unsupported_format"),
+        (_answer('{"reply": "hi", "ready": false}'), "unsupported_format"),
+        (_answer('{"reply": " \\n", "ready": true}'), "unsupported_format"),
     ],
 )
 def test_a_failed_test_says_why_and_saves_nothing(

@@ -251,8 +251,11 @@ async def test_model(
             api_key=api_key,
         )
         reply, ready = answer.get("reply"), answer.get("ready")
-        if set(answer) != {"reply", "ready"} or not (
-            isinstance(reply, str) and isinstance(ready, bool)
+        # The right shape is not enough: the model must also do what it was asked.
+        if (
+            set(answer) != {"reply", "ready"}
+            or not (isinstance(reply, str) and reply.strip())
+            or ready is not True
         ):
             raise ModelCallError(200)
     except ModelCallError as exc:
