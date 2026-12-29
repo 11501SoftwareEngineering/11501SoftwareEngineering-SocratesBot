@@ -6,6 +6,7 @@
  *   下：可用報告 XX/XX ｜ 觀點群組 XX（未分類 XX）
  */
 import DonutChart from './DonutChart.vue'
+import MarkdownText from '@/components/common/MarkdownText.vue'
 import { cardClass } from '@/lib/ui'
 import { useI18n } from 'vue-i18n'
 
@@ -34,7 +35,7 @@ defineProps<{
         {{ t('report.distribution') }}
       </h2>
       <slot name="text">
-        <p class="text-body-lg whitespace-pre-line text-muted-foreground">{{ text }}</p>
+        <MarkdownText :text="text ?? ''" class="text-body-lg text-muted-foreground" />
       </slot>
       <p class="text-body text-muted-foreground">{{ meta }}</p>
     </div>

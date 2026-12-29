@@ -13,6 +13,8 @@ export default {
     saving: '保存中…',
     add: '添加',
     edit: '编辑',
+    markdownSource: '纯文本编辑',
+    richEditor: 'Markdown 编辑',
     delete: '删除',
     remove: '移除',
     processing: '处理中…',

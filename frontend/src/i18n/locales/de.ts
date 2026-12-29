@@ -13,6 +13,8 @@ export default {
     saving: 'Wird gespeichert…',
     add: 'Hinzufügen',
     edit: 'Bearbeiten',
+    markdownSource: 'Nur-Text-Bearbeitung',
+    richEditor: 'Markdown-Bearbeitung',
     delete: 'Löschen',
     remove: 'Entfernen',
     processing: 'Wird verarbeitet…',

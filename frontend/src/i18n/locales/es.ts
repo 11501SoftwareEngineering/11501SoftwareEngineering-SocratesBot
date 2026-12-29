@@ -13,6 +13,8 @@ export default {
     saving: 'Guardando…',
     add: 'Añadir',
     edit: 'Editar',
+    markdownSource: 'Edición de texto plano',
+    richEditor: 'Edición de Markdown',
     delete: 'Eliminar',
     remove: 'Quitar',
     processing: 'Procesando…',

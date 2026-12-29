@@ -13,6 +13,8 @@ export default {
     saving: '저장 중…',
     add: '추가',
     edit: '편집',
+    markdownSource: '일반 텍스트 편집',
+    richEditor: 'Markdown 편집',
     delete: '삭제',
     remove: '제외',
     processing: '처리 중…',
