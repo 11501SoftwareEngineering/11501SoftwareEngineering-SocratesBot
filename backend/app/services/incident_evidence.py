@@ -443,6 +443,13 @@ async def collect(
             )
         response.raise_for_status()
         spans = parse_spans(response.json())
+        root = root_span(spans)
+        status = root.attributes.get("http.status_code")
+        # A stream that fails after its 200 is marked on the span instead.
+        if status and int(status) < 400 and root.error is None:
+            raise EvidenceError(
+                f"這個請求沒有失敗（HTTP {status}），只有失敗的請求能產生事件報告"
+            )
         start_ns = min(span.start_ns for span in spans)
         end_ns = max(span.end_ns for span in spans)
         logs = await http.get(
