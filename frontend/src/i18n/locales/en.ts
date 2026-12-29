@@ -119,6 +119,8 @@ export default {
       invalidLanguage: 'Invalid language setting',
       csrf: 'Your login session looks invalid. Please log in again.',
       adminRequired: 'Only admins can use this feature',
+      aiCreditsInsufficient:
+        'AI credits are insufficient. Check that your API key still has credit, then try again.',
       teacherRequired: 'Only teachers can use this feature',
       studentRequired: 'Only students can use this feature',
       instructorRequired: 'You are not the teacher of this course',
@@ -476,6 +478,7 @@ export default {
       },
       reasons: {
         http: 'HTTP {code}',
+        insufficientCredits: 'Out of credit (HTTP 402)',
         timeout: 'Timed out',
         transport_error: 'Connection failed',
         cancelled: 'Interrupted',

@@ -119,6 +119,8 @@ export default {
       invalidLanguage: '언어 설정이 올바르지 않습니다',
       csrf: '로그인 상태에 문제가 있습니다. 다시 로그인해 주세요.',
       adminRequired: '관리자만 사용할 수 있습니다',
+      aiCreditsInsufficient:
+        'AI 크레딧이 부족합니다. API 키에 크레딧이 남아 있는지 확인한 뒤 다시 시도해 주세요.',
       teacherRequired: '교사만 사용할 수 있습니다',
       studentRequired: '학생만 사용할 수 있습니다',
       instructorRequired: '이 강좌의 담당 교사가 아닙니다',
@@ -474,6 +476,7 @@ export default {
       },
       reasons: {
         http: 'HTTP {code}',
+        insufficientCredits: '크레딧 부족 (HTTP 402)',
         timeout: '시간 초과',
         transport_error: '연결 실패',
         cancelled: '중단됨',

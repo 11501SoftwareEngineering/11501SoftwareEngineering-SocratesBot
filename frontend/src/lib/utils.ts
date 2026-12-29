@@ -33,6 +33,8 @@ export function cn(...inputs: ClassValue[]) {
 const API_ERROR_KEYS = new Map<string, string>([
   // 系統更新中（nginx 在後端暫時不在時回 503 maintenance；畫面上方另有橫幅）
   ['maintenance', 'maintenance'],
+  // 只有付費的老師自己會收到這句（後端 CREDITS_EXHAUSTED_DETAIL）；其他人是一般的暫時無法使用
+  ['AI credits insufficient', 'aiCreditsInsufficient'],
   ['Invalid account or password', 'invalidLogin'],
   ['Account already exists', 'accountExists'],
   ['Account name reserved', 'accountReserved'],

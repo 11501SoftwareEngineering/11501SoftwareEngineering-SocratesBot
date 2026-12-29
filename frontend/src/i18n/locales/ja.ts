@@ -119,6 +119,8 @@ export default {
       invalidLanguage: '言語の設定が正しくありません',
       csrf: 'ログイン状態に問題があります。もう一度ログインしてください。',
       adminRequired: '管理者のみ利用できます',
+      aiCreditsInsufficient:
+        'AI の残高が不足しています。API キーの残高を確認してから、もう一度お試しください。',
       teacherRequired: '教師のみ利用できます',
       studentRequired: '生徒のみ利用できます',
       instructorRequired: 'このコースの担当教師ではありません',
@@ -474,6 +476,7 @@ export default {
       },
       reasons: {
         http: 'HTTP {code}',
+        insufficientCredits: '残高不足（HTTP 402）',
         timeout: 'タイムアウト',
         transport_error: '接続失敗',
         cancelled: '中断',

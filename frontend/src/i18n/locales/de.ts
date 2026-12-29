@@ -121,6 +121,8 @@ export default {
       invalidLanguage: 'Ungültige Spracheinstellung',
       csrf: 'Problem mit Ihrer Sitzung. Bitte erneut anmelden.',
       adminRequired: 'Nur für Administratoren',
+      aiCreditsInsufficient:
+        'Das KI-Guthaben reicht nicht aus. Prüfen Sie, ob Ihr API-Schlüssel noch Guthaben hat, und versuchen Sie es dann erneut.',
       teacherRequired: 'Nur für Lehrkräfte',
       studentRequired: 'Nur für Schüler/innen',
       instructorRequired: 'Sie unterrichten diesen Kurs nicht',
@@ -485,6 +487,7 @@ export default {
       },
       reasons: {
         http: 'HTTP {code}',
+        insufficientCredits: 'Guthaben aufgebraucht (HTTP 402)',
         timeout: 'Zeitüberschreitung',
         transport_error: 'Verbindung fehlgeschlagen',
         cancelled: 'Abgebrochen',
