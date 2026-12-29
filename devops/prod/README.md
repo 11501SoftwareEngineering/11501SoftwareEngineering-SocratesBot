@@ -91,7 +91,7 @@ devops/backup/restore.sh ~/db-backups/minute/<時間>.dump <新資料庫名稱>
 - **儀表板**：AI 呼叫監控（趨勢與異常，不顯示花費；各老師、課程的用量和單筆事件在管理員頁的「AI 用量與事件」）、平台使用狀況（即時上線人數讀 Prometheus，其餘讀 PostgreSQL）、API 健康度（總覽、流量、路由明細、錯誤、延遲；不含健康檢查的請求）、PostgreSQL、Redis（讀 Prometheus）、日誌與追蹤（日誌量、WARNING/ERROR 日誌、AI 失敗事件、慢或失敗的 trace；讀 Loki、Tempo）、AI 事件分析（見下一項）
 - **AI 事件分析**：對一個失敗請求的 trace 產生報告，內容有錯誤類別、根因、要修改的檔案與函式、修正建議，以及重現錯誤的 Python 腳本
   - 開始分析：前端管理員後台的「AI 事件分析」（只有 Super Admin）。「日誌與追蹤」的 trace 表格與 Loki 日誌的 `trace_id` 都有「用 AI 分析」連結，另開分頁到這一頁並帶上 trace id。Grafana 會在站內路徑前面加 `/grafana`，所以連結寫成 `/grafana/../admin/incidents`，由瀏覽器解析成 `/admin/incidents`
-  - 分析在 backend 進行：backend 讀 Tempo 和 Loki（`docker-compose.backend.yml` 的 `INCIDENT_ANALYSIS_TEMPO_URL`、`INCIDENT_ANALYSIS_LOKI_URL`），附上 traceback 中我們自己程式碼的片段，再用跟 AI 機器人相同的 `OPENAI_BASE_URL`、server key 與 `OPENAI_MODEL` 呼叫模型（`INCIDENT_ANALYSIS_MODEL` 可另外指定模型）。正式環境只產生腳本，不會執行
+  - 分析在 backend 進行：backend 讀 Tempo 和 Loki（`docker-compose.backend.yml` 的 `INCIDENT_ANALYSIS_TEMPO_URL`、`INCIDENT_ANALYSIS_LOKI_URL`），附上 traceback 中我們自己程式碼的片段，再用跟 AI 機器人相同的 `OPENROUTER_BASE_URL`、server key 與 `OPENROUTER_DEFAULT_MODEL` 呼叫模型（`INCIDENT_ANALYSIS_MODEL` 可另外指定模型）。正式環境只產生腳本，不會執行
   - 看報告：Grafana 的「AI 事件分析」儀表板，讀 Loki 的 `incident_report` 日誌（每個分析結束時一筆，含完整報告與腳本），跟日誌一樣保留 30 天。不寫資料庫；進行中的分析只在 backend 的記憶體，backend 重啟時會中斷
   - 在本機重現報告裡的錯誤：見 `backend/README.md` 的「AI 事件分析」
 - **DB 角色**（`devops/monitoring/sql/monitoring_roles.sql`）

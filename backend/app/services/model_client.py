@@ -451,12 +451,7 @@ class OpenAIChatClient:
         timeout_s: float | None = None,
     ) -> dict:
         limits = limits_for(name)
-        model_id = model or settings.OPENAI_MODEL
-        key = (
-            api_key
-            if api_key is not None
-            else settings.OPENAI_API_KEY.get_secret_value()
-        )
+        model_id = model or settings.OPENROUTER_DEFAULT_MODEL
         system, user = _outbound(instructions, material)
         payload: dict[str, Any] = {
             "model": model_id,
@@ -483,7 +478,6 @@ class OpenAIChatClient:
             payload["stream"] = True
             # Usage (tokens, cost) arrives in the last chunk for AI usage records.
             payload["stream_options"] = {"include_usage": True}
-        headers = {"Authorization": f"Bearer {key}"}
         # Streamed calls: overall cap here, idle timeout in ``_post_streaming``.
         # Non-streamed calls keep the task's single budget.
         total_timeout_s = (
@@ -496,7 +490,6 @@ class OpenAIChatClient:
                 async with asyncio.timeout(total_timeout_s):
                     response = await self._send(
                         payload,
-                        headers,
                         total_timeout_s,
                         usage_key=api_key,
                         usage_task=name,
@@ -518,28 +511,38 @@ class OpenAIChatClient:
     async def _send(
         self,
         payload: dict[str, Any],
-        headers: dict[str, str],
         timeout_s: float,
         *,
         usage_key: str | None = None,
         usage_task: str = "dialogue_reply",
         on_content: ContentSink | None = None,
     ) -> httpx.Response:
-        pool = (
-            server_key_pool()
-            if (
-                usage_key is None
-                or (
-                    isinstance(usage_key, ai_usage.AttributedKey)
-                    and usage_key.source == "server"
-                )
-            )
-            else None
-        )
-        if pool is not None:
+        if usage_key is None or (
+            isinstance(usage_key, ai_usage.AttributedKey)
+            and usage_key.source == "server"
+        ):
+            pool = server_key_pool()
+            if pool is None:
+                ai_diagnostics.emit("server_key_pool_exhausted")
+                raise ModelCallError(503, reason="no_healthy_server_key")
             return await self._send_pool(
                 payload, timeout_s, usage_key, usage_task, pool, on_content
             )
+        return await self._send_with_retry(
+            payload, usage_key, timeout_s, usage_key, usage_task, on_content
+        )
+
+    async def _send_with_retry(
+        self,
+        payload: dict[str, Any],
+        key: str,
+        timeout_s: float,
+        usage_key: str | None,
+        usage_task: str,
+        on_content: ContentSink | None,
+    ) -> httpx.Response:
+        """Send with one key; retry once when the provider asks for a short pause."""
+        headers = {"Authorization": f"Bearer {key}"}
         response: httpx.Response | None = None
         for attempt in (1, 2):
             response = await self._send_one(
@@ -588,7 +591,7 @@ class OpenAIChatClient:
             async with httpx.AsyncClient(
                 transport=self._transport, timeout=timeout_s
             ) as client:
-                url = f"{settings.OPENAI_BASE_URL.rstrip('/')}/chat/completions"
+                url = f"{settings.OPENROUTER_BASE_URL.rstrip('/')}/chat/completions"
                 if on_content is None:
                     current_response = await client.post(
                         url, headers=headers, json=payload
@@ -651,15 +654,21 @@ class OpenAIChatClient:
             index, key = selected
             attempted.add(index)
             ai_diagnostics.emit("server_key_selected", key_slot=index, attempt=attempt)
-            response = await self._send_one(
-                payload,
-                {"Authorization": f"Bearer {key}"},
-                timeout_s,
-                usage_key,
-                usage_task,
-                attempt,
-                on_content,
-            )
+            if len(pool) == 1:
+                # No other key to turn to, so a short pause is worth waiting for.
+                response = await self._send_with_retry(
+                    payload, key, timeout_s, usage_key, usage_task, on_content
+                )
+            else:
+                response = await self._send_one(
+                    payload,
+                    {"Authorization": f"Bearer {key}"},
+                    timeout_s,
+                    usage_key,
+                    usage_task,
+                    attempt,
+                    on_content,
+                )
             if response.status_code not in {429, 402}:
                 return response
             seconds = cooldown_seconds(

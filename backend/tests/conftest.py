@@ -26,8 +26,7 @@ if not (Path(__file__).resolve().parents[1] / ".env").is_file():
         "TEACHER_API_KEY_SECRET": "test-only-teacher-api-key-secret-32",
         "JWT_ALGORITHM": "HS256",
         "ACCESS_TOKEN_EXPIRE_MINUTES": "15",
-        "OPENAI_API_KEY": "",
-        "ANTHROPIC_API_KEY": "",
+        "OPENROUTER_API_KEYS": "",
     }.items():
         os.environ.setdefault(key, value)
 os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = ""
@@ -35,6 +34,23 @@ os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = ""
 
 def messages_and_fields(caplog: pytest.LogCaptureFixture) -> str:
     return "\n".join(f"{r.getMessage()} {vars(r)}" for r in caplog.records)
+
+
+@pytest.fixture(autouse=True)
+def fake_server_key_pool(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Use a fake system key, never the one in ``.env``.
+
+    Cooldowns are dropped so one test's 429 does not block another's calls.
+    """
+    from pydantic import SecretStr
+
+    from app.core.config import settings
+    from app.services.key_pool import _pool_for
+
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr("sk-test-system"))
+    _pool_for.cache_clear()
+    yield
+    _pool_for.cache_clear()
 
 
 @pytest.fixture(autouse=True)

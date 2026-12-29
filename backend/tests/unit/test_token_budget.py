@@ -29,8 +29,7 @@ def test_product_defaults_target_luna_with_reviewed_encoding():
     from app.core.model_catalog import INQUIRY_CATALOG_MODELS
     from app.services.token_budget import MODEL_ENCODINGS
 
-    for name in ("OPENAI_MODEL", "OPENAI_VALIDITY_MODEL"):
-        model = Settings.model_fields[name].default
-        assert model == "openai/gpt-6-luna"
-        assert model in INQUIRY_CATALOG_MODELS
-        assert MODEL_ENCODINGS[model] == "o200k_base"
+    model = Settings.model_fields["OPENROUTER_DEFAULT_MODEL"].default
+    assert model == "openai/gpt-6-luna"
+    assert model in INQUIRY_CATALOG_MODELS
+    assert MODEL_ENCODINGS[model] == "o200k_base"

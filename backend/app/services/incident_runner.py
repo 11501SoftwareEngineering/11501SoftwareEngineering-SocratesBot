@@ -60,7 +60,7 @@ async def ask[Output: ModelOutput](
         schema=output.model_json_schema(),
         instructions=prompt.instructions,
         material=json.dumps(material, ensure_ascii=False),
-        model=settings.INCIDENT_ANALYSIS_MODEL or settings.OPENAI_MODEL,
+        model=settings.INCIDENT_ANALYSIS_MODEL or settings.OPENROUTER_DEFAULT_MODEL,
         max_tokens=prompt.max_output_tokens,
     )
     try:

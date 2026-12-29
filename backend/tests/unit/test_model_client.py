@@ -37,8 +37,8 @@ def _client(handler) -> OpenAIChatClient:
 async def test_caller_text_stays_inside_the_data_fence(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     seen: dict = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -61,8 +61,8 @@ async def test_caller_text_stays_inside_the_data_fence(
 async def test_provider_error_logs_status_only(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     caplog.set_level(logging.DEBUG)
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -89,8 +89,8 @@ async def test_passed_api_key_is_the_openrouter_bearer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     teacher_key = "sk-teacher-openrouter-key"
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
 
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.headers["authorization"] == f"Bearer {teacher_key}"
@@ -109,9 +109,9 @@ async def test_passed_api_key_is_the_openrouter_bearer(
 async def test_server_key_from_env_is_sent_without_surrounding_whitespace(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("OPENAI_API_KEY", f" {KEY} \n")
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", Settings().OPENAI_API_KEY)
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setenv("OPENROUTER_API_KEYS", f" {KEY} \n")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", Settings().OPENROUTER_API_KEYS)
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     seen: dict = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -126,8 +126,8 @@ async def test_server_key_from_env_is_sent_without_surrounding_whitespace(
 async def test_refusal_is_not_logged(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     caplog.set_level(logging.DEBUG)
 
     def handler(_request: httpx.Request) -> httpx.Response:
@@ -162,8 +162,8 @@ def _completion(content: dict, finish_reason: str = "stop") -> httpx.Response:
 async def test_retries_429_only_before_a_completion_body(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     caplog.set_level(logging.DEBUG)
     calls = 0
 
@@ -192,8 +192,8 @@ async def test_retries_429_only_before_a_completion_body(
 async def test_length_finish_is_failed(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     caplog.set_level(logging.DEBUG)
 
     def handler(_request: httpx.Request) -> httpx.Response:
@@ -212,8 +212,8 @@ async def test_length_finish_is_failed(
 async def test_retry_after_above_two_seconds_is_not_waited(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     slept: list[float] = []
 
     async def instant(delay: float) -> None:
@@ -248,7 +248,7 @@ def _capture(seen: list[dict]):
 async def test_course_setup_is_capped_and_uses_low_reasoning_on_reasoning_models(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
     seen: list[dict] = []
 
     await _client(_capture(seen)).complete_json(
@@ -265,7 +265,7 @@ async def test_course_setup_is_capped_and_uses_low_reasoning_on_reasoning_models
 async def test_non_reasoning_model_gets_no_reasoning_parameter(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
     seen: list[dict] = []
 
     await _client(_capture(seen)).complete_json(
@@ -281,7 +281,7 @@ async def test_non_reasoning_model_gets_no_reasoning_parameter(
 async def test_course_setup_times_out_as_a_model_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
     monkeypatch.setattr(
         "app.services.model_client.DESIGN_LIMITS",
         TaskLimits(timeout_s=0.05, max_tokens=2400, low_reasoning=True),
@@ -299,7 +299,7 @@ async def test_course_setup_times_out_as_a_model_timeout(
 
 
 def test_default_model_is_a_valid_openrouter_id() -> None:
-    field = type(settings).model_fields["OPENAI_MODEL"]
+    field = type(settings).model_fields["OPENROUTER_DEFAULT_MODEL"]
 
     assert field.default == "openai/gpt-6-luna"
 
@@ -374,8 +374,8 @@ async def _stream_object(handler, pieces: list[str]) -> dict:
 async def test_stream_object_forwards_pieces_and_returns_the_parsed_object(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     reply = {"method": "present_counterexample", "content": "What if 中文\nchanged?"}
     seen: dict = {}
 
@@ -399,8 +399,8 @@ async def test_stream_object_usage_reaches_the_usage_record(
 ) -> None:
     from app.services import ai_usage
 
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     finished: list[dict] = []
 
     async def begin(*_args):
@@ -429,8 +429,8 @@ async def test_stream_object_usage_reaches_the_usage_record(
 async def test_stream_object_retries_429_before_any_content(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     calls = 0
 
     def handler(_request: httpx.Request) -> httpx.Response:
@@ -475,8 +475,8 @@ async def test_stream_object_failures_raise_model_call_error(
     chunks: list,
     reason: str,
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     caplog.set_level(logging.DEBUG)
 
     def handler(_request: httpx.Request) -> httpx.Response:
@@ -492,8 +492,8 @@ async def test_stream_object_failures_raise_model_call_error(
 async def test_stream_object_error_status_does_not_stream(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
 
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(502, json={"error": {"message": DIALOGUE}})
@@ -540,8 +540,8 @@ def _sse_handler(stream: httpx.AsyncByteStream):
 async def test_stream_object_idle_timeout_between_chunks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     monkeypatch.setattr("app.services.model_client.STREAM_IDLE_TIMEOUT_S", 0.05)
     failures: list[str | None] = []
 
@@ -565,8 +565,8 @@ async def test_stream_object_idle_timeout_between_chunks(
 async def test_stream_object_overall_cap_beats_keep_alive_comments(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     monkeypatch.setattr("app.services.model_client.STREAM_IDLE_TIMEOUT_S", 5.0)
     monkeypatch.setattr("app.services.model_client.STREAM_TOTAL_TIMEOUT_S", 0.2)
     first = _sse_line(_delta("{"))
@@ -599,8 +599,8 @@ async def _ignore(_piece: str) -> None:
 async def test_stream_object_idle_timeout_covers_the_wait_for_headers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     monkeypatch.setattr("app.services.model_client.STREAM_IDLE_TIMEOUT_S", 0.05)
     monkeypatch.setattr("app.services.model_client.STREAM_TOTAL_TIMEOUT_S", 2.0)
     failures: list[str | None] = []
@@ -630,8 +630,8 @@ async def test_stream_object_reports_a_plain_json_body_as_not_a_stream(
 ) -> None:
     from app.services.model_client import stream_refused
 
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
     pieces: list[str] = []
 
     with pytest.raises(ModelCallError) as caught:
@@ -645,8 +645,8 @@ async def test_stream_object_reports_a_plain_json_body_as_not_a_stream(
 async def test_complete_object_timeout_can_be_shortened(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(KEY))
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(KEY))
+    monkeypatch.setattr(settings, "OPENROUTER_DEFAULT_MODEL", "gpt-test")
 
     with pytest.raises(ModelTimeoutError):
         await OpenAIChatClient(transport=_SilentTransport()).complete_object(

@@ -206,7 +206,7 @@ async def _begin(attempt_id: UUID) -> dict | None:
             topic = await topic_crud.get_topic_by_id(db, attempt.topic_id)
             if topic is None:
                 raise ValueError("Missing summary topic")
-            request["model_id"] = topic.model_id or settings.OPENAI_MODEL
+            request["model_id"] = topic.model_id or settings.OPENROUTER_DEFAULT_MODEL
             request["content_language"] = (
                 topic.content_language or settings.DEFAULT_LANGUAGE_CODE
             )

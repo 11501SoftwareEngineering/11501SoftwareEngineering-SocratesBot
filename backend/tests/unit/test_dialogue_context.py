@@ -221,7 +221,7 @@ async def test_invalid_summary_output_is_a_model_failure(
 async def test_default_model_builds_the_full_context(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    default_model = Settings.model_fields["OPENAI_MODEL"].default
+    default_model = Settings.model_fields["OPENROUTER_DEFAULT_MODEL"].default
     monkeypatch.setattr(
         settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", CONSTRAINED_CONTEXT_BUDGET
     )

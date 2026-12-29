@@ -23,8 +23,7 @@ _VALID = {
     "JWT_SECRET_KEY": "j" * 32,
     "TEACHER_API_KEY_SECRET": "t" * 32,
     "JWT_ALGORITHM": "HS256",
-    "OPENAI_API_KEY": "",
-    "ANTHROPIC_API_KEY": "",
+    "OPENROUTER_API_KEYS": "",
 }
 
 

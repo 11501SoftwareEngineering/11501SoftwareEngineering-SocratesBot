@@ -24,6 +24,7 @@ from app.core.validation_errors import sanitize_validation_errors
 from app.middleware import CsrfMiddleware, RequestLoggingMiddleware
 from app.services.ai_usage import watch_payload_retention
 from app.services.attempt_lease import reclaim_open_attempts, watch_leases
+from app.services.key_pool import server_key_pool
 from scripts.seed.runner import run_seed_db
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,10 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    if server_key_pool() is None:
+        logger.warning(
+            "OPENROUTER_API_KEYS is not set: AI calls that use the system key will fail"
+        )
     # 開發環境自動執行 migration
     # 正式環境請於部署流程執行: make -C backend db-upgrade
     if settings.APP_ENV == "development":

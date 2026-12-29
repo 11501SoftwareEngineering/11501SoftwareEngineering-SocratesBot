@@ -94,7 +94,7 @@ async def translated_report(db, attempt, topic, body: dict, language: str) -> di
     model_id = (
         source.get("model_id")
         or getattr(topic, "model_id", None)
-        or settings.OPENAI_MODEL
+        or settings.OPENROUTER_DEFAULT_MODEL
     )
     digest = hashlib.sha256(
         json.dumps(

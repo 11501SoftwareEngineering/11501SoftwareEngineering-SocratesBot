@@ -116,9 +116,9 @@ async def test_course_owner_not_caller_selects_key(monkeypatch, stored):
     lookup = AsyncMock(return_value=SimpleNamespace(api_key_ciphertext=stored))
     monkeypatch.setattr(keys.settings_crud, "get_settings", lookup)
     monkeypatch.setattr(keys, "decrypt_api_key", lambda value: "teacher-secret")
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr("server-secret"))
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr("server-secret"))
     assert await keys.course_api_key(db, course_id) == (
-        "teacher-secret" if stored else "server-secret"
+        "teacher-secret" if stored else ""
     )
     lookup.assert_awaited_once_with(db, owner)
 
@@ -154,7 +154,7 @@ async def test_missing_course_or_unreadable_key_fails_closed(monkeypatch, missin
 async def test_actual_provider_payload_preserves_model_and_teacher_key(
     monkeypatch, method, status
 ):
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr("server-secret"))
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr("server-secret"))
     seen = []
 
     def handler(request):

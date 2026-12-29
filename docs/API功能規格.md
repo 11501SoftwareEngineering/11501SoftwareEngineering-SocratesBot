@@ -690,7 +690,7 @@ version: 0.2
 - 呼叫方式: GET /users/me/ai/settings
 - 輸入資料: 無
 - 成功回應: `configured`, `masked_key`, `updated_at`, `default_model`{id, name}
-- 老師尚未儲存模型選擇時，`default_model` 回傳系統 `OPENAI_MODEL` 對應的目錄模型，讓畫面顯示實際生效的預設值（目前為 GPT-6 Luna）；讀取不建立或修改老師設定。已儲存的選擇優先，模型不在目錄時回傳 `null`。
+- 老師尚未儲存模型選擇時，`default_model` 回傳系統 `OPENROUTER_DEFAULT_MODEL` 對應的目錄模型，讓畫面顯示實際生效的預設值（目前為 GPT-6 Luna）；讀取不建立或修改老師設定。已儲存的選擇優先，模型不在目錄時回傳 `null`。
 - 錯誤:
     - 非老師身分 (403)
 
@@ -857,9 +857,9 @@ Inconclusive reports retain the full report structure, with `evidence_status=ins
 
 ## 課程 AI 模型與憑證路由（Chunk07/08）
 
-各階段優先使用題目已儲存的模型；未設定時使用 `OPENAI_MODEL`，包含 validity、status、planning、context/catch-up、個人報告與班級摘要。Stage1 generate 的明確模型選擇仍只影響該次產生，需 Save/Publish 才儲存。報告來源快照與摘要請求保留非機密模型資訊；重試已捕捉的請求不改用其他模型。
+各階段優先使用題目已儲存的模型；未設定時使用 `OPENROUTER_DEFAULT_MODEL`，包含 validity、status、planning、context/catch-up、個人報告與班級摘要。Stage1 generate 的明確模型選擇仍只影響該次產生，需 Save/Publish 才儲存。報告來源快照與摘要請求保留非機密模型資訊；重試已捕捉的請求不改用其他模型。
 
-課程擁有者的個人 key 優先，無個人 key 才使用單一伺服器 `OPENAI_API_KEY`；助教／學生觸發不改變付費者。無法解密或個人 key 呼叫失敗不轉用伺服器額度。憑證不寫入報告、來源快照或摘要 JSON。伺服器憑證可設定 key 輪替池，老師 key 不會改用伺服器額度；沒有新增前端欄位或端點。完整順序圖見 [AI backend contract](AI_BACKEND_CONTRACT.md#model-and-credential-routing-combined-chunk0708)。
+課程擁有者的個人 key 優先，無個人 key 才使用伺服器的 `OPENROUTER_API_KEYS`；助教／學生觸發不改變付費者。無法解密或個人 key 呼叫失敗不轉用伺服器額度。憑證不寫入報告、來源快照或摘要 JSON。伺服器憑證可設定 key 輪替池，老師 key 不會改用伺服器額度；沒有新增前端欄位或端點。完整順序圖見 [AI backend contract](AI_BACKEND_CONTRACT.md#model-and-credential-routing-combined-chunk0708)。
 
 
 ## Stage3 原生整合與報告就緒條件
@@ -898,6 +898,6 @@ status prompt 升版 stage2_status-1.0.1，輸出上限1000→3000，同時套�
 
 Stage2 相關性修正（PR275）：validity 提示詞 stage2_validity-1.0.2 將相關但未提供理由、表達不確定或質疑問題前提的回答判為 YES；只有離題才為 NO。理由證據與達標條件仍由後續 status 及伺服器檢查。API 欄位不變，更新後須重啟後端。詳見 [AI backend contract](AI_BACKEND_CONTRACT.md#stage2-relevance-gate-correction-pr275)。
 
-伺服器 key rotation：OPENAI_API_KEYS 可設定多組伺服器 key；老師個人 key 優先且不切換到伺服器額度。429/402 冷卻後改用其他健康 key，每次模型呼叫最多3次、保持模型與輸入不變。既有公開 API、欄位及錯誤轉換不變，無 migration。設定、完整順序圖與診斷見 [server key rotation](AI_BACKEND_CONTRACT.md#server-key-rotation)。
+伺服器 key rotation：OPENROUTER_API_KEYS 可設定一把或多把伺服器 key；老師個人 key 優先且不切換到伺服器額度。429/402 冷卻後改用其他健康 key，每次模型呼叫最多3次、保持模型與輸入不變。既有公開 API、欄位及錯誤轉換不變，無 migration。設定、完整順序圖與診斷見 [server key rotation](AI_BACKEND_CONTRACT.md#server-key-rotation)。
 
 核心檢核使用 progress.coreAssessment，記錄 addressed、positionExchange、challengeExchange、responseExchange、summary、gaps 與後端標記的 assessedExchange、statusReady（本輪整體 status 是否 ready）。核心回應必須晚於核心挑戰，有效引用不得超出實際學生回合。本輪未檢核、舊檢核、必要缺口未清、引用不足時，complete/finish 回409；已達成的歷史 goal 不繞過限制。核心缺口優先交給下一輪；回合用完仍 ended/turn_limit 並產生如實記錄不足的報告。unresolvedQuestions 只放真正延伸議題。

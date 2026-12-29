@@ -584,7 +584,7 @@ async def refine_inquiry(
     """
     topic = await get_instructed_topic(db, teacher, topic_id, allow_ta=True)
     await _require_setup(topic)
-    model_id = topic.model_id or settings.OPENAI_MODEL
+    model_id = topic.model_id or settings.OPENROUTER_DEFAULT_MODEL
     language = topic.content_language or settings.DEFAULT_LANGUAGE_CODE
     api_key = await course_api_key(db, topic.course_id, topic_id=topic.id)
     prompt = prompt_for(PromptStage.INQUIRY_DESIGN)
@@ -622,7 +622,7 @@ async def opening_message(
     await _require_setup(topic)
     seen_at = topic.updated_at
     topic_id = topic.id
-    model_id = topic.model_id or settings.OPENAI_MODEL
+    model_id = topic.model_id or settings.OPENROUTER_DEFAULT_MODEL
     draft = payload.setup
     api_key = await course_api_key(db, topic.course_id, topic_id=topic.id)
     prompt = prompt_for(PromptStage.OPENING)
