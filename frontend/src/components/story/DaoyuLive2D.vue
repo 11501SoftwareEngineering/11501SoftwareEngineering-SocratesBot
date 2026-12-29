@@ -8,7 +8,7 @@
  * - 會自己眨眼、呼吸，眼睛跟著滑鼠看；使用者設定「減少動態效果」時只眨眼，不呼吸、不跟著看
  * - 分頁切到背景時停止繪圖，省電
  * - 載入失敗（瀏覽器不支援 WebGL／WebAssembly、下載失敗）時發出 error，由外層換成 SVG 魷魚
- * - 裝飾用（aria-hidden），表情的意思由對話框的文字說明
+ * - 裝飾用（外層 aria-hidden），表情的意思由對話框的文字說明
  *
  * 用法：<DaoyuLive2D expression="thinking" @error="failed = true" />
  */
@@ -95,16 +95,16 @@ useEventListener(document, 'visibilitychange', () => {
 </script>
 
 <template>
-  <canvas
-    ref="canvas"
-    class="daoyu-live2d"
-    :class="{ ready }"
-    :data-expression="expression"
-    aria-hidden="true"
-  />
+  <div class="daoyu-live2d-frame" aria-hidden="true">
+    <canvas ref="canvas" class="daoyu-live2d" :class="{ ready }" :data-expression="expression" />
+  </div>
 </template>
 
 <style scoped>
+.daoyu-live2d-frame {
+  width: 100%;
+  height: 100%;
+}
 .daoyu-live2d {
   display: block;
   width: 100%;
