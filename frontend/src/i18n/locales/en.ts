@@ -971,6 +971,9 @@ export default {
     conflict:
       'This summary was updated somewhere else, so your changes were not saved over it. Copy any text you need, then load the latest content.',
     loadLatest: 'Load latest content',
+    version: 'Version',
+    liveVersion: 'Ver. {v} (students see this)',
+    oldVersion: 'Older version',
     withdraw: 'Withdraw',
     publish: 'Publish summary',
     withdrawFailed: 'Could not withdraw. Please try again later.',

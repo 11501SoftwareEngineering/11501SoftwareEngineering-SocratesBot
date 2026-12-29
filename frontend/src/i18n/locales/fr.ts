@@ -979,6 +979,9 @@ export default {
     conflict:
       'Cette synthèse a été mise à jour ailleurs ; vos modifications n’ont donc pas été enregistrées. Copiez le texte utile, puis chargez le contenu le plus récent.',
     loadLatest: 'Charger le contenu récent',
+    version: 'Version',
+    liveVersion: 'Ver. {v} (vue par les élèves)',
+    oldVersion: 'Ancienne version',
     withdraw: 'Retirer la publication',
     publish: 'Publier la synthèse',
     withdrawFailed: 'Retrait impossible. Réessayez plus tard.',

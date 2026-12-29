@@ -5,6 +5,7 @@ import AppBanner from '@/components/common/AppBanner.vue'
  * 「P13_StudentReport」（學生報告細節）。
  *   上方：活動標題＋核心問題、第一次整理的按鈕、完成人數／可用報告／觀點群組
  *   分頁：摘要審閱｜學生報告（網址 ?tab=reports&group=群組，可以直接分享篩選結果）
+ *   版本選單：看以前發布過的版本，唯讀；學生報告的群組也用選到的那一版
  * API：GET /topics/{topicId}/setup（題目）、GET /topics/{topicId}/reports、GET/POST /topics/{topicId}/summary、
  *      GET /topics/{topicId}/conversation-status、POST /topics/{topicId}/end-conversation（後端 #272）
  * 第一次：「結束對話並整理摘要」→ 先查還有幾個對話開著、跟老師確認 → 結束對話。
@@ -56,6 +57,8 @@ import StudentReportsTab from './perspective/StudentReportsTab.vue'
 import SummaryDiscussionPanel from './perspective/SummaryDiscussionPanel.vue'
 import SummaryReadOnly from './perspective/SummaryReadOnly.vue'
 import SummaryReviewTab from './perspective/SummaryReviewTab.vue'
+import SummaryVersionSelect from './perspective/SummaryVersionSelect.vue'
+import { DRAFT } from './perspective/version'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -133,14 +136,18 @@ const dirty = ref(false)
 const guard = useUnsavedGuard(dirty)
 /** 顯示可以修改的草稿；沒有發布中的版本時一定是 */
 const showEditor = computed(() => !!latest.value && (!liveVersion.value || editing.value))
+/** 從版本選單選的版本；null 是目前的內容（發布中的版本，或正在改的草稿） */
+const selected = ref<number | null>(null)
 watch(topicId, () => {
   editing.value = false
+  selected.value = null
   // 下一個活動可能只有唯讀畫面，不會有編輯畫面來更新它
   dirty.value = false
 })
 const editorEl = ref<HTMLElement | null>(null)
 async function startEdit() {
   editing.value = true
+  selected.value = null
   await router.replace({ query: { ...route.query, tab: undefined, group: undefined } })
   // 按下的按鈕消失了，焦點移到修改區
   await nextTick()
@@ -165,8 +172,33 @@ async function afterDiscard() {
   discussionKey.value++
 }
 
-/** 正在唯讀顯示的版本：學生看到的版本；null 是在編輯 */
-const readVersion = computed(() => (showEditor.value ? null : liveVersion.value))
+const publishedVersions = computed(() => summary.data.value?.published_versions ?? [])
+/** 最新的內容還沒發布過 */
+const hasDraft = computed(
+  () => !!latest.value && !publishedVersions.value.includes(latest.value.version),
+)
+/** 沒有從選單選版本時，畫面上是哪一版；編輯已發布的內容也算草稿 */
+const currentVersion = computed(() => {
+  if (!showEditor.value) return liveVersion.value ?? DRAFT
+  return hasDraft.value || liveVersion.value ? DRAFT : (latest.value?.version ?? DRAFT)
+})
+const selectedVersion = computed({
+  get: () => selected.value ?? currentVersion.value,
+  set: (version: number) => {
+    if (version === DRAFT) return void startEdit()
+    selected.value = version === currentVersion.value ? null : version
+    // 群組代號只在同一版裡有意義，換版本就清掉
+    if (route.query.group) group.value = ''
+  },
+})
+const versionProps = computed(() => ({
+  versions: publishedVersions.value,
+  live: liveVersion.value,
+  hasDraft: hasDraft.value || (!!liveVersion.value && showEditor.value),
+}))
+
+/** 正在唯讀顯示的版本：學生看到的版本，或從選單選的舊版；null 是在編輯 */
+const readVersion = computed(() => selected.value ?? (showEditor.value ? null : liveVersion.value))
 // 不是最新的內容時要另外讀取
 const read = useQuery({
   queryKey: computed(() => summaryKeys.summary(topicId.value, readVersion.value ?? undefined)),
@@ -188,6 +220,7 @@ const withdraw = useMutation({
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: ['topics', topicId.value, 'summary'] })
     withdrawOpen.value = false
+    selected.value = null
   },
 })
 function askWithdraw() {
@@ -475,8 +508,15 @@ const closeDescription = computed(() =>
             :error-text="t('perspective.summaryError')"
             @retry="read.refetch()"
           >
-            <SummaryReadOnly v-if="readSummary" :summary="readSummary">
-              <template #actions>
+            <SummaryReadOnly
+              v-if="readSummary"
+              :summary="readSummary"
+              :old="readVersion !== liveVersion"
+            >
+              <template #version>
+                <SummaryVersionSelect v-model="selectedVersion" v-bind="versionProps" />
+              </template>
+              <template v-if="readVersion === liveVersion" #actions>
                 <Button variant="secondary" @click="askWithdraw">
                   <CloseRingIcon /> {{ t('perspective.withdraw') }}
                 </Button>
@@ -486,7 +526,14 @@ const closeDescription = computed(() =>
               </template>
             </SummaryReadOnly>
           </QueryState>
-          <div v-if="showEditor" ref="editorEl" tabindex="-1" class="min-w-0 outline-none">
+          <!-- 看其他版本時只是藏起來，還沒儲存的文字會留著 -->
+          <div
+            v-if="showEditor"
+            v-show="!readVersion"
+            ref="editorEl"
+            tabindex="-1"
+            class="min-w-0 outline-none"
+          >
             <SummaryReviewTab
               :key="topicId"
               v-model:dirty="dirty"
@@ -497,6 +544,9 @@ const closeDescription = computed(() =>
               :after-discard="afterDiscard"
               @cancel="stopEdit"
             >
+              <template #version>
+                <SummaryVersionSelect v-model="selectedVersion" v-bind="versionProps" />
+              </template>
             </SummaryReviewTab>
           </div>
           <ComingSoon

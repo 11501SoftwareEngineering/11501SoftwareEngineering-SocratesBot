@@ -940,6 +940,9 @@ export default {
     conflict:
       '这份摘要已经在其他地方更新，为了避免覆盖新的内容，没有保存这次的修改。请先复制需要的文字，再载入最新内容。',
     loadLatest: '载入最新内容',
+    version: '版本',
+    liveVersion: 'Ver. {v}（学生看到的版本）',
+    oldVersion: '旧版',
     withdraw: '撤回发布',
     publish: '发布摘要',
     withdrawFailed: '撤回失败，请稍后再试',

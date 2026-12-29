@@ -965,6 +965,9 @@ export default {
     conflict:
       'このまとめは別の場所で更新されたため、今回の変更は保存していません。必要な文章をコピーしてから、最新の内容を読み込んでください。',
     loadLatest: '最新の内容を読み込む',
+    version: 'バージョン',
+    liveVersion: 'Ver. {v}（生徒に表示中）',
+    oldVersion: '以前のバージョン',
     withdraw: '公開を取り下げ',
     publish: 'まとめを公開',
     withdrawFailed: '取り下げられませんでした。しばらくしてからお試しください。',
