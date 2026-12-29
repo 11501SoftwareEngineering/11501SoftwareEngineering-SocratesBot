@@ -909,6 +909,7 @@ export default {
     reportsTab: 'Student reports',
     summaryError: 'Could not load the class summary',
     reportsError: 'Could not load student reports',
+    taNoAccess: 'Teaching assistants cannot view the class summary or student reports.',
     noSummaryTitle: 'No class summary yet',
     searchReports: 'Search students or perspectives',
     clearTag: 'Clear tag',

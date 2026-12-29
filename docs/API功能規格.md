@@ -163,6 +163,8 @@ version: 0.2
 | `edit_summary` | 在 `summary` 階段重新產生及修訂摘要草稿；不能審閱、發布或撤回 |
 | `view_members` | 在課程列表看到學生人數（`student_count`）；不能移除學生或管理助教。課程成員名單 API 已對所有成員開放，不需此權限 |
 
+> 注意：目前全班摘要與報告的端點（`/reports`、`/summary` 系列、`/summary/discuss`、重試報告）都只允許全域老師且為課程 instructor，助教即使有 `view_reports` 或 `edit_summary` 也不能呼叫，前端對助教顯示說明、不發出這些請求。上表的 `view_reports`、`edit_summary` 是保留給日後開放助教時使用；開放前需同時調整後端的路由與服務層檢查，並更新各端點的權限說明。
+
 ### 取得課程成員名單
 - 功能說明: 取得課程的老師、助教及學生名單，可用 `role` 參數篩選
 - 呼叫方式: GET /courses/{courseId}/members?role={role}

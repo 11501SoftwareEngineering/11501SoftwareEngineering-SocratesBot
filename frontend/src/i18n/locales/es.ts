@@ -916,6 +916,8 @@ export default {
     reportsTab: 'Informes de estudiantes',
     summaryError: 'No se pudo cargar el resumen de la clase',
     reportsError: 'No se pudieron cargar los informes',
+    taNoAccess:
+      'Los asistentes docentes no pueden ver el resumen de la clase ni los informes de los estudiantes.',
     noSummaryTitle: 'Todavía no hay resumen de la clase',
     searchReports: 'Buscar estudiantes o perspectivas',
     clearTag: 'Quitar etiqueta',

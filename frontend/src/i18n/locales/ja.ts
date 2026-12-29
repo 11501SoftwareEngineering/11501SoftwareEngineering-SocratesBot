@@ -903,6 +903,7 @@ export default {
     reportsTab: '生徒レポート',
     summaryError: 'クラスのまとめを取得できませんでした',
     reportsError: '生徒レポートを取得できませんでした',
+    taNoAccess: '助手はクラス全体のまとめと生徒レポートを見ることができません。',
     noSummaryTitle: 'クラスのまとめはまだありません',
     searchReports: '生徒または考えを検索',
     clearTag: 'タグをクリア',
