@@ -113,8 +113,10 @@ async def test_course_owner_not_caller_selects_key(monkeypatch, stored):
         "get_course_by_id",
         AsyncMock(return_value=SimpleNamespace(created_by=owner)),
     )
-    lookup = AsyncMock(return_value=SimpleNamespace(api_key_ciphertext=stored))
-    monkeypatch.setattr(keys.settings_crud, "get_settings", lookup)
+    lookup = AsyncMock(
+        return_value=[SimpleNamespace(ciphertext=stored)] if stored else []
+    )
+    monkeypatch.setattr(keys.keys_crud, "list_keys", lookup)
     monkeypatch.setattr(keys, "decrypt_api_key", lambda value: "teacher-secret")
     monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr("server-secret"))
     assert await keys.course_api_key(db, course_id) == (
@@ -133,9 +135,9 @@ async def test_missing_course_or_unreadable_key_fails_closed(monkeypatch, missin
         ),
     )
     monkeypatch.setattr(
-        keys.settings_crud,
-        "get_settings",
-        AsyncMock(return_value=SimpleNamespace(api_key_ciphertext="broken")),
+        keys.keys_crud,
+        "list_keys",
+        AsyncMock(return_value=[SimpleNamespace(ciphertext="broken")]),
     )
     monkeypatch.setattr(
         keys, "decrypt_api_key", Mock(side_effect=RuntimeError("private ciphertext"))
@@ -144,6 +146,20 @@ async def test_missing_course_or_unreadable_key_fails_closed(monkeypatch, missin
         await keys.course_api_key(AsyncMock(), uuid4())
     assert caught.value.status_code == 503
     assert "private" not in caught.value.detail
+
+
+async def test_an_unreadable_key_is_skipped_for_the_next_one(monkeypatch):
+    rows = [SimpleNamespace(ciphertext=c) for c in ("broken", "second", "third")]
+    monkeypatch.setattr(keys.keys_crud, "list_keys", AsyncMock(return_value=rows))
+
+    def decrypt(value):
+        if value == "broken":
+            raise RuntimeError("private ciphertext")
+        return value
+
+    monkeypatch.setattr(keys, "decrypt_api_key", decrypt)
+    key = await keys.openrouter_api_key(AsyncMock(), uuid4())
+    assert (key, key.backups, key.source) == ("second", ("third",), "teacher")
 
 
 @pytest.mark.parametrize(

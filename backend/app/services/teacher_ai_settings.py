@@ -1,4 +1,4 @@
-"""Read and update a teacher's provider key and default model."""
+"""Read and update a teacher's provider keys and default model."""
 
 import uuid
 
@@ -9,20 +9,26 @@ from app.core.config import settings
 from app.core.security import decrypt_api_key, encrypt_api_key
 from app.crud import course as course_crud
 from app.crud import teacher_ai_settings as settings_crud
+from app.crud import teacher_api_keys as keys_crud
 from app.models.inquiry_model import InquiryModel
 from app.models.teacher_ai_settings import TeacherAiSettings
+from app.models.teacher_api_key import TeacherApiKey
 from app.models.user import User
 from app.schemas.teacher_ai_settings import (
     AiSettingsResponse,
+    ApiKeyOrderRequest,
     ApiKeyRequest,
     ApiKeyResponse,
+    ApiKeysResponse,
     DefaultModelRequest,
     DefaultModelResponse,
     DefaultModelUpdateResponse,
 )
 from app.services.ai_usage import AttributedKey
+from app.services.key_pool import forget_teacher_pool
 
 _MIN_MASKED = 20
+MAX_API_KEYS = 10
 
 
 def mask_api_key(api_key: str) -> str:
@@ -50,37 +56,81 @@ async def _loaded_default(
     return _default_model(model)
 
 
+def _key_list(rows: list[TeacherApiKey]) -> ApiKeysResponse:
+    return ApiKeysResponse(
+        configured=bool(rows),
+        api_keys=[ApiKeyResponse.model_validate(row) for row in rows],
+    )
+
+
 async def read_settings(db: AsyncSession, current_user: User) -> AiSettingsResponse:
+    keys = _key_list(await keys_crud.list_keys(db, current_user.id))
     row = await settings_crud.get_settings(db, current_user.id)
-    stored = row is not None and row.api_key_ciphertext is not None
     return AiSettingsResponse(
-        configured=stored,
-        masked_key=row.masked_key if stored and row is not None else None,
-        updated_at=None if row is None else row.key_updated_at,
+        configured=keys.configured,
+        api_keys=keys.api_keys,
         default_model=await _loaded_default(db, row),
     )
 
 
-async def save_api_key(
+def _readable(rows: list[TeacherApiKey]) -> list[str]:
+    """Decrypt the keys in order, skipping any that cannot be read."""
+    values = []
+    for row in rows:
+        try:
+            values.append(decrypt_api_key(row.ciphertext))
+        except RuntimeError:
+            continue
+    return values
+
+
+async def add_api_key(
     db: AsyncSession, current_user: User, payload: ApiKeyRequest
-) -> ApiKeyResponse:
-    row = await settings_crud.save_api_key(
+) -> ApiKeysResponse:
+    user_id = current_user.id
+    await keys_crud.lock_owner(db, user_id)
+    rows = await keys_crud.list_keys(db, user_id)
+    if payload.api_key in _readable(rows):
+        raise HTTPException(status.HTTP_409_CONFLICT, "API key already added")
+    if len(rows) >= MAX_API_KEYS:
+        raise HTTPException(status.HTTP_409_CONFLICT, "API key limit reached")
+    added = await keys_crud.add_key(
         db,
-        current_user.id,
-        encrypt_api_key(payload.api_key),
-        mask_api_key(payload.api_key),
+        user_id,
+        ciphertext=encrypt_api_key(payload.api_key),
+        masked_key=mask_api_key(payload.api_key),
+        position=rows[-1].position + 1 if rows else 0,
     )
-    if (
-        row.api_key_ciphertext is None
-        or row.masked_key is None
-        or row.key_updated_at is None
-    ):
-        raise RuntimeError("failed to store teacher ai settings")
-    return ApiKeyResponse(
-        configured=True,
-        masked_key=row.masked_key,
-        updated_at=row.key_updated_at,
-    )
+    response = _key_list([*rows, added])
+    await db.commit()
+    forget_teacher_pool(user_id)
+    return response
+
+
+async def order_api_keys(
+    db: AsyncSession, current_user: User, payload: ApiKeyOrderRequest
+) -> ApiKeysResponse:
+    user_id = current_user.id
+    await keys_crud.lock_owner(db, user_id)
+    by_id = {row.id: row for row in await keys_crud.list_keys(db, user_id)}
+    if sorted(payload.key_ids) != sorted(by_id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "API keys changed")
+    ordered = [by_id[key_id] for key_id in payload.key_ids]
+    await keys_crud.set_order(db, ordered)
+    response = _key_list(ordered)
+    await db.commit()
+    forget_teacher_pool(user_id)
+    return response
+
+
+async def delete_api_key(
+    db: AsyncSession, current_user: User, key_id: uuid.UUID
+) -> None:
+    user_id = current_user.id
+    await keys_crud.lock_owner(db, user_id)
+    await keys_crud.delete_key(db, user_id, key_id)
+    await db.commit()
+    forget_teacher_pool(user_id)
 
 
 async def openrouter_api_key(
@@ -90,38 +140,29 @@ async def openrouter_api_key(
     course_id: uuid.UUID | None = None,
     topic_id: uuid.UUID | None = None,
 ) -> str:
-    """Return the teacher key or server-attributed credential (pool resolves at dispatch).
+    """Return the teacher's keys, or a server credential the pool fills at dispatch.
 
     ``course_id`` and ``topic_id`` are recorded with each call so the admin
     console can show its activity.
     """
-    row = await settings_crud.get_settings(db, user_id)
-    stored = None if row is None else row.api_key_ciphertext
-    if not isinstance(stored, str) or stored == "":
-        return AttributedKey(
-            "",
-            user_id,
-            "server",
-            course_id,
-            topic_id=topic_id,
-        )
-    try:
-        return AttributedKey(
-            decrypt_api_key(stored),
-            user_id,
-            "teacher",
-            course_id,
-            topic_id=topic_id,
-        )
-    except RuntimeError:
+    rows = await keys_crud.list_keys(db, user_id)
+    if not rows:
+        return AttributedKey("", user_id, "server", course_id, topic_id=topic_id)
+    readable = _readable(rows)
+    if not readable:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Teacher API key cannot be read",
-        ) from None
-
-
-async def clear_api_key(db: AsyncSession, current_user: User) -> None:
-    await settings_crud.clear_api_key(db, current_user.id)
+        )
+    first, *backups = readable
+    return AttributedKey(
+        first,
+        user_id,
+        "teacher",
+        course_id,
+        topic_id=topic_id,
+        backups=tuple(backups),
+    )
 
 
 async def set_default_model(

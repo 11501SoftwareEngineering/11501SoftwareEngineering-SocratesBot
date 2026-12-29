@@ -40,8 +40,7 @@ describe('AiUsagePanel', () => {
     })
     vi.mocked(aiApi.settings).mockResolvedValue({
       configured: true,
-      masked_key: null,
-      updated_at: null,
+      api_keys: [],
       default_model: null,
     })
     vi.mocked(topicsApi.models).mockResolvedValue([])

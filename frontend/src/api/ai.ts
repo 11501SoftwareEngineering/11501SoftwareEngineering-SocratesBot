@@ -42,10 +42,19 @@ export interface AiUsage {
   updated_at: string | null
 }
 
-export interface AiSettings {
+export interface ApiKey {
+  id: string
+  masked_key: string
+  created_at: string
+}
+
+export interface ApiKeys {
   configured: boolean
-  masked_key: string | null
-  updated_at: string | null
+  /** 依使用順序：第一把優先，其餘依序備用 */
+  api_keys: ApiKey[]
+}
+
+export interface AiSettings extends ApiKeys {
   default_model: { id: string; name: string } | null
 }
 
@@ -63,14 +72,17 @@ export const aiApi = {
     const res = await apiClient.get<AiSettings>('/users/me/ai/settings')
     return res.data
   },
-  async setApiKey(api_key: string) {
-    const res = await apiClient.put<Omit<AiSettings, 'default_model'>>('/users/me/ai/api-key', {
-      api_key,
-    })
+  async addApiKey(api_key: string) {
+    const res = await apiClient.post<ApiKeys>('/users/me/ai/api-keys', { api_key })
     return res.data
   },
-  removeApiKey() {
-    return apiClient.delete('/users/me/ai/api-key')
+  /** 要帶全部的 key；清單已在別的分頁改過時回 409 */
+  async orderApiKeys(key_ids: string[]) {
+    const res = await apiClient.put<ApiKeys>('/users/me/ai/api-keys/order', { key_ids })
+    return res.data
+  },
+  removeApiKey(id: string) {
+    return apiClient.delete(`/users/me/ai/api-keys/${id}`)
   },
   async setDefaultModel(model_id: string) {
     const res = await apiClient.patch<{ default_model: { id: string; name: string } }>(

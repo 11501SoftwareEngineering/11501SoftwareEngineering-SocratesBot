@@ -21,6 +21,7 @@ import {
   newInviteCode,
   secureRandomString,
   type DbAiEvent,
+  type DbAiSettings,
   type DbCourse,
   type DbRole,
   type DbSession,
@@ -488,8 +489,7 @@ function aiSettingsOf(user: DbUser) {
   if (!settings) {
     settings = {
       user_id: user.id,
-      api_key: null,
-      key_updated_at: null,
+      api_keys: [],
       default_model_id: db.models[0]!.model_id,
       usage: {
         setup: { request_count: 0, input_tokens: 0, output_tokens: 0 },
@@ -508,8 +508,15 @@ function modelRef(modelId: string) {
   return model ? { id: model.model_id, name: model.name } : null
 }
 
-function maskKey(key: string | null) {
-  return key ? `sk-or-****${key.slice(-4)}` : null
+function apiKeysOf(settings: DbAiSettings) {
+  return {
+    configured: settings.api_keys.length > 0,
+    api_keys: settings.api_keys.map(({ id, key, created_at }) => ({
+      id,
+      masked_key: `${key.slice(0, 3)}...${key.slice(-4)}`,
+      created_at,
+    })),
+  }
 }
 
 // ---------- 摘要 ----------
@@ -871,7 +878,7 @@ export const handlers = [
       } = aiTotals(mine)
       return {
         teacher: adminPerson(id),
-        api_key_configured: Boolean(settings?.api_key),
+        api_key_configured: Boolean(settings?.api_keys.length),
         ...totals,
         last_used_at: mine.reduce<string | null>(
           (latest, e) => (latest === null || e.started_at > latest ? e.started_at : latest),
@@ -2204,35 +2211,41 @@ export const handlers = [
     if (user instanceof Response) return user
     const settings = aiSettingsOf(user)
     return HttpResponse.json({
-      configured: !!settings.api_key,
-      masked_key: maskKey(settings.api_key),
-      updated_at: settings.key_updated_at,
+      ...apiKeysOf(settings),
       default_model: modelRef(settings.default_model_id),
     })
   }),
 
-  route('ai', 'put', '/users/me/ai/api-key', async ({ request }) => {
+  route('ai', 'post', '/users/me/ai/api-keys', async ({ request }) => {
     const user = authorize(request, ['TEACHER'])
     if (user instanceof Response) return user
     const data = await body<{ api_key: string }>(request)
     const key = (data.api_key ?? '').trim()
     if (!/^sk-or-\S{8,}$/.test(key)) return validationError('api_key', 'Invalid API key format')
     const settings = aiSettingsOf(user)
-    settings.api_key = key
-    settings.key_updated_at = now()
-    return HttpResponse.json({
-      configured: true,
-      masked_key: maskKey(key),
-      updated_at: settings.key_updated_at,
-    })
+    if (settings.api_keys.some((k) => k.key === key)) return fail(409, 'API key already added')
+    if (settings.api_keys.length >= 10) return fail(409, 'API key limit reached')
+    settings.api_keys.push({ id: crypto.randomUUID(), key, created_at: now() })
+    return HttpResponse.json(apiKeysOf(settings), { status: 201 })
   }),
 
-  route('ai', 'delete', '/users/me/ai/api-key', ({ request }) => {
+  route('ai', 'put', '/users/me/ai/api-keys/order', async ({ request }) => {
+    const user = authorize(request, ['TEACHER'])
+    if (user instanceof Response) return user
+    const { key_ids = [] } = await body<{ key_ids: string[] }>(request)
+    const settings = aiSettingsOf(user)
+    const ordered = key_ids.flatMap((id) => settings.api_keys.find((k) => k.id === id) ?? [])
+    if (new Set(ordered).size !== settings.api_keys.length || ordered.length !== key_ids.length)
+      return fail(409, 'API keys changed')
+    settings.api_keys = ordered
+    return HttpResponse.json(apiKeysOf(settings))
+  }),
+
+  route('ai', 'delete', '/users/me/ai/api-keys/:keyId', ({ request, params }) => {
     const user = authorize(request, ['TEACHER'])
     if (user instanceof Response) return user
     const settings = aiSettingsOf(user)
-    settings.api_key = null
-    settings.key_updated_at = now()
+    settings.api_keys = settings.api_keys.filter((k) => k.id !== params.keyId)
     return noContent()
   }),
 

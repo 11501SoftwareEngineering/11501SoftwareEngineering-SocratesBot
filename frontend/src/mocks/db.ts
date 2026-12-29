@@ -133,8 +133,8 @@ export interface DbSummary {
 
 export interface DbAiSettings {
   user_id: string
-  api_key: string | null
-  key_updated_at: string | null
+  /** 依使用順序 */
+  api_keys: { id: string; key: string; created_at: string }[]
   default_model_id: string
   usage: Record<UsageStage, { request_count: number; input_tokens: number; output_tokens: number }>
 }
@@ -609,8 +609,13 @@ export function createSeed(): Db {
   const aiSettings: DbAiSettings[] = [
     {
       user_id: 'u-wang',
-      api_key: 'sk-or-v1-demo-0000000000000000000003F9A',
-      key_updated_at: day(4),
+      api_keys: [
+        {
+          id: 'key-wang-1',
+          key: 'sk-or-v1-demo-0000000000000000000003F9A',
+          created_at: day(4),
+        },
+      ],
       default_model_id: MODELS[0]!.model_id,
       usage: {
         setup: { request_count: 18, input_tokens: 21400, output_tokens: 9800 },

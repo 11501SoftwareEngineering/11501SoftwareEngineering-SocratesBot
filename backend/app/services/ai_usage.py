@@ -62,6 +62,7 @@ class AttributedKey(str):
         course_id: UUID | None = None,
         *,
         topic_id: UUID | None = None,
+        backups: tuple[str, ...] = (),
     ):
         obj = super().__new__(cls, value)
         obj.teacher_id = teacher_id
@@ -69,6 +70,8 @@ class AttributedKey(str):
         obj.course_id = course_id
         # The activity the call serves, for the admin console.
         obj.topic_id = topic_id
+        # The teacher's other keys, tried in order when this one is refused.
+        obj.backups = backups
         return obj
 
 

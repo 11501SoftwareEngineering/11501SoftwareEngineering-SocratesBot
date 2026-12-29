@@ -19,7 +19,7 @@ from app.crud import user as user_crud
 from app.models.ai_usage import AiUsageEvent
 from app.models.course import Course, CourseMembership
 from app.models.session import Session
-from app.models.teacher_ai_settings import TeacherAiSettings
+from app.models.teacher_api_key import TeacherApiKey
 from app.models.topic import Topic
 from app.models.user import User
 
@@ -175,7 +175,11 @@ def test_admin_console_queries() -> None:
                 role=UserRole.TEACHER,
             )
             no_key_id = no_key.id
-            db.add(TeacherAiSettings(user_id=teacher_id, api_key_ciphertext="x"))
+            db.add(
+                TeacherApiKey(
+                    user_id=teacher_id, ciphertext="x", masked_key="...", position=0
+                )
+            )
             day = datetime(2001, 3, 10, 2, tzinfo=UTC)  # 10:00 in Taipei
 
             def call(

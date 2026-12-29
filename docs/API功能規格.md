@@ -689,23 +689,33 @@ version: 0.2
 - 功能說明: 查詢本人 API key 狀態
 - 呼叫方式: GET /users/me/ai/settings
 - 輸入資料: 無
-- 成功回應: `configured`, `masked_key`, `updated_at`, `default_model`{id, name}
+- 成功回應: `configured`, `api_keys`[]{id, masked_key, created_at}（依使用順序，第一把是主要 key）, `default_model`{id, name}
 - 老師尚未儲存模型選擇時，`default_model` 回傳系統 `OPENROUTER_DEFAULT_MODEL` 對應的目錄模型，讓畫面顯示實際生效的預設值（目前為 GPT-6 Luna）；讀取不建立或修改老師設定。已儲存的選擇優先，模型不在目錄時回傳 `null`。
 - 錯誤:
     - 非老師身分 (403)
 
-### 設定 API key
-- 功能說明: 設定本人 API key；回應與日誌不得包含完整 key
-- 呼叫方式: PUT /users/me/ai/api-key
+### 新增 API key
+- 功能說明: 新增一把本人的 API key，排在最後一把備用；回應與日誌不得包含完整 key
+- 呼叫方式: POST /users/me/ai/api-keys
 - 輸入資料: `api_key`
-- 成功回應: `configured`, `masked_key`, `updated_at`
+- 成功回應: HTTP 201；`configured`, `api_keys`[]{id, masked_key, created_at}
 - 錯誤:
     - key 格式不符 (422)
+    - 已經加過這把 key，或已有 10 把 (409)
+    - 非老師身分 (403)
+
+### 調整 API key 順序
+- 功能說明: 設定使用順序。平常使用第一把；遇到 401、402、429，或 403 且註明是額度上限時，暫停該 key 並改用下一把，每次模型呼叫最多試 3 把。其他錯誤不換 key
+- 呼叫方式: PUT /users/me/ai/api-keys/order
+- 輸入資料: `key_ids`（所有已儲存的 key，依使用順序）
+- 成功回應: `configured`, `api_keys`[]
+- 錯誤:
+    - 清單和已儲存的 key 不一致，例如另一個分頁剛改過 (409)
     - 非老師身分 (403)
 
 ### 移除 API key
-- 功能說明: 移除本系統保存的 key（不等同於向供應商撤銷 key）；既有用量歷史保留
-- 呼叫方式: DELETE /users/me/ai/api-key
+- 功能說明: 移除本系統保存的一把 key（不等同於向供應商撤銷 key）；既有用量歷史保留。key 已不存在也回 204
+- 呼叫方式: DELETE /users/me/ai/api-keys/{key_id}
 - 輸入資料: 無
 - 成功回應: HTTP 204
 - 錯誤:
