@@ -357,9 +357,9 @@ const closeDescription = computed(() =>
             {{
               preparing
                 ? t('perspective.generatingHint')
-                : isFirstSummary
-                  ? t('perspective.noSummaryDescription')
-                  : t('perspective.noSummaryClosed')
+                : summary.data.value?.topic_status === 'summary'
+                  ? t('perspective.noSummaryClosed')
+                  : t('perspective.noSummaryDescription')
             }}
           </ComingSoon>
         </QueryState>
