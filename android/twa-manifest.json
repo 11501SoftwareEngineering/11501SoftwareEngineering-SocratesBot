@@ -1,0 +1,31 @@
+{
+  "packageId": "cc.ntnu.squicrates",
+  "host": "squicrates.ntnu.cc",
+  "name": "問導魷",
+  "launcherName": "問導魷",
+  "display": "standalone",
+  "orientation": "default",
+  "startUrl": "/",
+  "iconUrl": "https://squicrates.ntnu.cc/icon-512.png",
+  "maskableIconUrl": "https://squicrates.ntnu.cc/icon-maskable-512.png",
+  "webManifestUrl": "https://squicrates.ntnu.cc/manifest.json",
+  "fullScopeUrl": "https://squicrates.ntnu.cc/",
+  "themeColor": "#F7F6F2",
+  "themeColorDark": "#F7F6F2",
+  "backgroundColor": "#F7F6F2",
+  "navigationColor": "#F7F6F2",
+  "navigationColorDark": "#F7F6F2",
+  "navigationDividerColor": "#F7F6F2",
+  "navigationDividerColorDark": "#F7F6F2",
+  "splashScreenFadeOutDuration": 300,
+  "enableNotifications": false,
+  "enableSiteSettingsShortcut": true,
+  "fallbackType": "customtabs",
+  "minSdkVersion": 24,
+  "appVersion": "1.0.0",
+  "appVersionCode": 1,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "android"
+  }
+}

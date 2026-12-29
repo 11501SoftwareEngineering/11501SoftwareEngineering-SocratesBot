@@ -6,10 +6,12 @@ docker run --rm -i --network none --add-host socrates-backend:127.0.0.1 \
   -v "$PWD/security_headers.conf:/etc/nginx/security_headers.conf:ro" \
   nginx:alpine sh -eu <<'CONTAINER'
 cd /usr/share/nginx/html
-mkdir -p assets
+mkdir -p assets .well-known
 echo 'test' > index.html
 echo 'static' > favicon.svg
 echo '{}' > version.json
+echo '{}' > manifest.json
+echo '[]' > .well-known/assetlinks.json
 echo 'export {}' > assets/test.js
 nginx -t
 nginx > /tmp/access.log 2>/tmp/error.log || { cat /tmp/error.log; exit 1; }
@@ -60,6 +62,11 @@ done
 https_request /foo 404 -I
 https_request /favicon.svg 200
 cmp favicon.svg /tmp/body
+for file in /manifest.json /.well-known/assetlinks.json; do
+  https_request "$file" 200
+  header Content-Type application/json
+  cmp ".$file" /tmp/body
+done
 https_request /assets/missing.js 404
 if cmp -s index.html /tmp/body; then
   echo 'Missing assets must not return the SPA shell' >&2

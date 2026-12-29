@@ -16,10 +16,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
   tag:
     name: Verify the release tag
@@ -80,6 +76,9 @@ jobs:
   image:
     name: Publish ${{ matrix.image }}
     needs: [tag, backend, frontend]
+    concurrency:
+      group: release-${{ matrix.image }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
