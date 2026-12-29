@@ -107,6 +107,23 @@ describe('StoryMode', () => {
     wrapper.unmount()
   })
 
+  it('輸入框出現時自動聚焦；觸控裝置不聚焦，不然一出現就跳出鍵盤', async () => {
+    for (const coarse of [true, false]) {
+      window.matchMedia = ((query: string) => ({
+        matches: coarse && query === '(pointer: coarse)',
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })) as unknown as typeof window.matchMedia
+      const wrapper = mount(StoryMode, { props: base, attachTo: document.body })
+      await wrapper.get('.story-sub').trigger('click')
+      await flushPromises()
+      expect(document.activeElement === wrapper.get('textarea').element).toBe(!coarse)
+      wrapper.unmount()
+    }
+    delete (window as { matchMedia?: unknown }).matchMedia
+  })
+
   it('Enter 送出、Shift+Enter 不送出；空白不能送', async () => {
     const wrapper = mount(StoryMode, { props: { ...base, draft: '' } })
     await wrapper.get('.story-sub').trigger('click')

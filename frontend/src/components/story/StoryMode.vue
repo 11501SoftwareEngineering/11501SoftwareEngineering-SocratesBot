@@ -302,9 +302,9 @@ function onKeydown(event: KeyboardEvent) {
 }
 // 回答變長時自動長高，超過三行才捲動
 useAutoGrow(textarea, draft, () => props.recording)
-// 輸入框出現時直接可以打字
+// 輸入框出現時直接可以打字；觸控裝置不自動聚焦，不然會直接跳出鍵盤
 watch(asking, (on) => {
-  if (on) void nextTick(() => textarea.value?.focus({ preventScroll: true }))
+  if (on && !isTouch.value) void nextTick(() => textarea.value?.focus({ preventScroll: true }))
 })
 
 // ---------- 小魷 ----------
