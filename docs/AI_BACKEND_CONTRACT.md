@@ -18,7 +18,7 @@ Student history, reply, end and personal-report operations return **404**, not 4
 | --- | --- | --- |
 | POST `/courses/{courseId}/topics` | `age_band`, `max_turns`, `course_description`; optional `model_id`, `content_language` | Creates a setup topic after successful generation. Returns identifiers, setup and teacher feedback. |
 | GET `/topics/{topicId}/setup` | None | Saved setup. Null-valued keys are omitted, including nested setup keys; tolerate missing optional fields. |
-| POST `/topics/{topicId}/setup/generate` | `age_band`, `max_turns`, `content_language`, `course_description`, `model_id` | Returns a suggestion plus feedback. Does not save fields, language or model. The model must be in the catalog. |
+| POST `/topics/{topicId}/setup/generate` | `age_band`, `max_turns`, `content_language`, `course_description`, `model_id` | Returns a suggestion plus feedback. Does not save fields, language or model. The model must be a suggested one, the course owner's default, or the topic's current model; otherwise 422. |
 | POST `/topics/{topicId}/setup/refine` | `setup`, `feedback` | Returns a suggestion plus feedback, without saving it. Uses the topic's effective model/language. |
 | PUT `/topics/{topicId}/setup` | `setup`; optional `model_id`, `content_language` | Saves displayed fields and explicit selections. Omitted selections preserve stored values; null/blank selections are rejected. |
 | POST `/topics/{topicId}/setup/opening-message` | `setup` | Returns **and saves** the new opening and records a revision. It does not save unrelated displayed fields. A concurrent write causes 409. |
@@ -28,7 +28,7 @@ Generation/refinement feedback: `assessments`, `clarification_questions`, `sugge
 
 Generation errors include 400 outside setup, 422 for request/semantic rejection, 502 for invalid provider output, 503 for unavailable service/incomplete substantive output, and 504 for the task timeout. See per-route OpenAPI for examples. Opening generation sends the effective content language and requests only `opening_message` using a dedicated schema (45-second timeout, at most500 output tokens). Missing/blank/malformed opening output returns502 without replacing the saved opening.
 
-All course AI calls use the course owner's stored OpenRouter key when configured, including requests triggered by TAs/students and background report/synthesis jobs. Otherwise they use the configured OPENAI_API_KEYS server pool, or legacy OPENAI_API_KEY when the pool is unset. Missing course/topic records or unreadable personal keys fail closed; teacher-key provider failures never switch to server billing. The server pool rotates healthy keys and fails over on429/402; see the server rotation contract below. For teacher- and TA-created activities, model selection is explicit creation override → course owner (`Course.created_by`) saved default → server default. Explicit and saved selections must exist in the catalog; stale saved defaults return422. Language defaults to server configuration. These defaults affect only new topics. Generate/refine return the effective language/model; to adopt a generated selection, send it explicitly on Save/Publish. Model/language changes are recorded in inquiry revisions. No key belongs in a frontend payload, trace or example beyond the dedicated existing key-settings flow.
+All course AI calls use the course owner's stored OpenRouter keys, including requests triggered by TAs/students and background report/synthesis jobs. Without one they return 409; the OPENROUTER_API_KEYS server pool never pays for them. Missing course/topic records or unreadable personal keys fail closed; teacher-key provider failures never switch to server billing. The server pool rotates healthy keys and fails over on429/402; see the server rotation contract below. For teacher- and TA-created activities, model selection is explicit creation override → course owner (`Course.created_by`) saved default → server default. An explicit selection must be a suggested model, the course owner's saved default, or the topic's current model; anything else returns422, so a TA cannot pick an arbitrary model on the owner's key. The saved default can be any OpenRouter model that passed the owner's test (`POST /users/me/ai/model/test`). Language defaults to server configuration. These defaults affect only new topics. Generate/refine return the effective language/model; to adopt a generated selection, send it explicitly on Save/Publish. Model/language changes are recorded in inquiry revisions. No key belongs in a frontend payload, trace or example beyond the dedicated existing key-settings flow.
 
 ```mermaid
 sequenceDiagram
@@ -105,7 +105,7 @@ Unnamed events (standard event type `message`) each carry the next piece of the 
 
 `awaiting_end_consent=true` asks the client to offer an ending choice. It does not make the session completed or report-eligible. A new reply currently has `is_completed=false`; replay of an older committed reply can reflect a now-completed session. Replayed count/flags reflect current session state, while text/message ID identify the stored reply.
 
-The HTTP status is decided before any model call. Only checks that need no model call are ordinary JSON responses: 400 closed/capped, 404 missing/other owner, 409 busy, 422 request validation, 503 unreadable course key, plus authentication errors. Check HTTP status/content type before parsing events. Every failure after the stream opens (413 context-budget rejection, 502 model/output failure, 503 tokenizer/model availability, 409 stale/ended during generation, 400 cap reached during generation, 500 unexpected), even one before any reply text or progress event, ends the stream with `event: error` and data `{"status": <int>, "detail": "<same detail as the JSON error>"}`. Nothing was saved for that turn: discard the partial reply, reload history and retry with the same request ID and content. If the student disconnects mid-reply, the backend still finishes and saves the turn, so a retry with the same request ID replays it (409 busy until it is saved).
+The HTTP status is decided before any model call. Only checks that need no model call are ordinary JSON responses: 400 closed/capped, 404 missing/other owner, 409 busy, 422 request validation, 503 unreadable course key, plus authentication errors. Check HTTP status/content type before parsing events. Every failure after the stream opens (413 context-budget rejection, 502 model/output failure, 503 model availability, 409 stale/ended during generation, 400 cap reached during generation, 500 unexpected), even one before any reply text or progress event, ends the stream with `event: error` and data `{"status": <int>, "detail": "<same detail as the JSON error>"}`. Nothing was saved for that turn: discard the partial reply, reload history and retry with the same request ID and content. If the student disconnects mid-reply, the backend still finishes and saves the turn, so a retry with the same request ID replays it (409 busy until it is saved).
 
 The streamed provider call fails as a timeout after 30 s without any data (response headers included) or 120 s in total. If the provider does not accept streaming (HTTP 400, or a plain JSON body) and no text was sent yet, the backend calls it once more without streaming, within the same 120 s. Other provider errors (401, 402, 429, 5xx) are not repeated this way.
 
@@ -192,16 +192,16 @@ Chunk06 adds lifecycle, migration, automatic enqueue, evidence policy and API do
 
 `goal_reached` is historical eligibility to complete, not the latest model's milestone state. Continue preserves it. After another saved reply, including an off-topic reply, the stored ending-choice flag and SSE done flag agree and offer completion again when eligibility was already achieved. History returns `current_progress` separately; its milestones may regress without erasing achievement. Chunk06 adds the ending behavior above.
 
-The planner receives `approvedInquiryBrief`, `interfaceLanguage`, and `dialogueRecord`; the brief includes the turn cap. Context compaction budgets this actual envelope and planner schema. Validity, status, planning and legacy catch-up each check their request schema/material/output reserve before their provider call. Oversized requests return413; missing tokenizer support returns503. Legacy catch-up fails explicitly on oversized history rather than silently truncating evidence.
+The planner receives `approvedInquiryBrief`, `interfaceLanguage`, and `dialogueRecord`; the brief includes the turn cap. Context compaction budgets this actual envelope and planner schema. Validity, status, planning and legacy catch-up each check their request schema/material/output reserve before their provider call. Oversized requests return413; models outside OpenAI use the same encoding with a 30% margin. Legacy catch-up fails explicitly on oversized history rather than silently truncating evidence.
 
 Progress references must identify an existing positive student exchange. Invalid or future references are rejected as model output errors before persistence; structural references alone do not prove that the cited text supports the claim.
 
 
 ## Default model selection
 
-The configured defaults for `OPENAI_MODEL` and `OPENAI_VALIDITY_MODEL` are `openai/gpt-6-luna`, as selected by the project owner. Existing environment overrides still win. Saved teacher/topic selections also remain unchanged. Validity, status, planning, context compression, progress catch-up, personal reports and class synthesis use the saved activity model, falling back to OPENAI_MODEL only when absent. OPENAI_VALIDITY_MODEL remains accepted for configuration compatibility but no longer controls course dialogue. New report source snapshots and summary requests retain the resolved model; legacy pending snapshots acquire it once from their topic. Credentials are looked up at execution and never frozen in evidence/attempt JSON. This is configuration compatibility with the existing catalog/tokenizer mapping, not a live OpenRouter availability or output-quality certification.
+The configured default for `OPENROUTER_DEFAULT_MODEL` is `openai/gpt-6-luna`, as selected by the project owner. Existing environment overrides still win. Saved teacher/topic selections also remain unchanged. Validity, status, planning, context compression, progress catch-up, personal reports and class synthesis use the saved activity model, falling back to OPENROUTER_DEFAULT_MODEL only when absent. New report source snapshots and summary requests retain the resolved model; legacy pending snapshots acquire it once from their topic. Credentials are looked up at execution and never frozen in evidence/attempt JSON. This is configuration compatibility, not a live OpenRouter availability or output-quality certification.
 
-`GET /users/me/ai/settings` returns the effective catalog-backed default model: the teacher's saved choice when present, otherwise `OPENAI_MODEL`. This also applies to new teachers with no settings row and teachers who have saved only an API key. Reads do not persist a model selection or change credentials. If the resolved model is absent from the catalog, `default_model` remains null; stale explicit choices are not silently replaced.
+`GET /users/me/ai/settings` returns the effective default model: the teacher's saved choice when present, otherwise `OPENROUTER_DEFAULT_MODEL`. This also applies to new teachers with no settings row and teachers who have saved only an API key. Reads do not persist a model selection or change credentials. A model outside the suggested list has no display name, so `name` equals `id`.
 
 
 ## Native individual reports (Chunk05)
@@ -229,17 +229,17 @@ sequenceDiagram
     API->>DB: Authorize operation; load course owner and activity
     API->>API: Resolve saved model (or explicit Stage1 generation override)
     API->>DB: Load course owner's encrypted credential
-    alt Personal credential exists and can be decrypted
-        API->>Model: Selected model + personal credential
-    else No personal credential configured
-        API->>Model: Selected model + healthy server pool key (or legacy key)
+    alt No key saved
+        API-->>Caller: 409 Teacher API key is not configured (a job fails instead)
+    else Key can be decrypted
+        API->>Model: Selected model + course owner's key
     end
-    Model-->>API: Result or failure (personal key never falls back to server)
+    Model-->>API: Result or failure
     API->>DB: Validated result and nonsecret provenance
     API-->>Caller: Existing response / job status
 ```
 
-An unreadable credential or missing ownership record stops before a provider request. Model failures preserve existing API error/job-failure contracts. There are no new request fields or frontend changes. Summary model/language are captured when enqueued; report model is captured with its source before inference. Retrying an existing captured request retains its model; a new attempt may resolve current configuration. Native Stage3 uses the same model and credential routing.
+The system's `OPENROUTER_API_KEYS` never pay for course AI: they serve only the admin incident analysis. With no key saved by the course owner, creating or publishing a topic and every call that needs the model return 409 `Teacher API key is not configured`; reports and summaries that need the model end as `failed`. A teacher can still end Stage2 without a key (the page warns first); a failed personal report then carries `teacher_key_missing: true`, and calling `end-conversation` again after saving a key regenerates the failed reports and the summary. Dialogue history, ready reports and cached translations stay readable, and `original=true` skips translation. `GET /courses/{courseId}` returns `ai_key_configured` to teachers and TAs (null for students). An unreadable credential or missing ownership record stops before a provider request. Model failures preserve existing API error/job-failure contracts. There are no new request fields or frontend changes. Summary model/language are captured when enqueued; report model is captured with its source before inference. Retrying an existing captured request retains its model; a new attempt may resolve current configuration. Native Stage3 uses the same model and credential routing.
 
 
 ## Native Stage3 class synthesis
@@ -305,7 +305,7 @@ This guide describes the accumulated AI/backend stack (PRs260–264,267,268,272)
 
 | Endpoint | Changed or clarified contract | Caller action |
 |---|---|---|
-| POST `/courses/{courseId}/topics` | Optional `model_id` and `content_language`. Model fallback uses the course owner's saved default, including when a TA creates the topic, then server default. Invalid catalog selections/defaults return422. Creation waits for valid generation before persisting the topic. | Send explicit selections when overriding defaults. Preserve the entered draft after an error. |
+| POST `/courses/{courseId}/topics` | Optional `model_id` and `content_language`. Model fallback uses the course owner's saved default, including when a TA creates the topic, then server default. A model that is not allowed returns422. Creation waits for valid generation before persisting the topic. | Send explicit selections when overriding defaults. Preserve the entered draft after an error. |
 | GET `/topics/{topicId}/setup` | Optional null-valued fields can be omitted, including nested setup fields. | Do not require every optional key to exist. |
 | POST `/topics/{topicId}/setup/generate` | Returns generated setup and feedback plus effective model/language. Generation does not save the proposed setup or model/language. | Present the suggestion for adoption; send its selections on Save/Publish. |
 | POST `/topics/{topicId}/setup/refine` | Returns an unsaved suggestion from `setup` and `feedback`, using the topic's effective model/language. | Do not treat refinement success as a durable save. |
@@ -337,7 +337,7 @@ The complete `done` payload has `message_id`, `completed_turns`, `is_completed`,
 | `can_finish_early` | Server-computed eligibility for explicit early finish; do not count the opening as a student answer. |
 | `ending_reason` | `goal_reached`, `student_requested_stop`, `turn_limit`, or null when no such ending applies. |
 
-Checks that need no model call are ordinary JSON, not SSE:400 closed/capped or invalid topic phase;404 missing/non-owned session;409 busy;422 bad request;503 unreadable course key. Model-related failures (413 context budget, 502 model/output failure, 503 tokenizer/availability, 409 state changed) are a terminal `error` event with the same status/detail, since the stream opens first. For ambiguous network failures, reload history and retry the same logical answer using the same request ID and content. Committed answers replay; a new answer needs a new ID. This does not promise exactly-once provider billing across workers or failures.
+Checks that need no model call are ordinary JSON, not SSE:400 closed/capped or invalid topic phase;404 missing/non-owned session;409 busy;422 bad request;503 unreadable course key. Model-related failures (413 context budget, 502 model/output failure, 503 availability, 409 state changed) are a terminal `error` event with the same status/detail, since the stream opens first. For ambiguous network failures, reload history and retry the same logical answer using the same request ID and content. Committed answers replay; a new answer needs a new ID. This does not promise exactly-once provider billing across workers or failures.
 
 ### 3. Ending: actions, outcomes and automatic reporting
 
@@ -403,7 +403,6 @@ This is not a completed draft. Existing topic/publication state can differ durin
 |409|Open dialogue, missing/nonready latest report, or incompatible native evidence. End dialogues, wait/retry reports, or use teacher report regeneration as appropriate.|
 |413|More than50 reports, more than180000 model-material bytes, or configured request/output token budget exceeded. No silent truncation or batching.|
 |422|Request/path validation.|
-|503|Configured model tokenizer unsupported before enqueue.|
 
 The backend freezes source versions, rejects invalid group membership, computes counts/percentages itself, and rechecks cohort validity before saving. An all-unclassifiable cohort produces an honest deterministic result without a provider call. There is no longer an automatic close-all-dialogues step in synthesis. Failed/expired leases stop blocking new entry; successful synthesis moves the topic to summary, where normal new-entry restrictions apply.
 
@@ -424,9 +423,9 @@ Published aggregate fields remain `overview`, `viewpoint_summary`, `groups` (`na
 
 ### 6. Configuration changes, rollout and validation boundaries
 
-Teacher-selected model is used consistently across dialogue tasks, personal reports and class synthesis. Default model is `openai/gpt-6-luna` absent explicit/saved/environment overrides. `OPENAI_VALIDITY_MODEL` remains accepted for configuration compatibility but no longer selects a separate course-dialogue validity model. Report/synthesis attempts capture the selected model; credentials are resolved at execution and never stored in public evidence.
+Teacher-selected model is used consistently across dialogue tasks, personal reports and class synthesis. Default model is `openai/gpt-6-luna` absent explicit/saved/environment overrides. Report/synthesis attempts capture the selected model; credentials are resolved at execution and never stored in public evidence.
 
-Course owner's personal credential takes priority; otherwise the server pool (or legacy single key) is used. No new credential fields are required in these frontend calls, no teacher-to-server failover occurs after provider failure, and pool rotation applies only to server-owned credentials (implemented separately from PR266).
+The course owner's own keys pay for every course call; the server pool never stands in for them. No credential fields are required in these frontend calls.
 
 Rollout must include the Chunk06 database migration for the new ending lifecycle; native Stage3 uses existing JSON storage and introduces no additional migration. Keep frontend outcome handling compatible with `ended`, poll job status independently from dialogue/goal state, and account for stricter Stage3 readiness and the temporary409 new-entry gate. Verify the deployed backend schema before adopting PR documentation.
 
@@ -559,8 +558,8 @@ The endpoint requires the existing authenticated active global teacher role. It 
 ```
 
 - `request_count` counts outbound request attempts, including retries and failures; it is not a dialogue-turn count. A normal turn can call validity, status and planning separately. Deterministic zero-answer reports/summaries and replayed stored replies make no provider call and add no usage.
-- `input_tokens`, `output_tokens`, `total_tokens` use provider `prompt_tokens`, `completion_tokens`, `total_tokens`, respectively. A total becomes null when any counted attempt lacks that field. No tokenizer estimates replace unknown values. An empty month/stage has0 known requests and0 tokens.
-- `cost_usd` sums the provider's account charge (`usage.cost`), not catalog estimates or upstream BYOK costs. It is null with no rows or any unknown cost; a provider-reported zero is a valid0. `cost_source=openrouter` only when the aggregate charge is available, otherwise null.
+- `input_tokens`, `output_tokens`, `total_tokens` use provider `prompt_tokens`, `completion_tokens`, `total_tokens`, respectively. A total becomes null when a successful attempt lacks that field. Failed and unfinished attempts without usage count as0, the same rule as the admin console. No tokenizer estimates replace unknown values. An empty month/stage has0 known requests and0 tokens.
+- `cost_usd` sums the provider's account charge (`usage.cost`), not catalog estimates or upstream BYOK costs. It is null with no rows or when a successful attempt lacks a cost. Failed attempts without a reported cost count as0, so a timed-out request that the provider still charged can be missing from the total. `cost_source=openrouter` only when the aggregate charge is available, otherwise null.
 - `by_stage` always has setup/dialogue/report/summary in that order, independently applying the same completeness rules. A missing cost in one stage need not hide another stage's known cost.
 - `updated_at` is the most recent record start/completion, null without rows. This is a metering view, not an invoice or provider-account balance.
 - Compatibility with PR239: the existing field names/order of stages remain, but token aggregates can now be null to distinguish unavailable counts from true zero. Frontend must display unavailable/partial data honestly.
@@ -832,13 +831,60 @@ Verification: the deterministic turn regression checks that a scripted YES with 
 
 Suggested live checks for the same AI-misinformation question: the quoted premise challenge,「我不知道怎麼設界線」and「應該允許」should return YES;「今天晚餐吃什麼」should return NO. Preserve the actual model/prompt version and diagnostics when evaluating. This correction addresses false off-topic rejection separately from the reproduced502 truncation.
 
+## Teacher key failover
+
+A teacher stores up to ten OpenRouter keys (`teacher_api_keys`), ordered by `position`. Each model call starts with the first key that is not resting.
+
+- 401, 402, 429, and a 403 whose body has `error.metadata.limit_source` (a spending limit) rest that key and move to the next one: 60 seconds for 429, 300 for the others, or `Retry-After` when sent. At most three keys are tried per model call, within the task's one deadline.
+- Any other 403 (moderation, region), 400, 5xx, a timeout or invalid output stays on the same key.
+- When every key not yet tried in this call is resting, the one that recovers first is still tried, because the teacher may have added credit.
+- A teacher with one key gets no resting, only the single retry on429/503 when numeric `Retry-After` is at most two seconds.
+- Keys that cannot be decrypted are skipped; if none can be read the call returns 503. Teacher calls never use the server's keys.
+- Resting state is per worker and is dropped when the teacher changes their keys or an admin deletes the teacher. Every attempt has its own usage row.
+
+## Teacher-chosen models
+
+A teacher can use any OpenRouter model as the default for new topics. `GET /inquiry-models` is only a list of suggestions.
+
+```mermaid
+sequenceDiagram
+    participant Teacher
+    participant API as Backend
+    participant OR as OpenRouter
+    participant DB as Postgres
+    Teacher->>API: POST /users/me/ai/model/test {model_id}
+    API->>OR: GET /models/{model_id}/endpoints (free, no key)
+    alt Unknown model, or no endpoint with structured_outputs
+        API-->>Teacher: ok=false, reason
+    else Usable, or the lookup failed
+    API->>OR: Small strict-JSON request on the teacher's keys
+    OR-->>API: Answer or refusal
+    alt Answer matches the schema
+        API->>DB: tested_model_id = model_id
+        API-->>Teacher: ok=true
+    else Refused, timed out or wrong format
+        API-->>Teacher: ok=false, reason
+    end
+    end
+    Teacher->>API: PATCH /users/me/ai/model {model_id}
+    API->>DB: Save only where tested_model_id = model_id
+    API-->>Teacher: 200, or 422 Model has not passed the test
+```
+
+- The free lookup spends no tokens and adds no usage record. It only rules models out: a pass always comes from the real request.
+- The real request uses the same client, JSON schema mode and key failover as real tasks, and is metered as setup usage. It does not certify long dialogues or report quality.
+- Only the last model that passed can be saved. If another tab tested a different model in between, the save is refused and the teacher tests again.
+- Models outside OpenAI get `reasoning.effort=low` on every task, because some reason at high effort by default and would use up the time or output budget. The test sends it too, so a model that refuses it cannot be saved. OpenAI models are unchanged.
+- OpenRouter has no error code that separates an unknown model from an unsupported parameter, so the reason comes from its message; an unrecognized message is `provider_error`.
+- Token budgets use `o200k_base`. For other providers the estimate is raised by 30%, because their tokenizers are not available locally.
+
 ## Server key rotation
 
-This PR adds server credential rotation above PR277; it is not evidence of deployed adoption. No public endpoint, DTO, migration, frontend field, prompt or selected-model change is required. All AI tasks share the model-client dispatch path, including Stage1, Stage2, context summaries, personal reports and Stage3 classification.
+This PR adds server credential rotation above PR277; it is not evidence of deployed adoption. No public endpoint, DTO, migration, frontend field, prompt or selected-model change is required. It applies only to calls the project pays for, which today is the admin incident analysis.
 
-Configuration (server secrets only): set `OPENAI_API_KEYS=server-key-a,server-key-b` in `backend/.env`, then restart all backend workers. Values are illustrative placeholders. Entries are comma-separated, trimmed and deduplicated, preserving order; blank entries are ignored. A nonempty pool replaces the legacy server key; `OPENAI_API_KEY` is not implicitly appended. If the pool is absent/blank, the existing single-key path remains in use. Keep the legacy variable present (it may be empty when the pool is configured). Never expose the pool through frontend configuration or commit real values.
+Configuration (server secrets only): set `OPENROUTER_API_KEYS=server-key-a,server-key-b` (one key is also fine) in `backend/.env`, then restart all backend workers. Values are illustrative placeholders. Entries are comma-separated, trimmed and deduplicated, preserving order; blank entries are ignored. With no key, the backend still starts and logs a warning, and server-owned calls fail with `no_healthy_server_key` and nothing is sent. Never expose the pool through frontend configuration or commit real values.
 
-Credential precedence remains course teacher's stored key first. A personal-key decryption/provider failure does not switch to server billing. Explicit caller-supplied keys also bypass the pool. Server-attributed operations retain their course teacher usage attribution while choosing the actual secret at dispatch; the credential value is never stored in usage rows.
+Every model call names its credential: a teacher's `AttributedKey`, or `ai_usage.SYSTEM_KEY` for the system pool. A call without one raises `ModelCallError(reason="missing_credential")` and sends nothing, so a forgotten key can never be billed to the project. Earlier usage rows with source `server` are kept for the admin console.
 
 Pool policy:
 
@@ -847,7 +893,7 @@ Pool policy:
 - Use finite nonnegative numeric `Retry-After` seconds or a valid future HTTP-date. Otherwise use60 seconds for429 or300 seconds for402. Honor long valid delays without shortening them; repeated failures cannot shorten an existing cooldown. Cooldowns apply across models because credits and some limits are shared. Zero allows eligibility on a later call, but not reuse in the current call.
 - Do not rotate on401/403, other HTTP errors (including503), transport errors/timeouts, or invalid/truncated successful output. Transport errors may be ambiguous about whether generation started. Pool rotation does not replay those calls. The existing overall task deadline covers all attempts; it is not restarted for each key.
 - If all available attempts fail, propagate the last provider failure through existing service error handling. If no healthy key exists before dispatch, raise internal `ModelCallError(503, reason="no_healthy_server_key")` without a provider request/usage row. HTTP endpoint mappings remain the existing ones; the internal503 is not a new universal public503 contract.
-- The legacy/personal-key path keeps its existing single retry on429/503 only when numeric `Retry-After` is at most two seconds. It does not fail over to another account.
+- A personal key, or a pool with a single key, gets one retry on429/503 only when numeric `Retry-After` is at most two seconds. It does not fail over to another account.
 
 ```mermaid
 sequenceDiagram
@@ -857,9 +903,9 @@ sequenceDiagram
     participant Usage as Usage ledger
     participant OR as OpenRouter
     Service->>Client: Selected model, payload, teacher/source attribution
-    alt Personal or explicit key
-        Client->>OR: Existing single-key path (no server fallback)
-    else Server credential with configured pool
+    alt Teacher key
+        Client->>OR: Teacher key path (see Teacher key failover)
+    else SYSTEM_KEY with configured pool
         loop Up to min(pool size, 3) distinct keys
             Client->>Pool: Pick next healthy untried key
             alt No healthy key

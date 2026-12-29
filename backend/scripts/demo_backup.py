@@ -1,6 +1,6 @@
-"""Import a local JSON course list for existing teacher and student accounts.
+"""Import a local JSON course list and initialize the development accounts.
 
-From backend: python -m scripts.demo_backup PATH [--check]
+From backend: python -m scripts.demo_backup [PATH] [--check]
 Use --teacher and --student to override the development account IDs.
 """
 
@@ -12,14 +12,15 @@ from uuid import UUID, uuid5
 
 from app.core.database import AsyncSessionLocal
 from app.core.enums import TopicStage
+from app.crud import topic as topic_crud
 from app.crud.user import get_user_by_account
 from app.models.course import Course, CourseInstructor, CourseMembership
 from app.models.topic import Topic
 from app.schemas.inquiry import SaveInquiryRequest
 from app.services.course_invites import generate_invite_code
-from app.services.inquiry import publish_inquiry
 from app.services.teacher_ai_settings import effective_default_model
 from scripts.seed.catalog import ACCOUNT_STUDENT, ACCOUNT_TEACHER
+from scripts.seed.packs.auth import seed_auth
 from scripts.seed.runner import require_development
 
 NAMESPACE = UUID("07ea70ab-73b1-4310-985a-6cdaf674371a")
@@ -59,6 +60,11 @@ def parse_course(data):
 async def restore(courses, teacher_account, student_account):
     require_development()
     async with AsyncSessionLocal() as db:
+        if (teacher_account, student_account) == (
+            ACCOUNT_TEACHER.account_id,
+            ACCOUNT_STUDENT.account_id,
+        ):
+            await seed_auth(db)
         teacher = await get_user_by_account(db, teacher_account)
         student = await get_user_by_account(db, student_account)
         if teacher is None or student is None:
@@ -101,18 +107,31 @@ async def restore(courses, teacher_account, student_account):
                         raise ValueError(f"{key} 已存在但課程或階段不符")
                     print("已存在，保留原活動", request.setup.topic)
                     continue
-                db.add(
-                    Topic(
-                        id=topic_id,
-                        course_id=course_id,
-                        created_by=teacher.id,
-                        title=request.setup.topic,
-                        model_id=model,
-                        content_language="zh-TW",
-                    )
+                # Seed a complete fixture without calling the live publishing API.
+                setup = request.setup
+                topic = Topic(
+                    id=topic_id,
+                    course_id=course_id,
+                    created_by=teacher.id,
+                    title=setup.topic,
+                    description=setup.core_question,
+                    model_id=model,
+                    stage=TopicStage.CONVERSATION.value,
+                    content_language="zh-TW",
+                    age_band=setup.age_band,
+                    max_turns=setup.max_turns,
+                    inquiry_topic=setup.topic,
+                    core_question=setup.core_question,
+                    inquiry_focus=setup.inquiry_focus,
+                    background_info=setup.background_info,
+                    exclusions=setup.exclusions,
+                    opening_message=setup.opening_message,
                 )
+                db.add(topic)
                 await db.flush()
-                await publish_inquiry(db, teacher, topic_id, request)
+                await topic_crud.record_inquiry_change(
+                    db, topic, prompt_stage="demo_import", prompt_version="1"
+                )
                 print("已發布", request.setup.topic)
             print("課程", name, "模型", model)
         await db.commit()
@@ -120,7 +139,12 @@ async def restore(courses, teacher_account, student_account):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("file", type=Path)
+    parser.add_argument(
+        "file",
+        type=Path,
+        nargs="?",
+        default=Path(__file__).resolve().parents[1] / "demo_topics.json",
+    )
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--teacher", default=ACCOUNT_TEACHER.account_id)
     parser.add_argument("--student", default=ACCOUNT_STUDENT.account_id)

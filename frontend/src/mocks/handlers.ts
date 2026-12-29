@@ -12,7 +12,13 @@ import type { CourseRole, TaPermission } from '@/api/courses'
 import type { EndAction, GenerationStatus, PersonalReport } from '@/api/sessions'
 import type { LookupMessage } from '@/api/lookups'
 import type { TopicSetup } from '@/api/topics'
-import { USAGE_STAGES, type UsageStage } from '@/api/ai'
+import {
+  MODEL_ID_MAX,
+  MODEL_ID_PATTERN,
+  USAGE_STAGES,
+  type ModelTestReason,
+  type UsageStage,
+} from '@/api/ai'
 import { mockOpening, mockRefine, mockReply, mockReport, mockSetup } from './ai'
 import {
   db,
@@ -21,6 +27,7 @@ import {
   newInviteCode,
   secureRandomString,
   type DbAiEvent,
+  type DbAiSettings,
   type DbCourse,
   type DbRole,
   type DbSession,
@@ -386,6 +393,18 @@ const reportOf = (sessionId: string) => db.reports.find((r) => r.session_id === 
 const turnsOf = (session: DbSession) =>
   session.messages.filter((m) => m.sender === 'student').length
 
+/** AI 費用由課程建立者的 key 支付；沒有 key 就跟後端一樣回 409，不會改用系統 key */
+const hasTeacherKey = (course: DbCourse) =>
+  Boolean(db.aiSettings.find((s) => s.user_id === course.teacher_id)?.api_keys.length)
+/** 學生回答過才需要 AI；老師沒有 key 時報告和摘要會產生失敗 */
+const lacksKeyFor = (topicId: string, sessions: DbSession[]) => {
+  const topic = db.topics.find((t) => t.id === topicId)
+  const course = db.courses.find((c) => c.id === topic?.course_id)
+  return !!course && !hasTeacherKey(course) && sessions.some((s) => turnsOf(s) > 0)
+}
+const needTeacherKey = (course?: DbCourse) =>
+  !course || hasTeacherKey(course) ? undefined : fail(409, 'Teacher API key is not configured')
+
 function courseJson(course: DbCourse, access: { role: CourseRole; permissions: TaPermission[] }) {
   const canSeeCount = canDo(access, 'view_members')
   return {
@@ -488,8 +507,7 @@ function aiSettingsOf(user: DbUser) {
   if (!settings) {
     settings = {
       user_id: user.id,
-      api_key: null,
-      key_updated_at: null,
+      api_keys: [],
       default_model_id: db.models[0]!.model_id,
       usage: {
         setup: { request_count: 0, input_tokens: 0, output_tokens: 0 },
@@ -503,13 +521,31 @@ function aiSettingsOf(user: DbUser) {
   return settings
 }
 
+const MODEL_TEST_REASONS = [
+  'invalid_key',
+  'no_credit',
+  'model_not_found',
+  'unsupported_format',
+  'rate_limited',
+  'timeout',
+  'provider_error',
+] satisfies ModelTestReason[]
+
 function modelRef(modelId: string) {
+  // 建議清單以外的模型沒有名稱，跟後端一樣直接顯示 ID
   const model = db.models.find((m) => m.model_id === modelId)
-  return model ? { id: model.model_id, name: model.name } : null
+  return { id: modelId, name: model?.name ?? modelId }
 }
 
-function maskKey(key: string | null) {
-  return key ? `sk-or-****${key.slice(-4)}` : null
+function apiKeysOf(settings: DbAiSettings) {
+  return {
+    configured: settings.api_keys.length > 0,
+    api_keys: settings.api_keys.map(({ id, key, created_at }) => ({
+      id,
+      masked_key: `${key.slice(0, 3)}...${key.slice(-4)}`,
+      created_at,
+    })),
+  }
 }
 
 // ---------- 摘要 ----------
@@ -569,7 +605,12 @@ function preparationStatus(topic: DbTopic): GenerationStatus | null {
 
 /** 開始在背景整理全班摘要；guidance 是老師跟 AI 討論後的分類意見（#307） */
 function startPreparation(topic: DbTopic, guidance?: string) {
-  topic.preparation = { ready_at: Date.now() + 3000, failed: false, done: false, guidance }
+  topic.preparation = {
+    ready_at: Date.now() + 3000,
+    failed: lacksKeyFor(topic.id, sessionsOf(topic.id)),
+    done: false,
+    guidance,
+  }
 }
 
 /**
@@ -686,7 +727,7 @@ export function startSessionReport(session: DbSession) {
   const existing = reportOf(session.id)
   if (existing) {
     if (existing.failed) {
-      existing.failed = false
+      existing.failed = lacksKeyFor(session.topic_id, [session])
       existing.ready_at = Date.now() + 4000
     }
     return
@@ -697,7 +738,7 @@ export function startSessionReport(session: DbSession) {
     session_id: session.id,
     // 報告要等 4 秒才「產生完成」，前端可以看到「產生中」的畫面
     ready_at: Date.now() + 4000,
-    failed: false,
+    failed: lacksKeyFor(session.topic_id, [session]),
     report: withEnding(
       session,
       mockReport({
@@ -754,7 +795,14 @@ function withEnding(session: DbSession, report: PersonalReport): PersonalReport 
 function reportJson(sessionId: string) {
   const report = reportOf(sessionId)
   if (!report) return null
-  if (report.failed) return { report_status: 'failed', report: null }
+  if (report.failed) {
+    const session = db.sessions.find((s) => s.id === sessionId)
+    return {
+      report_status: 'failed',
+      report: null,
+      teacher_key_missing: !!session && lacksKeyFor(session.topic_id, [session]),
+    }
+  }
   if (report.ready_at > Date.now()) return { report_status: 'processing', report: null }
   return { report_status: 'ready', report: report.report }
 }
@@ -871,7 +919,7 @@ export const handlers = [
       } = aiTotals(mine)
       return {
         teacher: adminPerson(id),
-        api_key_configured: Boolean(settings?.api_key),
+        api_key_configured: Boolean(settings?.api_keys.length),
         ...totals,
         last_used_at: mine.reduce<string | null>(
           (latest, e) => (latest === null || e.started_at > latest ? e.started_at : latest),
@@ -1179,11 +1227,9 @@ export const handlers = [
     if (found instanceof Response) return found
     const [course, access] = found
     const { topic_count: _count, student_count: _students, ...json } = courseJson(course, access)
-    const settings =
-      access.role === 'student' ? null : aiSettingsOf(userById(course.teacher_id) ?? user)
     return HttpResponse.json({
       ...json,
-      default_model: settings ? modelRef(settings.default_model_id) : null,
+      ai_key_configured: access.role === 'student' ? null : hasTeacherKey(course),
     })
   }),
 
@@ -1479,6 +1525,8 @@ export const handlers = [
     const description = (data.course_description ?? '').trim()
     if (!description) return validationError('course_description', 'Field required')
     if (description.length > 6000) return validationError('course_description', 'Too long')
+    const noKey = needTeacherKey(course)
+    if (noKey) return noKey
     await sleep(2500)
     const teacher = userById(course.teacher_id) ?? user
     const topic: DbTopic = {
@@ -1547,6 +1595,8 @@ export const handlers = [
     if (!feedback) return validationError('feedback', 'Field required')
     const current = checkSetup(data.setup ?? topic.setup, false)
     if (current instanceof Response) return current
+    const noKey = needTeacherKey(course)
+    if (noKey) return noKey
     await sleep(2000)
     useAi(userById(course.teacher_id) ?? user, 'setup', 1500, 600)
     // 只回傳結果、不存檔
@@ -1564,6 +1614,8 @@ export const handlers = [
     const data = await body<{ setup: TopicSetup }>(request)
     const setup = checkSetup(data.setup, false)
     if (setup instanceof Response) return setup
+    const noKey = needTeacherKey(course)
+    if (noKey) return noKey
     await sleep(1200)
     useAi(userById(course.teacher_id) ?? user, 'setup', 600, 120)
     return HttpResponse.json({ opening_message: mockOpening(setup) })
@@ -1574,8 +1626,10 @@ export const handlers = [
     if (user instanceof Response) return user
     const found = topicFor(user, params.topicId)
     if (found instanceof Response) return found
-    const [topic, , access] = found
+    const [topic, course, access] = found
     if (access.role !== 'teacher') return fail(403, 'Not the course teacher')
+    const noKey = needTeacherKey(course)
+    if (noKey) return noKey
     if (topic.status !== 'setup') return fail(400, 'Topic is not in setup')
     const data = await body<{ setup: TopicSetup }>(request)
     const setup = checkSetup(data.setup, true)
@@ -1680,6 +1734,8 @@ export const handlers = [
     if (content.length > 6000) return validationError('content', 'Too long')
     const max = topic.setup.max_turns
     if (turnsOf(session) >= max) return fail(400, 'Turn cap reached')
+    const noKey = needTeacherKey(db.courses.find((c) => c.id === topic.course_id))
+    if (noKey) return noKey
 
     session.messages.push({ id: newId('m'), sender: 'student', content, created_at: now() })
     const turns = turnsOf(session)
@@ -1831,6 +1887,10 @@ export const handlers = [
     }
     if (!lookupOpen(session)) return fail(400, 'Dialogue is not accepting lookups')
     if (lookupAsked(list) >= MAX_LOOKUPS) return fail(400, 'Lookup limit reached')
+    const topic = db.topics.find((t) => t.id === session.topic_id)
+    const course = db.courses.find((c) => c.id === topic?.course_id)
+    const noKey = needTeacherKey(course)
+    if (noKey) return noKey
     // 真的模型通常要幾秒：等久一點，才看得到「小幫手正在查詢 · N 秒」的秒數在跑
     await sleep(scenarios.typingSpeed * 100)
     const question: LookupMessage = {
@@ -1848,8 +1908,7 @@ export const handlers = [
       created_at: now(),
     }
     list.push(question, answer)
-    const topic = db.topics.find((t) => t.id === session.topic_id)
-    const teacher = userById(db.courses.find((c) => c.id === topic?.course_id)?.teacher_id ?? '')
+    const teacher = userById(course?.teacher_id ?? '')
     if (teacher) useAi(teacher, 'dialogue', 300, 100)
     return HttpResponse.json({
       question,
@@ -1983,6 +2042,8 @@ export const handlers = [
     const latest = latestSummary(topic.id)
     if (!latest) return fail(404, 'Summary not found')
     const course = db.courses.find((c) => c.id === topic.course_id)
+    const noKey = needTeacherKey(course)
+    if (noKey) return noKey
     const teacher = course && userById(course.teacher_id)
     if (teacher) useAi(teacher, 'summary', 1800, 300)
     // 模擬 AI 思考的時間（測試把 latency 設成 0 就不等）
@@ -2026,7 +2087,10 @@ export const handlers = [
     const wasClosed = topic.status === 'summary'
     for (const session of open) completeSession(session, 'teacher_ended_stage2')
     topic.status = 'summary'
-    if (!topic.preparation || topic.preparation.failed || !wasClosed) startPreparation(topic)
+    if (!topic.preparation || topic.preparation.failed || !wasClosed) {
+      for (const session of sessionsOf(topic.id)) startSessionReport(session)
+      startPreparation(topic)
+    }
     return HttpResponse.json(conversationStatusJson(topic))
   }),
 
@@ -2204,45 +2268,92 @@ export const handlers = [
     if (user instanceof Response) return user
     const settings = aiSettingsOf(user)
     return HttpResponse.json({
-      configured: !!settings.api_key,
-      masked_key: maskKey(settings.api_key),
-      updated_at: settings.key_updated_at,
+      ...apiKeysOf(settings),
       default_model: modelRef(settings.default_model_id),
     })
   }),
 
-  route('ai', 'put', '/users/me/ai/api-key', async ({ request }) => {
+  route('ai', 'post', '/users/me/ai/api-keys', async ({ request }) => {
     const user = authorize(request, ['TEACHER'])
     if (user instanceof Response) return user
     const data = await body<{ api_key: string }>(request)
     const key = (data.api_key ?? '').trim()
     if (!/^sk-or-\S{8,}$/.test(key)) return validationError('api_key', 'Invalid API key format')
     const settings = aiSettingsOf(user)
-    settings.api_key = key
-    settings.key_updated_at = now()
-    return HttpResponse.json({
-      configured: true,
-      masked_key: maskKey(key),
-      updated_at: settings.key_updated_at,
-    })
+    if (settings.api_keys.some((k) => k.key === key)) return fail(409, 'API key already added')
+    if (settings.api_keys.length >= 10) return fail(409, 'API key limit reached')
+    settings.api_keys.push({ id: crypto.randomUUID(), key, created_at: now() })
+    return HttpResponse.json(apiKeysOf(settings), { status: 201 })
   }),
 
-  route('ai', 'delete', '/users/me/ai/api-key', ({ request }) => {
+  route('ai', 'put', '/users/me/ai/api-keys/order', async ({ request }) => {
+    const user = authorize(request, ['TEACHER'])
+    if (user instanceof Response) return user
+    const { key_ids = [] } = await body<{ key_ids: string[] }>(request)
+    const settings = aiSettingsOf(user)
+    const ordered = key_ids.flatMap((id) => settings.api_keys.find((k) => k.id === id) ?? [])
+    if (new Set(ordered).size !== settings.api_keys.length || ordered.length !== key_ids.length)
+      return fail(409, 'API keys changed')
+    settings.api_keys = ordered
+    return HttpResponse.json(apiKeysOf(settings))
+  }),
+
+  route('ai', 'delete', '/users/me/ai/api-keys/:keyId', ({ request, params }) => {
     const user = authorize(request, ['TEACHER'])
     if (user instanceof Response) return user
     const settings = aiSettingsOf(user)
-    settings.api_key = null
-    settings.key_updated_at = now()
+    settings.api_keys = settings.api_keys.filter((k) => k.id !== params.keyId)
     return noContent()
+  }),
+
+  /** 假的模型測試：ID 含有失敗原因（例如 test/no_credit）就用那個原因失敗，其他都通過 */
+  route('ai', 'post', '/users/me/ai/model/test', async ({ request }) => {
+    const user = authorize(request, ['TEACHER'])
+    if (user instanceof Response) return user
+    const model_id = String((await body<{ model_id: string }>(request)).model_id ?? '').trim()
+    if (!MODEL_ID_PATTERN.test(model_id) || model_id.length > MODEL_ID_MAX)
+      return validationError('model_id', 'Invalid model id')
+    const settings = aiSettingsOf(user)
+    if (!settings.api_keys.length) return fail(409, 'Teacher API key is not configured')
+    await sleep(1200)
+    useAi(user, 'setup', 60, 20)
+    const reason = MODEL_TEST_REASONS.find((r) => model_id.includes(r)) ?? null
+    if (!reason) settings.tested_model_id = model_id
+    const price = reason ? undefined : db.models.find((m) => m.model_id === model_id)
+    return HttpResponse.json({
+      ok: !reason,
+      model_id,
+      latency_ms: 1200,
+      reason,
+      input_price_usd: price?.input_price_usd ?? null,
+      output_price_usd: price?.output_price_usd ?? null,
+    })
+  }),
+
+  route('ai', 'get', '/users/me/ai/model/price', ({ request }) => {
+    const user = authorize(request, ['TEACHER'])
+    if (user instanceof Response) return user
+    const { default_model_id: model_id } = aiSettingsOf(user)
+    // 建議清單以外的模型在 mock 裡沒有價格
+    const model = db.models.find((m) => m.model_id === model_id)
+    return HttpResponse.json({
+      model_id,
+      input_price_usd: model?.input_price_usd ?? null,
+      output_price_usd: model?.output_price_usd ?? null,
+    })
   }),
 
   route('ai', 'patch', '/users/me/ai/model', async ({ request }) => {
     const user = authorize(request, ['TEACHER'])
     if (user instanceof Response) return user
     const data = await body<{ model_id: string }>(request)
-    const model = modelRef(data.model_id ?? '')
-    if (!model) return validationError('model_id', 'Invalid model')
-    aiSettingsOf(user).default_model_id = model.id
-    return HttpResponse.json({ default_model: model, message: 'Default model updated' })
+    const settings = aiSettingsOf(user)
+    if (!data.model_id || data.model_id !== settings.tested_model_id)
+      return fail(422, 'Model has not passed the test')
+    settings.default_model_id = data.model_id
+    return HttpResponse.json({
+      default_model: modelRef(data.model_id),
+      message: 'Default model updated',
+    })
   }),
 ]

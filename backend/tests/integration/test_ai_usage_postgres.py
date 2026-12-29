@@ -84,8 +84,8 @@ def test_usage_survives_business_rollback_and_is_teacher_month_scoped(monkeypatc
                 body = await ai_usage.read_month(db, owner)
                 assert (
                     body.request_count == 2
-                    and body.total_tokens is None
-                    and body.cost_usd is None
+                    and body.total_tokens == 1011
+                    and body.cost_usd == pytest.approx(0.003)
                 )
             await ai_usage.finish(
                 pending,

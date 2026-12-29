@@ -62,6 +62,7 @@ class AttributedKey(str):
         course_id: UUID | None = None,
         *,
         topic_id: UUID | None = None,
+        backups: tuple[str, ...] = (),
     ):
         obj = super().__new__(cls, value)
         obj.teacher_id = teacher_id
@@ -69,7 +70,16 @@ class AttributedKey(str):
         obj.course_id = course_id
         # The activity the call serves, for the admin console.
         obj.topic_id = topic_id
+        # The teacher's other keys, tried in order when this one is refused.
+        obj.backups = backups
         return obj
+
+
+class SystemKey(str):
+    """Marks a call the project pays for. The system key pool supplies the key."""
+
+
+SYSTEM_KEY = SystemKey("system")
 
 
 def task_stage(name: str) -> str:
@@ -139,11 +149,8 @@ async def attach_topic(topic_id: UUID) -> None:
 def _configured_secrets() -> list[str]:
     from app.services.key_pool import parse_keys
 
-    keys = [
-        *parse_keys(settings.OPENAI_API_KEYS.get_secret_value()),
-        settings.OPENAI_API_KEY.get_secret_value(),
-    ]
-    return sorted((key for key in keys if key), key=len, reverse=True)
+    keys = parse_keys(settings.OPENROUTER_API_KEYS.get_secret_value())
+    return sorted(keys, key=len, reverse=True)
 
 
 def redact(text: str, secret: str | None = None) -> str:
@@ -415,15 +422,22 @@ def flag_output_failure(reason: str) -> None:
 
 
 def aggregate(rows, month: str) -> AiUsageResponse:
+    def known_sum(selected, field):
+        # Same rule as the admin console: only a successful call without a value
+        # makes the sum unknown. Failed and still-running calls count as 0.
+        if any(
+            getattr(row, field) is None and row.status == AiUsageStatus.SUCCESS.value
+            for row in selected
+        ):
+            return None
+        return sum(getattr(row, field) or 0 for row in selected)
+
     def totals(selected):
         result = {"request_count": len(selected)}
         for field in ("input_tokens", "output_tokens", "total_tokens"):
-            values = [getattr(row, field) for row in selected]
-            result[field] = sum(values) if all(v is not None for v in values) else None
-        costs = [row.cost_usd for row in selected]
-        result["cost_usd"] = (
-            float(sum(costs)) if costs and all(v is not None for v in costs) else None
-        )
+            result[field] = known_sum(selected, field)
+        cost = known_sum(selected, "cost_usd") if selected else None
+        result["cost_usd"] = None if cost is None else float(cost)
         return result
 
     combined = totals(rows)

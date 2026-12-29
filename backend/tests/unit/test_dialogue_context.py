@@ -18,7 +18,6 @@ from app.services.dialogue_context import (
 from app.services.dialogue_turn import PLANNING_SCHEMA
 from app.services.model_client import ModelCallError
 from app.services.token_budget import (
-    UnsupportedModelTokenizerError,
     estimate_total_request_tokens,
 )
 
@@ -174,17 +173,6 @@ async def test_oversized_latest_message_is_rejected_before_summary_call(
     assert client.summary_inputs == []
 
 
-def test_unknown_model_fails_closed_before_any_estimate() -> None:
-    with pytest.raises(UnsupportedModelTokenizerError):
-        estimate_total_request_tokens(
-            model_id="provider/unmapped-model",
-            instructions="instructions",
-            material="material",
-            schema={"type": "object"},
-            output_tokens=100,
-        )
-
-
 async def test_invalid_summary_output_is_a_model_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -221,7 +209,7 @@ async def test_invalid_summary_output_is_a_model_failure(
 async def test_default_model_builds_the_full_context(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    default_model = Settings.model_fields["OPENAI_MODEL"].default
+    default_model = Settings.model_fields["OPENROUTER_DEFAULT_MODEL"].default
     monkeypatch.setattr(
         settings, "DIALOGUE_CONTEXT_TOKEN_BUDGET", CONSTRAINED_CONTEXT_BUDGET
     )

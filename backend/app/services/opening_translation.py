@@ -42,7 +42,7 @@ async def translated_opening(db, session, topic, source: str, language: str) -> 
     if not source or source_language == language:
         return source
     prompt = prompt_for(PromptStage.OPENING_TRANSLATION)
-    model_id = topic.model_id or settings.OPENAI_MODEL
+    model_id = topic.model_id or settings.OPENROUTER_DEFAULT_MODEL
     digest = hashlib.sha256(
         json.dumps(
             [source, source_language, language, prompt.version, model_id]

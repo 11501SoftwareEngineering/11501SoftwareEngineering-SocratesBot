@@ -34,8 +34,7 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
         return await real_collect(trace_id, transport=tempo_and_loki())
 
     monkeypatch.setattr(incident_evidence, "collect", collect)
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr("sk-test"))
-    monkeypatch.setattr(settings, "OPENAI_API_KEYS", SecretStr(""))
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr("sk-test"))
     monkeypatch.setattr(settings, "INCIDENT_ANALYSIS_MODEL", "")
     monkeypatch.setattr(incident_runner, "_incidents", {})
     monkeypatch.setattr(incident_runner, "_slots", asyncio.Semaphore(2))
@@ -73,7 +72,7 @@ async def test_triage_picks_the_expert_and_the_script_gets_the_signature(
         "incident_expert_database_logic",
         "incident_script",
     ]
-    assert {p["model"] for p in sent} == {settings.OPENAI_MODEL}
+    assert {p["model"] for p in sent} == {settings.OPENROUTER_DEFAULT_MODEL}
     assert all(p["response_format"]["json_schema"]["strict"] for p in sent)
     script_material = sent[2]["messages"][1]["content"]
     assert '"expected_signature_line": "HTTP 500 Internal Server Error"' in (

@@ -78,7 +78,7 @@ def test_openapi_matches_sse_transport_and_terminal_payload():
     ("path", "method", "codes"),
     [
         ("/topics/{topicId}/sessions", "post", {400, 401, 403, 404, 422}),
-        ("/sessions/{sessionId}/messages", "get", {401, 403, 404, 422}),
+        ("/sessions/{sessionId}/messages", "get", {401, 403, 404, 409, 422}),
         (
             "/sessions/{sessionId}/messages/stream",
             "post",
@@ -93,8 +93,13 @@ def test_openapi_matches_sse_transport_and_terminal_payload():
         ),
         ("/sessions/{sessionId}/report", "post", {401, 403, 404, 409, 422}),
         ("/sessions/{sessionId}/report", "get", {401, 403, 404, 409, 422}),
-        ("/topics/{topicId}/reports", "get", {401, 403, 404, 422}),
+        ("/topics/{topicId}/reports", "get", {401, 403, 404, 409, 422}),
         ("/topics/{topicId}/reports/{sessionId}", "post", {401, 403, 404, 409, 422}),
+        (
+            "/topics/{topicId}/publish",
+            "post",
+            {400, 401, 403, 404, 409, 422, 503},
+        ),
         ("/courses/{courseId}/topics", "post", {401, 403, 404, 422, 502, 503, 504}),
         (
             "/topics/{topicId}/setup/generate",

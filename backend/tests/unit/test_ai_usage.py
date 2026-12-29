@@ -12,7 +12,7 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from app.services import ai_diagnostics, ai_usage, model_client
-from app.services.ai_usage import AttributedKey, aggregate, usage_fields
+from app.services.ai_usage import SYSTEM_KEY, AttributedKey, aggregate, usage_fields
 from app.services.model_client import ModelCallError, OpenAIChatClient
 from tests.conftest import messages_and_fields
 
@@ -33,6 +33,7 @@ def row(stage="dialogue", **overrides):
         cost_usd=Decimal("0.0001"),
         finished_at=datetime(2026, 11, 21, tzinfo=UTC),
         started_at=datetime(2026, 11, 21, tzinfo=UTC),
+        status="success",
         **overrides,
     )
 
@@ -64,6 +65,23 @@ def test_stage_aggregation_and_unknown_are_not_fabricated_zero():
     assert result.by_stage[1].cost_usd == 0.0001 and result.by_stage[2].cost_usd is None
     a.cost_usd = b.cost_usd = Decimal(0)
     assert aggregate([a, b], "2026-11").cost_usd == 0.0
+
+
+@pytest.mark.parametrize("status", ["failed", "pending"])
+def test_calls_without_usage_that_did_not_succeed_count_as_zero(status):
+    known, other = row(), row("setup")
+    other.status = status
+    other.input_tokens = other.output_tokens = other.total_tokens = None
+    other.cost_usd = None
+    result = aggregate([known, other], "2026-11")
+    assert result.request_count == 2
+    assert (result.input_tokens, result.output_tokens, result.total_tokens) == (
+        10,
+        3,
+        13,
+    )
+    assert result.cost_usd == 0.0001 and result.cost_source == "openrouter"
+    assert result.by_stage[0].total_tokens == 0 and result.by_stage[0].cost_usd == 0
 
 
 @pytest.mark.parametrize(
@@ -182,7 +200,11 @@ async def test_start_write_failure_stops_before_provider_call(monkeypatch):
 
     with pytest.raises(ModelCallError) as caught:
         await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
-            name="dialogue_status", schema={}, instructions="x", material="x"
+            name="dialogue_status",
+            schema={},
+            instructions="x",
+            material="x",
+            api_key=SYSTEM_KEY,
         )
     assert caught.value.status_code == 503 and not dispatched
 
@@ -198,7 +220,11 @@ async def test_transport_failure_records_failed_attempt(monkeypatch):
 
     with pytest.raises(ModelCallError):
         await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
-            name="dialogue_status", schema={}, instructions="x", material="x"
+            name="dialogue_status",
+            schema={},
+            instructions="x",
+            material="x",
+            api_key=SYSTEM_KEY,
         )
     finish.assert_awaited_once()
     assert finish.await_args.args == (ident, None)
@@ -399,7 +425,11 @@ async def test_rejected_output_marks_the_attempt_failed(monkeypatch):
 
     with pytest.raises(ModelCallError):
         await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
-            name="dialogue_status", schema={}, instructions="x", material="x"
+            name="dialogue_status",
+            schema={},
+            instructions="x",
+            material="x",
+            api_key=SYSTEM_KEY,
         )
     await asyncio.sleep(0)
     mark.assert_awaited_once_with(ident, "model_refusal")
@@ -438,7 +468,11 @@ async def test_timeout_marks_the_attempt_timeout(monkeypatch):
 
     with pytest.raises(ModelCallError) as caught:
         await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
-            name="dialogue_status", schema={}, instructions="x", material="x"
+            name="dialogue_status",
+            schema={},
+            instructions="x",
+            material="x",
+            api_key=SYSTEM_KEY,
         )
     assert caught.value.reason == "timeout"
     mark.assert_awaited_once_with(ident, "timeout")
@@ -463,7 +497,11 @@ async def test_httpx_timeout_is_recorded_as_timeout(monkeypatch):
 
     with pytest.raises(model_client.ModelTimeoutError):
         await OpenAIChatClient(transport=httpx.MockTransport(handler)).complete_object(
-            name="dialogue_status", schema={}, instructions="x", material="x"
+            name="dialogue_status",
+            schema={},
+            instructions="x",
+            material="x",
+            api_key=SYSTEM_KEY,
         )
     assert finish.await_args.kwargs["failure"] == "timeout"
 

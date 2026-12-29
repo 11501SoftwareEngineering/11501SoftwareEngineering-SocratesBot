@@ -60,8 +60,7 @@ async def _incident(script: str, analysis: dict = ANALYSIS) -> Incident:
 @pytest.fixture
 def model(monkeypatch: pytest.MonkeyPatch):
     """Answer fix and rethink with the given scripts; return what was asked."""
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr("sk-test"))
-    monkeypatch.setattr(settings, "OPENAI_API_KEYS", SecretStr(""))
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr("sk-test"))
     asked: list[dict] = []
 
     def answer(fix: str = REPRODUCES, rethink: str = REPRODUCES) -> list[dict]:
@@ -157,7 +156,7 @@ async def test_the_script_sees_only_its_own_variables(
     tmp_path, model, monkeypatch
 ) -> None:
     model()
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-must-not-leak")
+    monkeypatch.setenv("OPENROUTER_API_KEYS", "sk-must-not-leak")
     shows_env = (
         "import os, sys\n"
         "print(sorted(k for k in os.environ if k not in ('PATH', 'PYTHONIOENCODING', 'LC_CTYPE', '__CF_USER_TEXT_ENCODING')))\n"

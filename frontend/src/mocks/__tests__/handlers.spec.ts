@@ -489,6 +489,43 @@ describe('假後端（v0.2）', () => {
     expect(rejoin.res.status).toBe(201)
   })
 
+  it('老師沒有 key 也能結束對話：報告和摘要失敗，設定 key 後可以重新產生', async () => {
+    const student = await login('s004')
+    const { data: session } = await call('/topics/t-ai/sessions', {
+      method: 'POST',
+      token: student.token,
+    })
+    db.sessions
+      .find((s) => s.id === session.session_id)!
+      .messages.push({ id: 'x', sender: 'student', content: '要看情況', created_at: '' })
+    const { token } = await login('wang')
+    const teacher = db.users.find((u) => u.account_id === 'wang')!
+    const settings = db.aiSettings.find((s) => s.user_id === teacher.id)!
+    const keys = settings.api_keys
+    settings.api_keys = []
+    const end = () =>
+      call('/topics/t-ai/end-conversation', {
+        method: 'POST',
+        token,
+        body: JSON.stringify({ confirm_open_dialogues: true }),
+      })
+    const report = () => call(`/sessions/${session.session_id}/report`, { token: student.token })
+
+    expect((await end()).data).toMatchObject({
+      topic_status: 'summary',
+      preparation_status: 'failed',
+    })
+    expect((await report()).data).toEqual({
+      report_status: 'failed',
+      report: null,
+      teacher_key_missing: true,
+    })
+
+    settings.api_keys = keys
+    expect((await end()).data.preparation_status).toBe('processing')
+    expect((await report()).data.report_status).toBe('processing')
+  })
+
   it('課程列表跟真後端一樣回傳舊的 status：老師結束對話後還是 IN_PROGRESS', async () => {
     const student = await login('s004')
     await call('/topics/t-ai/sessions', { method: 'POST', token: student.token })
@@ -695,5 +732,50 @@ describe('假後端：管理員主控台', () => {
     expect(data.members.length).toBeGreaterThan(0)
     expect(data.topics.length).toBeGreaterThan(0)
     expect(data.creator.account_id).toBe('wang')
+  })
+})
+
+describe('假後端：老師的 key 與模型', () => {
+  const json = (method: string, data: unknown, token: string) => ({
+    method,
+    token,
+    body: JSON.stringify(data),
+  })
+
+  it('模型要先測試通過才能儲存；ID 含失敗原因就會失敗', async () => {
+    const { token } = await login('wang')
+    const test = (model_id: string) =>
+      call('/users/me/ai/model/test', json('POST', { model_id }, token))
+    const save = (model_id: string) =>
+      call('/users/me/ai/model', json('PATCH', { model_id }, token))
+    expect((await save('a/new')).res.status).toBe(422)
+    expect((await test('a/no_credit')).data).toMatchObject({ ok: false, reason: 'no_credit' })
+    expect((await save('a/no_credit')).res.status).toBe(422)
+    expect((await test('a/new')).data.ok).toBe(true)
+    expect((await save('a/new')).data.default_model).toEqual({ id: 'a/new', name: 'a/new' })
+    // 建議清單以外的模型在 mock 裡沒有價格
+    expect((await call('/users/me/ai/model/price', { token })).data).toEqual({
+      model_id: 'a/new',
+      input_price_usd: null,
+      output_price_usd: null,
+    })
+  })
+
+  it('管理員不能測試模型', async () => {
+    const { token } = await login('admin')
+    const tested = await call('/users/me/ai/model/test', json('POST', { model_id: 'a/new' }, token))
+    expect(tested.res.status).toBe(403)
+  })
+
+  it('課程建立者沒有 key 時不能新增活動，課程資料也會標示', async () => {
+    const { token } = await login('lin')
+    const { data: course } = await call('/courses/c-ethic', { token })
+    expect(course.ai_key_configured).toBe(false)
+    const created = await call(
+      '/courses/c-ethic/topics',
+      json('POST', { age_band: '16-18', max_turns: 10, course_description: '描述' }, token),
+    )
+    expect(created.res.status).toBe(409)
+    expect(created.data.detail).toBe('Teacher API key is not configured')
   })
 })

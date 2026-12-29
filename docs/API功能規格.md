@@ -94,7 +94,7 @@ version: 0.2
 - 呼叫方式: GET /courses/{courseId}
 - 授權: 老師、助教、學生
 - 輸入資料: 無
-- 成功回應: `course_id`, `name`, `description`, `teacher_name`, `my_role`, `my_permissions`, `invite_code`
+- 成功回應: `course_id`, `name`, `description`, `teacher_name`, `my_role`, `my_permissions`, `invite_code`, `ai_key_configured`(課程建立者是否已設定 API key；學生為 null)
 - 錯誤:
     - 非課程成員或查無此課程 (404)
 
@@ -310,13 +310,14 @@ version: 0.2
 - 功能說明: 「新增活動」頁送出後，後端以選定模型將課程描述交由 AI 產生八欄設定並建立題目，將 `topic_status` 設為 `setup`
 - 呼叫方式: POST /courses/{courseId}/topics
 - 授權: 老師、助教需 `edit_topics`
-- 輸入資料: `age_band`, `max_turns`, `course_description`（去除前後空白後 20 至 6000 字元，品質規則見下方）, `model_id`（選填；省略時使用課程老師的預設模型，指定時須在模型目錄內）, `content_language`（選填；省略時使用預設語言）
+- 輸入資料: `age_band`, `max_turns`, `course_description`（去除前後空白後 20 至 6000 字元，品質規則見下方）, `model_id`（選填；省略時使用課程老師的預設模型，指定時須為建議清單內的模型，或課程建立者的預設模型）, `content_language`（選填；省略時使用預設語言）
 - 成功回應: 同「取得題目設定」
 - 錯誤:
     - 欄位未填寫或不符規則、模型代號無效 (422)
     - 課程描述未通過品質檢查 (422)，見下方
     - 無權限 (403)
     - 查無此課程 (404)
+    - 課程建立者沒有設定 API key，`Teacher API key is not configured` (409)
     - AI 服務失敗 (502／503)
 - 課程描述品質檢查：於呼叫模型之前執行。任一條件成立即回 422，且不呼叫模型；`detail` 會說明原因。下列第 2 至 5 項的判定，先將文字轉為小寫、全形轉半形，並去除空白、標點與符號。
     - 去除前後空白後少於 20 字元，字元數含中間的空白（超過 6000 字元另回 422）
@@ -357,7 +358,7 @@ version: 0.2
 - 輸入資料: `age_band`, `max_turns`, `content_language`, `course_description`, `model_id`
 - 成功回應: `topic_id`, `course_id`, `topic_status`, `model_id`, `content_language`, `setup`，以及 `assessments`, `clarification_questions`, `suggestions`, `warnings`
 - 僅回傳建議，不儲存設定、語言或模型；採用建議時，PUT setup 或 POST publish 須明確傳入 model_id／content_language；省略時保留原值
-- 錯誤: 非 setup (400)、未授權 (401／403)、題目不存在 (404)、輸入或模型目錄不合法／語意需修訂 (422)、模型失敗 (502／503)、模型逾時 (504)
+- 錯誤: 非 setup (400)、未授權 (401／403)、題目不存在 (404)、輸入或模型不允許／語意需修訂 (422)、模型失敗 (502／503)、模型逾時 (504)
 - `422.detail` 可能是請求驗證陣列，也可能是模型建議修訂的字串
 
 ### AI 依回饋修訂題目設定
@@ -405,12 +406,13 @@ version: 0.2
 - 功能說明: 先把畫面上的八欄存下來，設定完整才在同一筆交易把題目從 `setup` 轉為 `conversation`，固定八欄、內容語言與模型，開放學生對話；發布前前端須顯示確認。不完整的內容不會留下
 - 呼叫方式: POST /topics/{topicId}/publish
 - 授權: 老師
-- 輸入資料: `setup`（八欄），選填 `model_id`、`content_language`；省略保留原值，null／空白不合法，模型須存在於目錄。
+- 輸入資料: `setup`（八欄），選填 `model_id`、`content_language`；省略保留原值，null／空白不合法。模型須為建議清單內的模型、課程建立者的預設模型，或該題目目前的模型。
 - 成功回應:「取得題目設定」的回應, `message`
 - 錯誤:
     - 欄位不符規則，或設定未完整 (422)
     - 非該課程老師 (403)
     - 查無此題目 (404)
+    - 課程建立者沒有設定 API key，`Teacher API key is not configured` (409)
     - 題目已不在設定階段 (400)
 
 ---
@@ -466,8 +468,8 @@ version: 0.2
     - 對話已完成、已達回合上限，或題目已進入 `summary` (400)
     - 同一 Session 有其他請求進行中，或生成期間狀態已變更 (409)
     - 超過上下文預算 (413)
-    - AI 服務失敗或 tokenizer 不支援 (502／503)
-    - 不需要呼叫模型的檢查（404、400、409 忙碌中、422、課程 key 無法讀取的 503）仍是 JSON HTTP 回應，先檢查 status/content-type；串流一開始（HTTP 200）之後，包含 413、502、503 模型錯誤與 409 狀態已變更，都改成 `error` 事件，status/detail 與 JSON 錯誤相同
+    - AI 服務失敗 (502／503)
+    - 不需要呼叫模型的檢查（404、400、409 忙碌中、422、課程建立者沒有設定 key 的 409、課程 key 無法讀取的 503）仍是 JSON HTTP 回應，先檢查 status/content-type；串流一開始（HTTP 200）之後，包含 413、502、503 模型錯誤與 409 狀態已變更，都改成 `error` 事件，status/detail 與 JSON 錯誤相同
 
 ### 結束或繼續對話
 - 功能說明: 達成探究目標時學生同意結束或選擇繼續；或退出探究（outcome 標記 `abandoned`，不列完成、不產生報告）
@@ -521,7 +523,7 @@ version: 0.2
 - 呼叫方式: GET /sessions/{sessionId}/report
 - 授權: 本人
 - 輸入資料: 無
-- 成功回應: `report_status`（`pending` / `processing` / `ready` / `failed`）, `report`（最新可用的 ready 內容，沒有則 null；最新 attempt 失敗／處理中仍可能帶較早的 ready 內容）包含
+- 成功回應: `report_status`（`pending` / `processing` / `ready` / `failed`）, `report`（最新可用的 ready 內容，沒有則 null；最新 attempt 失敗／處理中仍可能帶較早的 ready 內容）, `teacher_key_missing`（只有 `failed` 時才有；true 表示課程建立者目前沒有 API key，重試也不會成功）。`report` 包含
     - 目前識別及完成資訊: `report_id`, `version`（目前固定 1）, `session_id`, `topic_id`, `completed_turns`, `completion_reason`（goal_reached / student_requested_stop / turn_limit；舊資料可能為 completed）
     - `ended_at` 記錄可產生報告的結束時間，`goal_reached` 保留實際目標達成狀態；`completed_at` 使用伺服器記錄的對話完成時間（舊資料可能省略）；`anonymous_id` 尚待定義匿名代碼範圍，前端不可假設存在
     - `viewpoint_summary`, `final_viewpoint`, `viewpoint_status`
@@ -583,7 +585,6 @@ version: 0.2
     - 題目仍在 `setup`，或沒有可用報告 (400)
     - 仍有 open 對話、最新報告未 ready，或原生證據不相容需重新生成 (409)
     - 超過50份報告、payload 或模型 token 預算 (413)
-    - 模型 tokenizer 不支援 (503)
     - 排程後的模型／驗證失敗以 preparation_status=failed 表示，不會回溯改變已回傳的 HTTP 200
 
 ### 與 AI 討論摘要分組
@@ -667,11 +668,11 @@ version: 0.2
 - 功能說明: 依 UTC 月份統計本人作為課程 owner 的 AI 請求（含 TA／學生觸發、背景報告、重試及失敗呼叫），來源為 provider 回傳值
 - 呼叫方式: GET /users/me/ai/usage
 - 輸入資料: 無
-- 成功回應: `month`, `total_tokens`, `input_tokens`, `output_tokens`, `request_count`, `by_stage`（分階段統計，格式見下）, `cost_usd`（無資料或任一請求成本未知時為 null；provider 明確回0才表示0）, `cost_source`, `updated_at`
+- 成功回應: `month`, `total_tokens`, `input_tokens`, `output_tokens`, `request_count`, `by_stage`（分階段統計，格式見下）, `cost_usd`（無資料，或有成功的請求缺少成本時為 null）, `cost_source`, `updated_at`
     - `by_stage`: 陣列，固定 4 筆，依 `setup`、`dialogue`、`report`、`summary` 的順序；本月沒有用量的階段也要回傳（數量為 0、`cost_usd` 為 null）
         - `stage`: `setup`（活動設定）、`dialogue`（學生對話）、`report`（個人報告）、`summary`（全班統整）
         - `request_count`: 整數，實際 provider request 嘗試次數；同一學生回合可能有多個呼叫
-        - `total_tokens`, `input_tokens`, `output_tokens`: 整數或 null；任一請求缺該項 usage 時，該項總數為 null，不假裝是0
+        - `total_tokens`, `input_tokens`, `output_tokens`: 整數或 null；有成功的請求缺該項 usage 時，該項總數為 null。失敗或尚未完成、沒有用量的請求以 0 計，與管理後台一致，因此逾時但已扣款的請求可能沒有算進去
         - `cost_usd`: 該階段本月花費（美元）；無資料時為 null，不代表 0
     - `by_stage` 範例:
         ```json
@@ -689,30 +690,60 @@ version: 0.2
 - 功能說明: 查詢本人 API key 狀態
 - 呼叫方式: GET /users/me/ai/settings
 - 輸入資料: 無
-- 成功回應: `configured`, `masked_key`, `updated_at`, `default_model`{id, name}
-- 老師尚未儲存模型選擇時，`default_model` 回傳系統 `OPENAI_MODEL` 對應的目錄模型，讓畫面顯示實際生效的預設值（目前為 GPT-6 Luna）；讀取不建立或修改老師設定。已儲存的選擇優先，模型不在目錄時回傳 `null`。
+- 成功回應: `configured`, `api_keys`[]{id, masked_key, created_at}（依使用順序，第一把是主要 key）, `default_model`{id, name}
+- 老師尚未儲存模型選擇時，`default_model` 回傳系統的 `OPENROUTER_DEFAULT_MODEL`（目前為 GPT-6 Luna），讓畫面顯示實際生效的預設值；讀取不建立或修改老師設定。建議清單以外的模型沒有名稱，`name` 與 `id` 相同。
 - 錯誤:
     - 非老師身分 (403)
 
-### 設定 API key
-- 功能說明: 設定本人 API key；回應與日誌不得包含完整 key
-- 呼叫方式: PUT /users/me/ai/api-key
+### 新增 API key
+- 功能說明: 新增一把本人的 API key，排在最後一把備用；回應與日誌不得包含完整 key
+- 呼叫方式: POST /users/me/ai/api-keys
 - 輸入資料: `api_key`
-- 成功回應: `configured`, `masked_key`, `updated_at`
+- 成功回應: HTTP 201；`configured`, `api_keys`[]{id, masked_key, created_at}
 - 錯誤:
     - key 格式不符 (422)
+    - 已經加過這把 key，或已有 10 把 (409)
+    - 非老師身分 (403)
+
+### 調整 API key 順序
+- 功能說明: 設定使用順序。平常使用第一把；遇到 401、402、429，或 403 且註明是額度上限時，暫停該 key 並改用下一把，每次模型呼叫最多試 3 把。其他錯誤不換 key
+- 呼叫方式: PUT /users/me/ai/api-keys/order
+- 輸入資料: `key_ids`（所有已儲存的 key，依使用順序）
+- 成功回應: `configured`, `api_keys`[]
+- 錯誤:
+    - 清單和已儲存的 key 不一致，例如另一個分頁剛改過 (409)
     - 非老師身分 (403)
 
 ### 移除 API key
-- 功能說明: 移除本系統保存的 key（不等同於向供應商撤銷 key）；既有用量歷史保留
-- 呼叫方式: DELETE /users/me/ai/api-key
+- 功能說明: 移除本系統保存的一把 key（不等同於向供應商撤銷 key）；既有用量歷史保留。key 已不存在也回 204
+- 呼叫方式: DELETE /users/me/ai/api-keys/{key_id}
 - 輸入資料: 無
 - 成功回應: HTTP 204
 - 錯誤:
     - 非老師身分 (403)
 
+### 測試模型
+- 功能說明: 先免費查詢 OpenRouter 的公開模型資料（不帶 key、不計用量），模型不存在或不支援固定格式就直接回報；否則用老師自己的 key 送出一次小型真實請求，確認能依固定 JSON 格式回答。查詢失敗時照常送真實請求。真實請求會產生少量費用，計入「活動設定」用量。通過後才能儲存為預設模型；測試通過不保證長對話或報告的品質
+- 呼叫方式: POST /users/me/ai/model/test
+- 授權: 老師
+- 輸入資料: `model_id`（`作者/模型`，可加 `:free` 等版本，最多 128 字元）
+- 成功回應: HTTP 200，`ok`, `model_id`, `latency_ms`, `reason`, `input_price_usd`, `output_price_usd`（通過時附上每百萬 token 的公開價格，查不到時為 null）。模型不能用也是 200，`ok` 為 false，`reason` 為下列之一：`invalid_key`（key 無效）、`no_credit`（額度不足或達到 key 上限）、`model_not_found`、`unsupported_format`（沒有依要求回答：格式不符、`reply` 空白或 `ready` 不是 true）、`rate_limited`、`timeout`、`provider_error`（其他）
+- 錯誤:
+    - `model_id` 格式不正確 (422)
+    - 沒有設定 API key (409)
+    - 超過每分鐘或每日的 AI 次數 (429)
+    - 儲存的 key 都無法讀取 (503)
+
+### 取得預設模型的價格
+- 功能說明: 免費查詢 OpenRouter 目前公開的價格（不帶 key、不計用量），對象是本人的新題目預設模型。價格僅供參考，實際費用依 OpenRouter 選用的供應商而定
+- 呼叫方式: GET /users/me/ai/model/price
+- 輸入資料: 無
+- 成功回應: `model_id`, `input_price_usd`, `output_price_usd`（每百萬 token 的美元價格；沒有固定價格或查不到時兩者皆為 null）
+- 錯誤:
+    - 非老師身分 (403)
+
 ### 設定新題目預設模型
-- 功能說明: 設定本人新題目的預設模型，不更改已離開 `setup` 的題目及既有 Session
+- 功能說明: 設定本人新題目的預設模型，不更改已建立的題目及既有 Session。只接受最近一次測試通過的模型，其他一律 422 `Model has not passed the test`
 - 呼叫方式: PATCH /users/me/ai/model
 - 輸入資料: `model_id`
 - 成功回應: `default_model`{id, name}, `message`
@@ -846,7 +877,7 @@ version: 0.2
 
 ## 模型與語言設定補充（Chunk02）
 
-建立題目可明確傳入 `model_id`、`content_language`。老師或助教建立時，未指定模型則使用課程建立老師的預設模型，再回退到伺服器設定；失效的已儲存模型回應422。此規則不改變金鑰擁有者。PUT setup 與 POST publish 可傳入上述兩個選填欄位；省略保留原值，null／空白無效。設定讀取、儲存、AI產生、修訂、開場白允許該課程老師或有 edit_topics 的助教；發布僅允許該課程老師。
+建立題目可明確傳入 `model_id`、`content_language`。老師或助教建立時，未指定模型則使用課程建立老師的預設模型，再回退到伺服器設定。明確指定的模型須為建議清單內的模型、課程建立老師的預設模型，或該題目目前的模型，否則422；助教因此不能任意指定模型花老師的額度。此規則不改變金鑰擁有者。PUT setup 與 POST publish 可傳入上述兩個選填欄位；省略保留原值，null／空白無效。設定讀取、儲存、AI產生、修訂、開場白允許該課程老師或有 edit_topics 的助教；發布僅允許該課程老師。
 
 ### Chunk06 frontend ending contract
 
@@ -857,9 +888,9 @@ Inconclusive reports retain the full report structure, with `evidence_status=ins
 
 ## 課程 AI 模型與憑證路由（Chunk07/08）
 
-各階段優先使用題目已儲存的模型；未設定時使用 `OPENAI_MODEL`，包含 validity、status、planning、context/catch-up、個人報告與班級摘要。Stage1 generate 的明確模型選擇仍只影響該次產生，需 Save/Publish 才儲存。報告來源快照與摘要請求保留非機密模型資訊；重試已捕捉的請求不改用其他模型。
+各階段優先使用題目已儲存的模型；未設定時使用 `OPENROUTER_DEFAULT_MODEL`，包含 validity、status、planning、context/catch-up、個人報告與班級摘要。Stage1 generate 的明確模型選擇仍只影響該次產生，需 Save/Publish 才儲存。報告來源快照與摘要請求保留非機密模型資訊；重試已捕捉的請求不改用其他模型。
 
-課程擁有者的個人 key 優先，無個人 key 才使用單一伺服器 `OPENAI_API_KEY`；助教／學生觸發不改變付費者。無法解密或個人 key 呼叫失敗不轉用伺服器額度。憑證不寫入報告、來源快照或摘要 JSON。伺服器憑證可設定 key 輪替池，老師 key 不會改用伺服器額度；沒有新增前端欄位或端點。完整順序圖見 [AI backend contract](AI_BACKEND_CONTRACT.md#model-and-credential-routing-combined-chunk0708)。
+課程的 AI 一律使用課程擁有者自己的 key，伺服器的 `OPENROUTER_API_KEYS` 不會代付；助教／學生觸發不改變付費者。沒有 key 時，需要模型的 API 回 409 `Teacher API key is not configured`，背景的報告與摘要則標為 `failed`；已完成的內容仍可讀取。憑證不寫入報告、來源快照或摘要 JSON。伺服器憑證可設定 key 輪替池，老師 key 不會改用伺服器額度；沒有新增前端欄位或端點。完整順序圖見 [AI backend contract](AI_BACKEND_CONTRACT.md#model-and-credential-routing-combined-chunk0708)。
 
 
 ## Stage3 原生整合與報告就緒條件
@@ -898,6 +929,6 @@ status prompt 升版 stage2_status-1.0.1，輸出上限1000→3000，同時套�
 
 Stage2 相關性修正（PR275）：validity 提示詞 stage2_validity-1.0.2 將相關但未提供理由、表達不確定或質疑問題前提的回答判為 YES；只有離題才為 NO。理由證據與達標條件仍由後續 status 及伺服器檢查。API 欄位不變，更新後須重啟後端。詳見 [AI backend contract](AI_BACKEND_CONTRACT.md#stage2-relevance-gate-correction-pr275)。
 
-伺服器 key rotation：OPENAI_API_KEYS 可設定多組伺服器 key；老師個人 key 優先且不切換到伺服器額度。429/402 冷卻後改用其他健康 key，每次模型呼叫最多3次、保持模型與輸入不變。既有公開 API、欄位及錯誤轉換不變，無 migration。設定、完整順序圖與診斷見 [server key rotation](AI_BACKEND_CONTRACT.md#server-key-rotation)。
+伺服器 key rotation：OPENROUTER_API_KEYS 可設定一把或多把伺服器 key；只供管理後台的「AI 事件分析」使用，不會替老師的課程付費。429/402 冷卻後改用其他健康 key，每次模型呼叫最多3次、保持模型與輸入不變。既有公開 API、欄位及錯誤轉換不變，無 migration。設定、完整順序圖與診斷見 [server key rotation](AI_BACKEND_CONTRACT.md#server-key-rotation)。
 
 核心檢核使用 progress.coreAssessment，記錄 addressed、positionExchange、challengeExchange、responseExchange、summary、gaps 與後端標記的 assessedExchange、statusReady（本輪整體 status 是否 ready）。核心回應必須晚於核心挑戰，有效引用不得超出實際學生回合。本輪未檢核、舊檢核、必要缺口未清、引用不足時，complete/finish 回409；已達成的歷史 goal 不繞過限制。核心缺口優先交給下一輪；回合用完仍 ended/turn_limit 並產生如實記錄不足的報告。unresolvedQuestions 只放真正延伸議題。

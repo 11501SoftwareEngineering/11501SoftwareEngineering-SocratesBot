@@ -13,10 +13,11 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from app.core.config import settings
+from app import main
+from app.core.config import Settings, settings
 from app.services import ai_diagnostics, ai_usage
-from app.services.ai_usage import AttributedKey
-from app.services.key_pool import KeyPool, _pool_for, cooldown_seconds, parse_keys
+from app.services.ai_usage import SYSTEM_KEY, AttributedKey
+from app.services.key_pool import KeyPool, cooldown_seconds, parse_keys
 from app.services.model_client import ModelCallError, OpenAIChatClient
 from tests.conftest import messages_and_fields
 
@@ -29,19 +30,15 @@ def anyio_backend():
 @pytest.fixture(autouse=True)
 def configured(monkeypatch):
     monkeypatch.setattr(
-        settings, "OPENAI_API_KEYS", SecretStr("alpha,beta,gamma,delta")
+        settings, "OPENROUTER_API_KEYS", SecretStr("alpha,beta,gamma,delta")
     )
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr("legacy"))
-    _pool_for.cache_clear()
-    yield
-    _pool_for.cache_clear()
 
 
 def completion():
     return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
 
 
-async def call(client, key=None):
+async def call(client, key=SYSTEM_KEY):
     return await client.complete_object(
         name="dialogue_status",
         schema={},
@@ -105,8 +102,7 @@ async def test_failover_same_payload_metered_and_attributed(monkeypatch, failed_
         requests.append(request)
         return httpx.Response(failed_status) if len(requests) == 1 else completion()
 
-    key = AttributedKey("legacy", uuid4(), "server")
-    await call(OpenAIChatClient(transport=httpx.MockTransport(handler)), key)
+    await call(OpenAIChatClient(transport=httpx.MockTransport(handler)))
     assert [r.headers["Authorization"] for r in requests] == [
         "Bearer alpha",
         "Bearer beta",
@@ -114,7 +110,7 @@ async def test_failover_same_payload_metered_and_attributed(monkeypatch, failed_
     assert requests[0].content == requests[1].content
     assert json.loads(requests[0].content)["model"] == "openai/gpt-6-luna"
     assert all(
-        c.args == (key, "dialogue_status", "openai/gpt-6-luna")
+        c.args == (SYSTEM_KEY, "dialogue_status", "openai/gpt-6-luna")
         for c in begin.call_args_list
     )
     assert finish.await_count == 2
@@ -146,7 +142,9 @@ async def test_rotation_shared_across_client_instances():
 async def test_attempts_bounded_no_repeat_all_cooling_rejects_without_dispatch(
     monkeypatch, size
 ):
-    monkeypatch.setattr(settings, "OPENAI_API_KEYS", SecretStr(",".join("abcd"[:size])))
+    monkeypatch.setattr(
+        settings, "OPENROUTER_API_KEYS", SecretStr(",".join("abcd"[:size]))
+    )
     seen = []
 
     def handler(request):
@@ -210,14 +208,73 @@ async def test_teacher_or_explicit_key_never_uses_pool(key_kind, code):
 
 
 @pytest.mark.anyio
-async def test_empty_pool_uses_legacy_key(monkeypatch):
-    monkeypatch.setattr(settings, "OPENAI_API_KEYS", SecretStr(" , , "))
+async def test_no_configured_key_fails_without_dispatch(monkeypatch):
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr(" , , "))
 
     def handler(request):
-        assert request.headers["Authorization"] == "Bearer legacy"
+        pytest.fail("must not call the provider without a key")
+
+    with pytest.raises(ModelCallError) as caught:
+        await call(OpenAIChatClient(transport=httpx.MockTransport(handler)))
+    assert caught.value.reason == "no_healthy_server_key"
+
+
+@pytest.mark.anyio
+async def test_a_lone_key_waits_out_a_short_pause(monkeypatch):
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr("only"))
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers["Authorization"])
+        if len(seen) == 1:
+            return httpx.Response(429, headers={"Retry-After": "0"})
         return completion()
 
     await call(OpenAIChatClient(transport=httpx.MockTransport(handler)))
+    assert seen == ["Bearer only", "Bearer only"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "key",
+    [None, "", AttributedKey("", uuid4(), "teacher")],
+    ids=["none", "empty", "teacher"],
+)
+async def test_a_call_without_a_key_never_uses_the_system_key(key):
+    def handler(request):
+        pytest.fail("a teacher's call must not reach the provider on the system key")
+
+    with pytest.raises(ModelCallError) as caught:
+        await call(OpenAIChatClient(transport=httpx.MockTransport(handler)), key)
+    assert caught.value.reason == "missing_credential"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("keys", "warned"), [(None, True), (" , ", True), ("k", False)]
+)
+async def test_a_missing_system_key_only_warns_at_startup(
+    monkeypatch, caplog, keys, warned
+):
+    monkeypatch.delenv("OPENROUTER_API_KEYS", raising=False)
+    if keys is not None:
+        monkeypatch.setenv("OPENROUTER_API_KEYS", keys)
+    loaded = Settings(
+        _env_file=None,
+        **settings.model_dump(exclude={"OPENROUTER_API_KEYS"}),
+    )
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", loaded.OPENROUTER_API_KEYS)
+
+    class Started(Exception):
+        pass
+
+    # The warning comes before any work on the database or Redis.
+    monkeypatch.setattr(settings, "APP_ENV", "test")
+    monkeypatch.setattr(main, "reclaim_open_attempts", AsyncMock(side_effect=Started))
+    with pytest.raises(Started):
+        async with main.lifespan(main.app):
+            pass
+    assert ("OPENROUTER_API_KEYS is not set" in caplog.text) is warned
 
 
 @pytest.mark.anyio
@@ -332,7 +389,7 @@ async def test_logs_and_traces_redact_entire_pool(monkeypatch, tmp_path, caplog)
 
     def handler(request):
         return httpx.Response(
-            402, json={"error": {"message": "alpha beta gamma delta legacy"}}
+            402, json={"error": {"message": "alpha beta gamma delta"}}
         )
 
     with pytest.raises(ModelCallError):
@@ -340,6 +397,6 @@ async def test_logs_and_traces_redact_entire_pool(monkeypatch, tmp_path, caplog)
     output = messages_and_fields(caplog) + "".join(
         p.read_text(encoding="utf-8") for p in tmp_path.glob("*.jsonl")
     )
-    for secret in ("alpha", "beta", "gamma", "delta", "legacy"):
+    for secret in ("alpha", "beta", "gamma", "delta"):
         assert secret not in output
     assert "server_key_cooling" in messages_and_fields(caplog)

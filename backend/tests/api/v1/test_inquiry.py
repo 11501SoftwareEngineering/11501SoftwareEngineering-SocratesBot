@@ -25,6 +25,8 @@ from tests.api.v1.conftest import (
 )
 from tests.conftest import messages_and_fields
 
+pytestmark = pytest.mark.usefixtures("teacher_key")
+
 KEY = "sk-test-do-not-leak"
 DIALOGUE = "dialogue-do-not-leak"
 GENERATED = {
@@ -88,7 +90,9 @@ def _ready(monkeypatch: pytest.MonkeyPatch, topic, *, instructor_id=None) -> Asy
 
     monkeypatch.setattr(course_crud, "is_course_instructor", is_instructor)
     monkeypatch.setattr(topic_crud, "lock_topic", AsyncMock(return_value=topic))
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", type(settings.OPENAI_API_KEY)(KEY))
+    monkeypatch.setattr(
+        settings, "OPENROUTER_API_KEYS", type(settings.OPENROUTER_API_KEYS)(KEY)
+    )
     return recorded
 
 
@@ -189,6 +193,38 @@ def test_publish_stores_the_screen_and_rejects_an_incomplete_one(
     assert published_again.status_code == 400
     assert published_again.json()["detail"] == "Topic is not in setup"
     course_route_db.commit.assert_awaited()
+
+
+def test_publish_needs_the_course_teachers_key(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    teacher_key: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store)
+    topic = _topic()
+    owner_id = uuid4()
+    _ready(monkeypatch, topic)
+    monkeypatch.setattr(
+        course_crud,
+        "get_course_by_id",
+        AsyncMock(return_value=SimpleNamespace(created_by=owner_id)),
+    )
+    teacher_key.return_value = []
+
+    response = auth_client.post(
+        f"/api/v1/topics/{topic.id}/publish",
+        headers={"Authorization": bearer},
+        json={"setup": GENERATED},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Teacher API key is not configured"
+    assert topic.stage == "setup"
+    # The course creator pays, not the instructor who pressed publish.
+    assert teacher_key.await_args.args[1] == owner_id
+    course_route_db.commit.assert_not_awaited()
 
 
 def test_save_stores_fields_without_returning_a_version(

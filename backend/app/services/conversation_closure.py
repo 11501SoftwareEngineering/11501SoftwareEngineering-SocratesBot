@@ -98,7 +98,7 @@ async def close(
         topic_id=topic_id,
         request_json={
             "schema_version": "closed-stage2-v1",
-            "model_id": topic.model_id or settings.OPENAI_MODEL,
+            "model_id": topic.model_id or settings.OPENROUTER_DEFAULT_MODEL,
             "content_language": topic.content_language
             or settings.DEFAULT_LANGUAGE_CODE,
         },

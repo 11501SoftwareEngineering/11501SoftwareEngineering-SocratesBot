@@ -48,6 +48,7 @@ from app.schemas.admin_console import (
     AdminUserRenameRequest,
     AiEventStatusFilter,
 )
+from app.services.key_pool import forget_teacher_pool
 
 _RESETTABLE_ROLES = {UserRole.USER.value, UserRole.TEACHER.value}
 
@@ -427,6 +428,7 @@ async def delete_user(db: AsyncSession, user_id: UUID) -> None:
             detail="Cannot delete elevated admin account",
         )
     await user.delete_user(db, target)
+    forget_teacher_pool(user_id)
 
 
 def _course_not_found() -> HTTPException:

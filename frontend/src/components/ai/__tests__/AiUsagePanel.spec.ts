@@ -4,10 +4,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import AiUsagePanel from '../AiUsagePanel.vue'
 import { aiApi } from '@/api/ai'
-import { topicsApi } from '@/api/topics'
 
 type AiModule = typeof import('@/api/ai')
-type TopicsModule = typeof import('@/api/topics')
 
 vi.mock('@/api/ai', async (importOriginal) => {
   const actual = await importOriginal<AiModule>()
@@ -16,13 +14,8 @@ vi.mock('@/api/ai', async (importOriginal) => {
     aiApi: {
       usage: vi.fn<AiModule['aiApi']['usage']>(),
       settings: vi.fn<AiModule['aiApi']['settings']>(),
-      setDefaultModel: vi.fn<AiModule['aiApi']['setDefaultModel']>(),
     },
   }
-})
-vi.mock('@/api/topics', async (importOriginal) => {
-  const actual = await importOriginal<TopicsModule>()
-  return { ...actual, topicsApi: { models: vi.fn<TopicsModule['topicsApi']['models']>() } }
 })
 
 describe('AiUsagePanel', () => {
@@ -40,11 +33,9 @@ describe('AiUsagePanel', () => {
     })
     vi.mocked(aiApi.settings).mockResolvedValue({
       configured: true,
-      masked_key: null,
-      updated_at: null,
-      default_model: null,
+      api_keys: [],
+      default_model: { id: 'a/b', name: 'a/b' },
     })
-    vi.mocked(topicsApi.models).mockResolvedValue([])
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
@@ -61,6 +52,7 @@ describe('AiUsagePanel', () => {
     await flushPromises()
     const values = wrapper.findAll('dd').map((d) => d.text())
     expect(values).toContain('120')
+    expect(wrapper.text()).toContain('新活動預設模型a/b')
     expect(values.filter((v) => v === '—').length).toBeGreaterThanOrEqual(2)
   })
 })

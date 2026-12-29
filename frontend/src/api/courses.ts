@@ -51,7 +51,8 @@ export interface CourseDetail {
   my_role: CourseRole
   my_permissions: TaPermission[]
   invite_code: string
-  default_model?: { id: string; name: string } | null
+  /** 課程建立者（AI 費用由他的 key 支付）有沒有設定 API key；學生拿到 null */
+  ai_key_configured?: boolean | null
 }
 
 export interface CoursePayload {

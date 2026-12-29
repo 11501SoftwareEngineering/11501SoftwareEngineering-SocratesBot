@@ -40,7 +40,7 @@
     cp backend/config.yaml.example backend/config.yaml
     ```
     `.env` 放密鑰；`config.yaml` 放非密鑰本機設定（見下方 Super Admin）。
-    老師自備的 OpenRouter key 會加密後存進資料庫。`.env` 的 `TEACHER_API_KEY_SECRET` 是解密用的伺服器金鑰，至少 32 字元，可用 `openssl rand -hex 32` 產生。所有課程 AI 工作（含助教／學生觸發與背景報告）使用課程擁有者的 key；沒設時使用 `OPENAI_API_KEYS` 健康 key 輪替池（未設定時沿用單一 `OPENAI_API_KEY`）。老師 key 解密或呼叫失敗不會改用伺服器額度；伺服器池支援 429/402 冷卻與有限次故障轉移。換掉 `TEACHER_API_KEY_SECRET` 之後，已存的老師 key 無法解密。
+    老師自備的 OpenRouter key 會加密後存進資料庫。`.env` 的 `TEACHER_API_KEY_SECRET` 是解密用的伺服器金鑰，至少 32 字元，可用 `openssl rand -hex 32` 產生。所有課程 AI 工作（含助教／學生觸發與背景報告）使用課程擁有者的 key；沒設時不能建立、發布活動或呼叫 AI（409）。`OPENROUTER_API_KEYS`（系統 key，可用逗號隔開多把，輪流使用）只供「AI 事件分析」使用，不會替老師付費。換掉 `TEACHER_API_KEY_SECRET` 之後，已存的老師 key 無法解密。
 
 3. 在 repo 根目錄安裝鎖定的 Python 套件並啟用 pre-commit：
     ```bash
@@ -212,7 +212,7 @@ op.drop_table("old_table")  # allow-data-loss: 資料已搬到 new_table
 
 成功生成結果的 prompt 版本存在各表的 `generation_meta`（JSONB）欄位中，內容為 `{prompt_stage, prompt_version}`。`sessions.generation_meta.context_summary` 保存滾動摘要 checkpoint（摘要文字、已涵蓋訊息數與產生它的 prompt 版本）。舊資料沒有這些細節時為 NULL。學生回覆存於 assistant 的 `DialogueMessage`，設定生成存於 `InquiryRevision`，背景報告與班級摘要則存於各自的 attempt。完整對話仍保存在 `DialogueMessage`；若上下文超出預算，`Session` 只額外保存目前的摘要 checkpoint 和已涵蓋訊息數，舊訊息不會刪除。
 
-`DIALOGUE_CONTEXT_TOKEN_BUDGET` 預設為 12,000，計算 system prompt、對話資料、strict schema、訊息格式、安全餘裕和輸出 token 預留。估算使用 `tiktoken`，依實際傳給 provider 的模型 ID 選擇明確 tokenizer 對照；沒有對照的模型會在 provider 呼叫前被拒絕。新增或更換可用模型時，請先在 `app/services/token_budget.py` 補上並驗證 tokenizer 對照。各 stage 的輸出上限由 prompt registry 設定。
+`DIALOGUE_CONTEXT_TOKEN_BUDGET` 預設為 12,000，計算 system prompt、對話資料、strict schema、訊息格式、安全餘裕和輸出 token 預留。估算使用 `tiktoken` 的 `o200k_base`；OpenAI 以外的模型沒有本機 tokenizer，估算值多留 30%（`app/services/token_budget.py`）。各 stage 的輸出上限由 prompt registry 設定。
 
 Prompt 和 tokenizer 在應用程式行程內載入；PostgreSQL 保存完整 transcript、prompt 來源 metadata 和目前摘要 checkpoint。此流程不使用 Redis 作為對話資料或 prompt 快取，之後若要加快速度，先依實際流量與 profiling 找出瓶頸。
 
@@ -241,14 +241,14 @@ Prompt 和 tokenizer 在應用程式行程內載入；PostgreSQL 保存完整 tr
 
 ## 模型設定
 
-- `OPENAI_MODEL` 預設為 `openai/gpt-6-luna`。所有課程 AI 工作（包含 validity、個人報告、班級摘要）優先使用題目所選模型，未設定才用此預設。`OPENAI_VALIDITY_MODEL` 僅保留設定相容性，不再覆蓋題目模型。
+- `OPENROUTER_DEFAULT_MODEL` 預設為 `openai/gpt-6-luna`。所有課程 AI 工作（包含 validity、個人報告、班級摘要）優先使用題目所選模型，未設定才用此預設。
 - 各任務的 timeout 與 `max_tokens` 上限（`app/services/model_client.py`）：
   - 課程設定（`inquiry_setup`）：90 秒，上限 6400 tokens；推理模型送 `reasoning: {effort: low}`。
   - 開場訊息（`inquiry_opening`）：45 秒，上限 1200 tokens。
   - 其他任務：60 秒，上限 4500 tokens。
   - 呼叫端可以要求更小的值，不能超過上限。超時會拋出 `ModelTimeoutError`。
-- `REASONING_MODELS`：模型目錄中的 8 個 OpenAI 模型。2026-11-20 於 OpenRouter 公開模型清單確認，這 8 個都列出 `reasoning` 參數。
-- 對話回覆使用 topic 上設定的模型，沒有才使用 `OPENAI_MODEL`。
+- `REASONING_MODELS`：模型目錄中的 8 個 OpenAI 模型。2026-11-20 於 OpenRouter 公開模型清單確認，這 8 個都列出 `reasoning` 參數。OpenAI 以外的模型則每個任務都送低推理強度。
+- 對話回覆使用 topic 上設定的模型，沒有才使用 `OPENROUTER_DEFAULT_MODEL`。
 
 ## 個人報告的 progress 快照
 
@@ -263,7 +263,7 @@ Prompt 和 tokenizer 在應用程式行程內載入；PostgreSQL 保存完整 tr
 
 ## 已知限制（部署前需處理）
 
-- **tokenizer 估計限制**：目前八個 catalog 模型皆有 o200k_base 對照，因此預設 Luna 的缺少對照錯誤已修正。此對照仍為估計，未證明與 provider token 計數完全相同；openai/gpt-6-sol 尚未加入 catalog／對照。
+- **tokenizer 估計限制**：所有模型都以 o200k_base 估算，OpenAI 以外的模型多留 30%。這是估計，未證明與 provider token 計數完全相同。
 - 既有 session 的 progress 補算只在它的下一個新回合發生；既有 report attempt 不會回補快照。
 
 ## 課程設定（Stage 1）
@@ -309,14 +309,14 @@ Stage2 truncation follow-up: status prompt `stage2_status-1.0.1` provides3000 ou
 
 Stage2 relevance follow-up: validity prompt `stage2_validity-1.0.2` accepts relevant answers without reasons, including uncertainty and premise challenges. Status still evaluates evidence and goal readiness. See [gate correction and verification limits](../docs/AI_BACKEND_CONTRACT.md#stage2-relevance-gate-correction-pr275). Restart to load the new prompt.
 
-Server key rotation: set optional OPENAI_API_KEYS to a comma-separated server pool and restart. Teacher keys keep priority;429/402 cool the failed server key and try another, at most3 distinct keys per model call. Without a pool, OPENAI_API_KEY behavior is preserved. See [configuration, sequence and operational limits](../docs/AI_BACKEND_CONTRACT.md#server-key-rotation). State is per worker; additional keys do not guarantee extra OpenRouter capacity.
+Server key rotation: set OPENROUTER_API_KEYS to one key or several separated by commas, and restart. These keys serve only the admin incident analysis, never course AI;429/402 cool the failed server key and try another, at most3 distinct keys per model call. With one key, a429/503 that asks for a pause of at most two seconds is retried once. See [configuration, sequence and operational limits](../docs/AI_BACKEND_CONTRACT.md#server-key-rotation). State is per worker; additional keys do not guarantee extra OpenRouter capacity.
 
 ## AI 事件分析
 
 管理員後台的「AI 事件分析」對一個失敗請求的 trace 產生報告：錯誤類別、根因、要修改的檔案與函式、修正建議，以及重現錯誤的 Python 腳本。完整報告在 Grafana 的「AI 事件分析」儀表板看，見 `devops/prod/README.md` 的「監控（Grafana）」。
 
 - **流程**：`POST /api/v1/admin/incident-analyses` 收到 trace id 後，從 Tempo 與 Loki 收集證據：觸發的請求、時間軸、span 樹、前一分鐘的其他請求、錯誤日誌，以及 traceback 中屬於 `app/` 的程式碼片段（`app/services/incident_evidence.py`）。Span 與日誌各最多 100 筆：先留出錯的 span 與它的上層、錯誤與警告日誌，其餘依時間取最早的，時間軸最後一行寫出省略的數量。接著依序呼叫模型三次：分流（三種模式選一）、該模式的專家分析、產生重現腳本（`app/services/incident_runner.py`）。狀態依序是 `queued`、`collecting`、`analyzing`、`done`，任何一步出錯就變成 `failed` 並附上原因
-- **模型**：用 AI 機器人的 `OPENAI_BASE_URL`、server key 與 `OPENAI_MODEL`；`INCIDENT_ANALYSIS_MODEL` 可另外指定。Prompt 是 `app/core/prompts/incident_*.toml`，用繁體中文並寫明 JSON 格式；模型回覆不符合格式時，分析直接失敗，不會留下結果
+- **模型**：用 AI 機器人的 `OPENROUTER_BASE_URL`、server key 與 `OPENROUTER_DEFAULT_MODEL`；`INCIDENT_ANALYSIS_MODEL` 可另外指定。Prompt 是 `app/core/prompts/incident_*.toml`，用繁體中文並寫明 JSON 格式；模型回覆不符合格式時，分析直接失敗，不會留下結果
 - **權限**：跟其他管理員 API 一樣，只有 `SUPER_ADMIN_ACCOUNTS` 裡的帳號能用
 - **儲存**：不寫資料庫。進行中的分析只在這個 process 的記憶體，最多同時 2 個（`INCIDENT_ANALYSIS_MAX_CONCURRENT`），結束後保留 1 小時讓頁面讀回；同一個 trace 進行中時，再次開始會回傳同一個分析。每個結束的分析記一筆 `incident_report` 日誌（含完整報告與腳本），由 Loki 保存
 

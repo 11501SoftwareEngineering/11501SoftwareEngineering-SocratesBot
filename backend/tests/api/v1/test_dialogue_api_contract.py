@@ -109,7 +109,7 @@ def test_ready_complete_report_start_poll_and_ready_reuse(
         (409, "Another reply is in progress"),
         (413, "Latest message exceeds the dialogue context budget"),
         (502, "Model call failed"),
-        (503, "Configured model tokenizer is not supported"),
+        (503, "Teacher API key cannot be read"),
     ],
 )
 def test_stream_preflight_errors_are_json_not_sse(

@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { AGE_BANDS, courseKeys, MAX_TURNS } from '@/api/courses'
 import { SETUP_FIELDS, topicKeys, topicsApi, type TopicSetup } from '@/api/topics'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import ActivityModel from '@/components/teacher/ActivityModel.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
@@ -197,6 +198,7 @@ const title = computed(() =>
         <p v-if="!editable" class="text-[20px] leading-tight text-destructive">
           {{ t('setup.locked') }}
         </p>
+        <ActivityModel v-if="data" :model-id="data.model_id" />
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <AppSelect
             v-model="form.age_band"

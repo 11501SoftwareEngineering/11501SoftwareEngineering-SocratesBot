@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -313,6 +314,17 @@ def course_route_db(auth_client: TestClient) -> AsyncMock:
 
     auth_client.app.dependency_overrides[get_db] = provide_db
     return db
+
+
+@pytest.fixture
+def teacher_key(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """The course teacher has one saved key. Set ``return_value = []`` for none."""
+    list_keys = AsyncMock(return_value=[SimpleNamespace(ciphertext="stored")])
+    monkeypatch.setattr("app.crud.teacher_api_keys.list_keys", list_keys)
+    monkeypatch.setattr(
+        "app.services.teacher_ai_settings.decrypt_api_key", lambda _: "sk-or-teacher"
+    )
+    return list_keys
 
 
 def stage1_output(fields: dict, **design: object) -> dict:

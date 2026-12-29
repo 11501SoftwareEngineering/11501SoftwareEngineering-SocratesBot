@@ -39,7 +39,6 @@ from app.services.model_client import (
 )
 from app.services.teacher_ai_settings import course_api_key
 from app.services.token_budget import (
-    UnsupportedModelTokenizerError,
     estimate_total_request_tokens,
 )
 
@@ -170,22 +169,16 @@ def _fitting_material(
         encoded = json.dumps(
             discussion_material(reports, language, body, kept), ensure_ascii=False
         )
-        try:
-            fits = len(encoded.encode("utf-8")) <= MAX_PAYLOAD_BYTES and (
-                estimate_total_request_tokens(
-                    model_id=model_id,
-                    instructions=prompt.instructions,
-                    material=encoded,
-                    schema=DISCUSSION_SCHEMA,
-                    output_tokens=prompt.max_output_tokens,
-                )
-                <= settings.REPORT_CONTEXT_TOKEN_BUDGET
+        fits = len(encoded.encode("utf-8")) <= MAX_PAYLOAD_BYTES and (
+            estimate_total_request_tokens(
+                model_id=model_id,
+                instructions=prompt.instructions,
+                material=encoded,
+                schema=DISCUSSION_SCHEMA,
+                output_tokens=prompt.max_output_tokens,
             )
-        except UnsupportedModelTokenizerError:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Configured model tokenizer is not supported",
-            ) from None
+            <= settings.REPORT_CONTEXT_TOKEN_BUDGET
+        )
         if fits:
             return encoded
         if len(kept) <= 1:

@@ -21,7 +21,6 @@ from app.services import summary_runner
 from app.services.central_synthesis import from_native, inquiry_key, validate_reports
 from app.services.dialogue_turn import brief_of
 from app.services.summary_text import public_summary
-from app.services.token_budget import UnsupportedModelTokenizerError
 
 
 def _attempt_running(latest) -> bool:
@@ -486,7 +485,7 @@ async def native_request(
             }
             for row in rows
         ],
-        "model_id": model_id or topic.model_id or settings.OPENAI_MODEL,
+        "model_id": model_id or topic.model_id or settings.OPENROUTER_DEFAULT_MODEL,
         "content_language": language
         or topic.content_language
         or settings.DEFAULT_LANGUAGE_CODE,
@@ -498,10 +497,6 @@ async def native_request(
         request["teacher_guidance"] = teacher_guidance
     try:
         summary_runner.prepare_request(request)
-    except UnsupportedModelTokenizerError as exc:
-        raise HTTPException(
-            status_code=503, detail="Configured model tokenizer is not supported"
-        ) from exc
     except ValueError as exc:
         raise HTTPException(
             status_code=413,

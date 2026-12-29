@@ -29,7 +29,7 @@ from app.schemas.incident_analysis import (
     Script,
     Triage,
 )
-from app.services import ai_diagnostics, incident_evidence
+from app.services import ai_diagnostics, ai_usage, incident_evidence
 from app.services.model_client import (
     ModelCallError,
     ModelTimeoutError,
@@ -60,8 +60,9 @@ async def ask[Output: ModelOutput](
         schema=output.model_json_schema(),
         instructions=prompt.instructions,
         material=json.dumps(material, ensure_ascii=False),
-        model=settings.INCIDENT_ANALYSIS_MODEL or settings.OPENAI_MODEL,
+        model=settings.INCIDENT_ANALYSIS_MODEL or settings.OPENROUTER_DEFAULT_MODEL,
         max_tokens=prompt.max_output_tokens,
+        api_key=ai_usage.SYSTEM_KEY,
     )
     try:
         return output.model_validate(parsed)

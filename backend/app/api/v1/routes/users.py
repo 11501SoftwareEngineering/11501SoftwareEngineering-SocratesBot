@@ -1,10 +1,15 @@
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ActiveUser, TeacherUser, get_db
-from app.api.openapi_responses import PREFERENCES_UPDATE_RESPONSES
+from app.api.deps import ActiveUser, TeacherUser, get_db, limit_teacher_ai
+from app.api.openapi_responses import (
+    DEFAULT_MODEL_RESPONSES,
+    MODEL_TEST_RESPONSES,
+    PREFERENCES_UPDATE_RESPONSES,
+)
 from app.schemas.ai_usage import AiUsageResponse
 from app.schemas.auth import CurrentUserResponse
 from app.schemas.preferences import (
@@ -13,10 +18,14 @@ from app.schemas.preferences import (
 )
 from app.schemas.teacher_ai_settings import (
     AiSettingsResponse,
+    ApiKeyOrderRequest,
     ApiKeyRequest,
-    ApiKeyResponse,
+    ApiKeysResponse,
     DefaultModelRequest,
     DefaultModelUpdateResponse,
+    ModelIdRequest,
+    ModelPriceResponse,
+    ModelTestResponse,
 )
 from app.services import ai_usage as ai_usage_service
 from app.services import auth as auth_service
@@ -70,39 +79,94 @@ async def read_ai_settings(
     current_user: TeacherUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AiSettingsResponse:
-    """Return the teacher's key status and default model. The raw key stays stored."""
+    """Return the masked keys, first choice first, and the default model."""
     return await teacher_ai_settings_service.read_settings(db, current_user)
 
 
-@router.put("/me/ai/api-key", response_model=ApiKeyResponse)
-async def save_ai_api_key(
+@router.post(
+    "/me/ai/api-keys",
+    response_model=ApiKeysResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_ai_api_key(
     payload: ApiKeyRequest,
     current_user: TeacherUser,
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> ApiKeyResponse:
-    """Store the teacher's provider key and return only its mask."""
-    return await teacher_ai_settings_service.save_api_key(db, current_user, payload)
+) -> ApiKeysResponse:
+    """Add a provider key as the last backup and return the masked list.
+
+    409 if the key is already stored or the teacher has the maximum number.
+    """
+    return await teacher_ai_settings_service.add_api_key(db, current_user, payload)
 
 
-@router.delete("/me/ai/api-key", status_code=status.HTTP_204_NO_CONTENT)
+@router.put("/me/ai/api-keys/order", response_model=ApiKeysResponse)
+async def order_ai_api_keys(
+    payload: ApiKeyOrderRequest,
+    current_user: TeacherUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ApiKeysResponse:
+    """Set the order the keys are tried in. 409 if the stored keys have changed."""
+    return await teacher_ai_settings_service.order_api_keys(db, current_user, payload)
+
+
+@router.delete("/me/ai/api-keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_ai_api_key(
+    key_id: uuid.UUID,
     current_user: TeacherUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
-    """Remove the stored key. The default model stays. Missing key is still 204."""
-    await teacher_ai_settings_service.clear_api_key(db, current_user)
+    """Remove one stored key. A key that is already gone is still 204."""
+    await teacher_ai_settings_service.delete_api_key(db, current_user, key_id)
 
 
-@router.patch("/me/ai/model", response_model=DefaultModelUpdateResponse)
+@router.post(
+    "/me/ai/model/test",
+    response_model=ModelTestResponse,
+    responses=MODEL_TEST_RESPONSES,
+    dependencies=[Depends(limit_teacher_ai)],
+)
+async def test_ai_model(
+    payload: ModelIdRequest,
+    current_user: TeacherUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ModelTestResponse:
+    """Test any OpenRouter model with one small paid request on the teacher's key.
+
+    A model that fails is still 200: ``ok`` is false and ``reason`` says why.
+    """
+    return await teacher_ai_settings_service.test_model(db, current_user, payload)
+
+
+@router.patch(
+    "/me/ai/model",
+    response_model=DefaultModelUpdateResponse,
+    responses=DEFAULT_MODEL_RESPONSES,
+)
 async def update_default_model(
     payload: DefaultModelRequest,
     current_user: TeacherUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> DefaultModelUpdateResponse:
-    """Set the default model for new topics. Existing topics stay unchanged."""
+    """Save the model that last passed the test as the default for new topics.
+
+    422 for any other model. Existing topics stay unchanged.
+    """
     return await teacher_ai_settings_service.set_default_model(
         db, current_user, payload
     )
+
+
+@router.get("/me/ai/model/price", response_model=ModelPriceResponse)
+async def read_default_model_price(
+    current_user: TeacherUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ModelPriceResponse:
+    """Return OpenRouter's current list price of the default model.
+
+    Both prices are null when OpenRouter has no fixed price or cannot be reached.
+    """
+    return await teacher_ai_settings_service.read_default_model_price(db, current_user)
 
 
 @router.get("/me/ai/usage", response_model=AiUsageResponse)

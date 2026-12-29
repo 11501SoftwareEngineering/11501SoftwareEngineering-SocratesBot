@@ -113,13 +113,19 @@ async def test_course_owner_not_caller_selects_key(monkeypatch, stored):
         "get_course_by_id",
         AsyncMock(return_value=SimpleNamespace(created_by=owner)),
     )
-    lookup = AsyncMock(return_value=SimpleNamespace(api_key_ciphertext=stored))
-    monkeypatch.setattr(keys.settings_crud, "get_settings", lookup)
-    monkeypatch.setattr(keys, "decrypt_api_key", lambda value: "teacher-secret")
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr("server-secret"))
-    assert await keys.course_api_key(db, course_id) == (
-        "teacher-secret" if stored else "server-secret"
+    lookup = AsyncMock(
+        return_value=[SimpleNamespace(ciphertext=stored)] if stored else []
     )
+    monkeypatch.setattr(keys.keys_crud, "list_keys", lookup)
+    monkeypatch.setattr(keys, "decrypt_api_key", lambda value: "teacher-secret")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr("server-secret"))
+    if stored:
+        assert await keys.course_api_key(db, course_id) == "teacher-secret"
+    else:
+        with pytest.raises(HTTPException) as caught:
+            await keys.course_api_key(db, course_id)
+        assert caught.value.status_code == 409
+        assert caught.value.detail == "Teacher API key is not configured"
     lookup.assert_awaited_once_with(db, owner)
 
 
@@ -133,9 +139,9 @@ async def test_missing_course_or_unreadable_key_fails_closed(monkeypatch, missin
         ),
     )
     monkeypatch.setattr(
-        keys.settings_crud,
-        "get_settings",
-        AsyncMock(return_value=SimpleNamespace(api_key_ciphertext="broken")),
+        keys.keys_crud,
+        "list_keys",
+        AsyncMock(return_value=[SimpleNamespace(ciphertext="broken")]),
     )
     monkeypatch.setattr(
         keys, "decrypt_api_key", Mock(side_effect=RuntimeError("private ciphertext"))
@@ -146,6 +152,20 @@ async def test_missing_course_or_unreadable_key_fails_closed(monkeypatch, missin
     assert "private" not in caught.value.detail
 
 
+async def test_an_unreadable_key_is_skipped_for_the_next_one(monkeypatch):
+    rows = [SimpleNamespace(ciphertext=c) for c in ("broken", "second", "third")]
+    monkeypatch.setattr(keys.keys_crud, "list_keys", AsyncMock(return_value=rows))
+
+    def decrypt(value):
+        if value == "broken":
+            raise RuntimeError("private ciphertext")
+        return value
+
+    monkeypatch.setattr(keys, "decrypt_api_key", decrypt)
+    key = await keys.openrouter_api_key(AsyncMock(), uuid4())
+    assert (key, key.backups, key.source) == ("second", ("third",), "teacher")
+
+
 @pytest.mark.parametrize(
     "method",
     ["complete_design", "complete_opening", "complete_object", "complete_reply"],
@@ -154,7 +174,7 @@ async def test_missing_course_or_unreadable_key_fails_closed(monkeypatch, missin
 async def test_actual_provider_payload_preserves_model_and_teacher_key(
     monkeypatch, method, status
 ):
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr("server-secret"))
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEYS", SecretStr("server-secret"))
     seen = []
 
     def handler(request):

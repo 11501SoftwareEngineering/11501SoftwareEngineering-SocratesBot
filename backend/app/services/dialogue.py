@@ -32,7 +32,6 @@ from app.services.dialogue_context import (
     ContextWindowExceeded,
     DialogueContextCheckpoint,
     DialogueContextPrompts,
-    UnsupportedModelTokenizerError,
     build_bounded_context,
 )
 from app.services.dialogue_lifecycle import (
@@ -350,7 +349,7 @@ async def _ask_and_store(
         dialogue=reply_prompt,
         ask_for_reason=prompt_for(PromptStage.ASK_FOR_REASON),
     )
-    model_id = topic.model_id or settings.OPENAI_MODEL
+    model_id = topic.model_id or settings.OPENROUTER_DEFAULT_MODEL
     try:
         # The loaded ORM objects remain usable because expire_on_commit is false.
         # Close the read transaction before either provider call.
@@ -479,12 +478,6 @@ async def _ask_and_store(
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=str(exc),
-        ) from exc
-    except UnsupportedModelTokenizerError as exc:
-        await db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Configured model tokenizer is not supported",
         ) from exc
     except ModelCallError as exc:
         await db.rollback()

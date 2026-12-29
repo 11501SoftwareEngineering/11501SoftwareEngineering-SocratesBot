@@ -105,3 +105,24 @@ test("a failed email does not block the switch and is sent later", async () => {
 	await sim.run(1);
 	assert.deepEqual(sim.subjects(), ["已切換到新 VM"]);
 });
+
+test("starts a recovered standby VM while the fallback computer keeps the traffic", async () => {
+	const sim = new Simulation();
+	await sim.run(4);
+	sim.vms.OLD_VM.alive = sim.vms.NEW_VM.alive = false;
+	sim.route = "TEMP_VM";
+	await sim.run(8);
+	sim.vms.NEW_VM.alive = true;
+	await sim.run(1);
+	assert.equal(await sim.controller.begin("alice", true), "");
+	await sim.run(12);
+	assert.ok(sim.vms.NEW_VM.serving);
+	assert.equal(sim.route, "TEMP_VM");
+	assert.equal(sim.controller.state.phase, "opening");
+
+	sim.route = "NEW_VM"; // temp-off
+	await sim.run(2);
+	assert.equal(sim.controller.state.phase, "serving");
+	assert.equal(sim.controller.state.active, "NEW_VM");
+	assert.equal(sim.bothRunning, 0);
+});

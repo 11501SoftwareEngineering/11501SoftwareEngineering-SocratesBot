@@ -172,6 +172,13 @@ export default {
       summaryNotFound: 'Zusammenfassung nicht gefunden',
       taNotFound: 'Tutor nicht gefunden',
       apiKeyUnreadable: 'Der API-Schlüssel der Lehrkraft ist nicht lesbar. Bitte neu einrichten.',
+      apiKeyMissing:
+        'Die Lehrkraft des Kurses hat noch keinen API-Schlüssel hinterlegt. KI-Funktionen sind derzeit nicht verfügbar',
+      apiKeyDuplicate: 'Dieser API-Schlüssel ist bereits hinterlegt',
+      apiKeyLimit: 'Maximal 10 API-Schlüssel möglich. Entfernen Sie zuerst einen.',
+      apiKeysChanged: 'Die API-Schlüssel wurden gerade geändert. Bitte erneut versuchen.',
+      modelNotTested:
+        'Dieses Modell hat den Test nicht bestanden. Testen Sie es vor dem Speichern erneut.',
       staffRequired: 'Nur für Lehrkräfte und Tutoren',
       staffCannotLeave: 'Lehrkräfte und Tutoren können einen Kurs nicht auf diese Weise verlassen',
       tooManyLogins: 'Zu viele Anmeldeversuche. Bitte später erneut versuchen.',
@@ -427,7 +434,7 @@ export default {
         events: 'Ereignisliste',
       },
       attributionNote:
-        'Jeder Aufruf zählt für die Lehrkraft, die den Kurs erstellt hat. Kosten umfassen nur den Systemschlüssel (vom Projekt bezahlt); die Kosten eines eigenen Schlüssels sieht nur die Lehrkraft selbst',
+        'Jeder Aufruf zählt für die Lehrkraft, die den Kurs erstellt hat. Kosten umfassen nur den Systemschlüssel (vom Projekt bezahlt; nur ältere Einträge, da Lehrkräfte ihn nicht mehr nutzen); die Kosten eines eigenen Schlüssels sieht nur die Lehrkraft selbst',
       dateRange: 'Zeitraum',
       dateFrom: 'Startdatum',
       dateTo: 'Enddatum',
@@ -564,6 +571,8 @@ export default {
     loadError: 'Aktivitäten konnten nicht geladen werden',
     completedPercent: '{n} % abgeschlossen',
     completedCount: 'Abgeschlossen',
+    model: 'Modell: {name}',
+    modelSystem: 'Systemstandard',
     status: {
       completed: 'Abgeschlossen',
       closed: 'Geschlossen',
@@ -800,6 +809,8 @@ export default {
     summaryError: 'Klassenzusammenfassung konnte nicht geladen werden',
     me: 'Ich',
     failedTitle: 'Bericht konnte nicht erstellt werden',
+    failedNoKey:
+      'Die Lehrkraft hat keinen API-Schlüssel hinterlegt, daher kann der Bericht nicht erstellt werden. Bitte erneut versuchen, sobald ein Schlüssel hinterlegt ist.',
     failedDescription:
       'Der KI-Dienst hat möglicherweise ein vorübergehendes Problem. Bitte erneut versuchen.',
     retry: 'Bericht neu erstellen',
@@ -835,7 +846,7 @@ export default {
   },
   setup: {
     apiKeyReminder:
-      'Sie haben noch keinen eigenen API-Schlüssel festgelegt. Aktivitäten und Dialoge verwenden den Systemschlüssel.',
+      'Sie haben noch keinen API-Schlüssel hinterlegt. Er wird benötigt, um Aktivitäten zu erstellen und zu veröffentlichen.',
     apiKeyReminderLink: 'API-Schlüssel festlegen',
     newTitle: 'Neue Aktivität',
     confirmTitle: 'Einrichtung prüfen',
@@ -880,6 +891,11 @@ export default {
       'Danach können Lernende diese Aktivität nicht mehr betreten. Zuerst werden persönliche Berichte erstellt, dann automatisch die Klassenzusammenfassung. Dies kann nicht rückgängig gemacht werden.',
     closeDescriptionOpen:
       '{count} Lernende haben ihren Dialog noch nicht beendet. Sie können dann nicht mehr antworten (ihre bisherigen Antworten ergeben trotzdem einen persönlichen Bericht). Zuerst werden persönliche Berichte erstellt, dann automatisch die Klassenzusammenfassung. Dies kann nicht rückgängig gemacht werden.',
+    closeNoKeyTitle: 'Dialoge ohne API-Schlüssel beenden?',
+    closeNoKey:
+      'Es ist kein API-Schlüssel hinterlegt. Persönliche Berichte und die Klassenzusammenfassung können nicht erstellt werden. Danach können die Lernenden ihre Dialoge nicht fortsetzen (noch offen: {count}); das lässt sich nicht rückgängig machen. Mit einem Schlüssel können Berichte und Zusammenfassung erneut erstellt werden.',
+    prepareNoKey:
+      'Es ist kein API-Schlüssel hinterlegt. Berichte und Zusammenfassung konnten nicht erstellt werden. Schlüssel festlegen und dann mit der Schaltfläche oben rechts erneut versuchen.',
     closeConfirm: 'Dialoge beenden',
     closeFailed: 'Dialoge konnten nicht beendet werden. Bitte später erneut versuchen.',
     prepareFailed:
@@ -978,8 +994,39 @@ export default {
     output: 'Ausgabe',
     cost: 'Kosten in diesem Monat',
     defaultModel: 'Standardmodell für neue Aktivitäten',
-    viewPrices: 'Modellpreise ansehen',
-    selectModel: 'Modell auswählen',
+    viewPrices: 'Alle Modelle und Preise auf OpenRouter ansehen',
+    changeModel: 'Modell ändern',
+    modelId: 'OpenRouter-Modell-ID',
+    modelHint:
+      'Das Modell muss den Test bestehen, bevor Sie es speichern können. Der Test sendet eine Anfrage mit Ihrem API-Schlüssel und verursacht geringe Kosten.\nEs gilt nur für neue Aktivitäten; bestehende behalten ihr Modell.',
+    modelNeedKey: 'Fügen Sie zuerst einen API-Schlüssel hinzu, um ein Modell zu testen',
+    modelTest: 'Testen',
+    modelTesting: 'Wird getestet…',
+    modelFormat: 'Ungültiges Format. Beispiel: openai/gpt-6-luna',
+    modelPassed: 'Test bestanden ({s} s)',
+    modelSaved: 'Standardmodell aktualisiert. Neue Aktivitäten verwenden es.',
+    modelFailed: {
+      invalid_key: 'Der API-Schlüssel ist ungültig oder deaktiviert. Bitte prüfen.',
+      no_credit:
+        'OpenRouter-Guthaben reicht nicht aus. Laden Sie es auf oder erhöhen Sie das Schlüssellimit.',
+      model_not_found: 'Dieses Modell gibt es auf OpenRouter nicht. Prüfen Sie die ID.',
+      unsupported_format:
+        'Dieses Modell hat nicht im geforderten Format geantwortet und eignet sich nicht für Aktivitäten. Wählen Sie ein anderes.',
+      rate_limited: 'OpenRouter begrenzt gerade Anfragen. Testen Sie es später erneut.',
+      timeout: 'Das Modell hat zu lange gebraucht. Testen Sie erneut oder wählen Sie ein anderes.',
+      provider_error:
+        'OpenRouter konnte dieses Modell nicht ausführen. Versuchen Sie es später erneut oder prüfen Sie Ihre Kontoeinstellungen.',
+    },
+    modelSuggested: 'Empfohlene Modelle',
+    modelUse: 'Einsetzen',
+    modelUseNamed: '{name} einsetzen',
+    modelEdit: 'Ändern',
+    modelPriceUnknown: 'Preis derzeit nicht verfügbar',
+    modelPrice: 'Eingabe {input} / Ausgabe {output}',
+    modelPriceNote:
+      'Preise pro 1 Mio. Token, nur zur Orientierung. Maßgeblich sind die Kosten bei OpenRouter.',
+    modelAbout: 'Details',
+    modelAboutNamed: 'Details zu {name} auf OpenRouter (neuer Tab)',
     title: 'KI-Nutzung und Schlüssel',
     month: '{m}/{y}',
     noData: 'Keine Daten',
@@ -989,26 +1036,25 @@ export default {
     byStage: 'Nutzung nach Phase',
     stage: 'Phase',
     count: 'Anzahl',
-    scrollToPrices: 'Nach unten scrollen, um die Modellpreise zu sehen',
     configured: 'Eingerichtet',
     notConfigured: 'Nicht eingerichtet',
     needKey: 'Fügen Sie einen API-Schlüssel hinzu, um KI-Funktionen zu nutzen',
-    newKey: 'Neuen API-Schlüssel eingeben',
+    newKey: 'Weiteren API-Schlüssel eingeben',
     openRouterKey: 'OpenRouter-API-Schlüssel eingeben',
-    keySaved: 'API-Schlüssel gespeichert',
+    keySaved: 'API-Schlüssel hinzugefügt',
     keyRemoved: 'API-Schlüssel entfernt',
     keyFormat: 'Ungültiges Schlüsselformat. OpenRouter-Schlüssel beginnen mit sk-or-',
     keyRequired: 'Bitte API-Schlüssel eingeben',
+    keyOrderHint:
+      'Zuerst wird der oberste Schlüssel verwendet. Ist sein Guthaben aufgebraucht, ist er begrenzt oder ungültig, folgen die unteren der Reihe nach. Maximal 10 Schlüssel.',
+    keyDragHint: 'Zum Ändern der Reihenfolge ziehen.',
+    keyMove: '{key} verschieben. Mit den Pfeiltasten nach oben und unten bewegen.',
+    keyRemoveNamed: '{key} entfernen',
+    keyAdd: 'Schlüssel hinzufügen',
+    keyOrderSaved: 'Reihenfolge aktualisiert',
     removeFailed: 'Entfernen fehlgeschlagen. Bitte später erneut versuchen.',
-    prices: 'Modellpreise',
-    pricesNote: 'Preise sind Beispiele; maßgeblich sind die tatsächlichen Kosten bei OpenRouter',
-    model: 'Modell',
-    description: 'Beschreibung',
-    perMillionInput: 'Pro 1 Mio. Eingabe-Tokens',
-    perMillionOutput: 'Pro 1 Mio. Ausgabe-Tokens',
-    default: 'Standard',
-    currentDefault: 'Aktueller Standard',
     removeTitle: 'API-Schlüssel entfernen?',
-    removeDescription: 'Nach dem Entfernen müssen Sie ihn neu einrichten, um die KI zu nutzen',
+    removeDescription:
+      '{key} wird entfernt. Für die weitere Nutzung müssen Sie ihn erneut eingeben.',
   },
 } satisfies Messages

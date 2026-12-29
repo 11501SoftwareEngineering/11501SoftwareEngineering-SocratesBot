@@ -201,7 +201,7 @@ async def ask_lookup(
         )
     api_key = await course_api_key(db, topic.course_id, topic_id=topic.id)
     prompt = prompt_for(PromptStage.DIALOGUE_LOOKUP)
-    model_id = topic.model_id or settings.OPENAI_MODEL
+    model_id = topic.model_id or settings.OPENROUTER_DEFAULT_MODEL
     material = lookup_material(
         topic,
         record=bounded_record(topic, messages),
