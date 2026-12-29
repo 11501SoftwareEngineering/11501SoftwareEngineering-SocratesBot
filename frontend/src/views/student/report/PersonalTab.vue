@@ -87,7 +87,10 @@ const displayReport = computed(() => {
 const BLOCKED_STATUSES = [401, 403, 404, 409]
 const blocked = computed(
   () =>
-    axios.isAxiosError(error.value) && BLOCKED_STATUSES.includes(error.value.response?.status ?? 0),
+    axios.isAxiosError(error.value) &&
+    // 翻譯失敗也可能是 409（老師沒有 key），但原文仍然讀得到
+    !translationError(error.value) &&
+    BLOCKED_STATUSES.includes(error.value.response?.status ?? 0),
 )
 const translationFailed = computed(
   () =>
@@ -158,7 +161,9 @@ watch([() => authStore.user?.preferred_language, () => props.sessionId], () => r
         class="flex flex-col items-center gap-4 py-10 text-center"
       >
         <p class="text-h2-title text-foreground">{{ t('report.failedTitle') }}</p>
-        <p class="text-body-lg text-muted-foreground">{{ t('report.failedDescription') }}</p>
+        <p class="text-body-lg text-muted-foreground">
+          {{ data.teacher_key_missing ? t('report.failedNoKey') : t('report.failedDescription') }}
+        </p>
         <Button :disabled="retry.isPending.value" @click="retry.mutate()">{{
           t('report.retry')
         }}</Button>

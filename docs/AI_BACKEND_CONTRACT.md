@@ -229,17 +229,17 @@ sequenceDiagram
     API->>DB: Authorize operation; load course owner and activity
     API->>API: Resolve saved model (or explicit Stage1 generation override)
     API->>DB: Load course owner's encrypted credential
-    alt Personal credential exists and can be decrypted
-        API->>Model: Selected model + personal credential
-    else No personal credential configured
-        API->>Model: Selected model + healthy server pool key
+    alt No key saved
+        API-->>Caller: 409 Teacher API key is not configured (a job fails instead)
+    else Key can be decrypted
+        API->>Model: Selected model + course owner's key
     end
-    Model-->>API: Result or failure (personal key never falls back to server)
+    Model-->>API: Result or failure
     API->>DB: Validated result and nonsecret provenance
     API-->>Caller: Existing response / job status
 ```
 
-An unreadable credential or missing ownership record stops before a provider request. Model failures preserve existing API error/job-failure contracts. There are no new request fields or frontend changes. Summary model/language are captured when enqueued; report model is captured with its source before inference. Retrying an existing captured request retains its model; a new attempt may resolve current configuration. Native Stage3 uses the same model and credential routing.
+The system's `OPENROUTER_API_KEYS` never pay for course AI: they serve only the admin incident analysis. With no key saved by the course owner, creating or publishing a topic and every call that needs the model return 409 `Teacher API key is not configured`; reports and summaries that need the model end as `failed`. A teacher can still end Stage2 without a key (the page warns first); a failed personal report then carries `teacher_key_missing: true`, and calling `end-conversation` again after saving a key regenerates the failed reports and the summary. Dialogue history, ready reports and cached translations stay readable, and `original=true` skips translation. `GET /courses/{courseId}` returns `ai_key_configured` to teachers and TAs (null for students). An unreadable credential or missing ownership record stops before a provider request. Model failures preserve existing API error/job-failure contracts. There are no new request fields or frontend changes. Summary model/language are captured when enqueued; report model is captured with its source before inference. Retrying an existing captured request retains its model; a new attempt may resolve current configuration. Native Stage3 uses the same model and credential routing.
 
 
 ## Native Stage3 class synthesis
@@ -426,7 +426,7 @@ Published aggregate fields remain `overview`, `viewpoint_summary`, `groups` (`na
 
 Teacher-selected model is used consistently across dialogue tasks, personal reports and class synthesis. Default model is `openai/gpt-6-luna` absent explicit/saved/environment overrides. Report/synthesis attempts capture the selected model; credentials are resolved at execution and never stored in public evidence.
 
-Course owner's personal credential takes priority; otherwise the server pool is used. No new credential fields are required in these frontend calls, no teacher-to-server failover occurs after provider failure, and pool rotation applies only to server-owned credentials (implemented separately from PR266).
+The course owner's own keys pay for every course call; the server pool never stands in for them. No credential fields are required in these frontend calls.
 
 Rollout must include the Chunk06 database migration for the new ending lifecycle; native Stage3 uses existing JSON storage and introduces no additional migration. Keep frontend outcome handling compatible with `ended`, poll job status independently from dialogue/goal state, and account for stricter Stage3 readiness and the temporary409 new-entry gate. Verify the deployed backend schema before adopting PR documentation.
 
@@ -845,11 +845,11 @@ A teacher stores up to ten OpenRouter keys (`teacher_api_keys`), ordered by `pos
 
 ## Server key rotation
 
-This PR adds server credential rotation above PR277; it is not evidence of deployed adoption. No public endpoint, DTO, migration, frontend field, prompt or selected-model change is required. All AI tasks share the model-client dispatch path, including Stage1, Stage2, context summaries, personal reports and Stage3 classification.
+This PR adds server credential rotation above PR277; it is not evidence of deployed adoption. No public endpoint, DTO, migration, frontend field, prompt or selected-model change is required. It applies only to calls the project pays for, which today is the admin incident analysis.
 
 Configuration (server secrets only): set `OPENROUTER_API_KEYS=server-key-a,server-key-b` (one key is also fine) in `backend/.env`, then restart all backend workers. Values are illustrative placeholders. Entries are comma-separated, trimmed and deduplicated, preserving order; blank entries are ignored. With no key, the backend still starts and logs a warning, and server-owned calls fail with `no_healthy_server_key` and nothing is sent. Never expose the pool through frontend configuration or commit real values.
 
-Credential precedence remains course teacher's stored key first. A personal-key decryption/provider failure does not switch to server billing. Explicit caller-supplied keys also bypass the pool. Server-attributed operations retain their course teacher usage attribution while choosing the actual secret at dispatch; the credential value is never stored in usage rows.
+Every model call names its credential: a teacher's `AttributedKey`, or `ai_usage.SYSTEM_KEY` for the system pool. A call without one raises `ModelCallError(reason="missing_credential")` and sends nothing, so a forgotten key can never be billed to the project. Earlier usage rows with source `server` are kept for the admin console.
 
 Pool policy:
 
@@ -868,9 +868,9 @@ sequenceDiagram
     participant Usage as Usage ledger
     participant OR as OpenRouter
     Service->>Client: Selected model, payload, teacher/source attribution
-    alt Personal or explicit key
-        Client->>OR: Existing single-key path (no server fallback)
-    else Server credential with configured pool
+    alt Teacher key
+        Client->>OR: Teacher key path (see Teacher key failover)
+    else SYSTEM_KEY with configured pool
         loop Up to min(pool size, 3) distinct keys
             Client->>Pool: Pick next healthy untried key
             alt No healthy key

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.authz import is_super_admin
 from app.core.enums import CourseRole, TaPermission, UserRole
 from app.crud import course as course_crud
+from app.crud import teacher_api_keys as teacher_api_keys_crud
 from app.crud import user as user_crud
 from app.models.course import Course, CourseMembership
 from app.models.user import User
@@ -259,6 +260,11 @@ async def get_course(
         my_role=role,
         my_permissions=await get_my_ta_permissions(db, user, course.id, role),
         invite_code=course.invitation_code,
+        ai_key_configured=(
+            None
+            if role == CourseRole.STUDENT
+            else bool(await teacher_api_keys_crud.list_keys(db, course.created_by))
+        ),
     )
 
 

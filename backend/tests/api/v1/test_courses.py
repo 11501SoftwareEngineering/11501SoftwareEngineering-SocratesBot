@@ -495,7 +495,35 @@ def test_get_course_returns_role_and_teacher_name(
         "my_role": "student",
         "my_permissions": [],
         "invite_code": "ABCD2345",
+        "ai_key_configured": None,
     }
+
+
+@pytest.mark.parametrize("has_key", [True, False])
+def test_get_course_tells_staff_whether_the_creator_has_a_key(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    teacher_key: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+    has_key: bool,
+) -> None:
+    bearer, _ = _login(auth_client, store, "ta1")
+    course = _course()
+    monkeypatch.setattr(course_crud, "get_course_by_id", AsyncMock(return_value=course))
+    monkeypatch.setattr(course_crud, "get_course_role", AsyncMock(return_value="TA"))
+    monkeypatch.setattr(course_crud, "get_user_name", AsyncMock(return_value="Teacher"))
+    monkeypatch.setattr(course_crud, "get_ta_permissions", AsyncMock(return_value=[]))
+    if not has_key:
+        teacher_key.return_value = []
+
+    response = auth_client.get(
+        f"/api/v1/courses/{course.id}", headers={"Authorization": bearer}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["ai_key_configured"] is has_key
+    assert teacher_key.await_args.args[1] == course.created_by
 
 
 def test_get_course_ta_gets_own_permissions(

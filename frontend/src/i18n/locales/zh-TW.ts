@@ -169,6 +169,7 @@ export default {
       summaryNotFound: '找不到這份摘要',
       taNotFound: '找不到這位助教',
       apiKeyUnreadable: '讀不到老師設定的 API 金鑰，請重新設定',
+      apiKeyMissing: '課程老師還沒有設定 API 金鑰，暫時無法使用 AI 功能',
       apiKeyDuplicate: '這把 API key 已經加過了',
       apiKeyLimit: '最多只能放 10 把 API key，請先移除一把',
       apiKeysChanged: 'API key 清單剛剛有變動，請再試一次',
@@ -416,7 +417,7 @@ export default {
         events: '事件列表',
       },
       attributionNote:
-        '每次呼叫都計入課程建立老師；成本只計算系統 key（由專案支付），老師自有 key 的花費只有老師本人看得到',
+        '每次呼叫都計入課程建立老師；成本只計算系統 key（由專案支付；老師呼叫已不再使用系統 key，只有舊紀錄會有），老師自有 key 的花費只有老師本人看得到',
       dateRange: '日期範圍',
       dateFrom: '開始日期',
       dateTo: '結束日期',
@@ -779,6 +780,7 @@ export default {
     summaryError: '無法取得全班摘要',
     me: '我',
     failedTitle: '報告產生失敗',
+    failedNoKey: '老師沒有設定 API 金鑰，無法產生報告。請老師設定後再重新產生。',
     failedDescription: '可能是 AI 服務暫時有問題，請再試一次。',
     retry: '重新產生報告',
     retryFailed: '重新產生失敗，請稍後再試',
@@ -809,7 +811,7 @@ export default {
     viewGroupAria: '檢視「{name}」的報告',
   },
   setup: {
-    apiKeyReminder: '你還沒有設定自己的 API 金鑰，產生活動和對話會使用系統的金鑰。',
+    apiKeyReminder: '你還沒有設定 API 金鑰，設定後才能新增和發布活動。',
     apiKeyReminderLink: '設定 API 金鑰',
     newTitle: '新增活動',
     confirmTitle: '確認活動設定',
@@ -852,6 +854,10 @@ export default {
       '結束後學生就不能再進入這個活動，系統會先產生每位學生的個人報告，再自動整理全班摘要。這個動作無法復原。',
     closeDescriptionOpen:
       '還有 {count} 位學生的對話沒有結束。結束後他們就不能再回答（已經回答的內容會產生個人報告），系統會先產生每位學生的個人報告，再自動整理全班摘要。這個動作無法復原。',
+    closeNoKeyTitle: '沒有 API 金鑰，仍要結束對話？',
+    closeNoKey:
+      '目前沒有設定 API 金鑰，無法產生個人報告和全班摘要。結束後學生就不能再繼續對話（還有 {count} 位沒有結束），這個動作無法復原。設定金鑰後可以重新產生報告和摘要。',
+    prepareNoKey: '沒有設定 API 金鑰，無法產生報告和摘要。設定後按右上的按鈕重新產生。',
     closeConfirm: '結束對話',
     closeFailed: '結束對話失敗，請稍後再試',
     prepareFailed: '全班摘要整理失敗，可以按右上的按鈕重試。',

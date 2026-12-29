@@ -140,14 +140,17 @@ async def openrouter_api_key(
     course_id: uuid.UUID | None = None,
     topic_id: uuid.UUID | None = None,
 ) -> str:
-    """Return the teacher's keys, or a server credential the pool fills at dispatch.
+    """Return the teacher's keys. The system's keys never stand in for them.
 
     ``course_id`` and ``topic_id`` are recorded with each call so the admin
     console can show its activity.
     """
     rows = await keys_crud.list_keys(db, user_id)
     if not rows:
-        return AttributedKey("", user_id, "server", course_id, topic_id=topic_id)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Teacher API key is not configured",
+        )
     readable = _readable(rows)
     if not readable:
         raise HTTPException(
@@ -196,6 +199,12 @@ async def effective_default_model(db: AsyncSession, teacher_id: uuid.UUID) -> st
             status_code=422, detail="Saved default model is unavailable"
         )
     return selected
+
+
+async def course_has_api_key(db: AsyncSession, course_id: uuid.UUID) -> bool:
+    """Whether the course creator has saved a key."""
+    course = await course_crud.get_course_by_id(db, course_id)
+    return course is not None and bool(await keys_crud.list_keys(db, course.created_by))
 
 
 async def course_api_key(

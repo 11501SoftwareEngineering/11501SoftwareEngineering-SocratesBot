@@ -110,18 +110,22 @@ export interface PersonalReport {
 export interface ReportResponse {
   report_status: GenerationStatus
   report: PersonalReport | null
+  /** 只有 failed 時才有：true 是課程老師目前沒有設定 API 金鑰，重試也不會成功 */
+  teacher_key_missing?: boolean | null
 }
 
 /**
  * 讀取訊息失敗是不是開場翻譯造成的：
  *   502 模型翻譯失敗、503 翻譯暫時無法使用（模型忙碌、等待逾時、Redis 無法使用）、
  *   504 或前端 60 秒逾時（閘道或瀏覽器先放棄）。
+ *   409 課程老師沒有設定 API key。
  * 這些情況可以讓學生再試一次，或改用 original 讀原文。
  */
 export function isOpeningTranslationError(error: unknown): boolean {
   if (!axios.isAxiosError(error)) return false
   if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') return true
   const status = error.response?.status
+  if (status === 409) return error.response?.data?.detail === 'Teacher API key is not configured'
   return status === 502 || status === 503 || status === 504
 }
 

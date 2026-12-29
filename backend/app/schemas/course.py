@@ -59,6 +59,14 @@ class CourseDetailResponse(BaseModel):
         description="TA permissions in this course; empty for other roles",
     )
     invite_code: str = Field(examples=[_EXAMPLE_INVITE])
+    ai_key_configured: bool | None = Field(
+        default=None,
+        examples=[True],
+        description=(
+            "Whether the course creator, whose key pays for the course's AI, has "
+            "one; null for students"
+        ),
+    )
 
 
 class CourseListItem(BaseModel):

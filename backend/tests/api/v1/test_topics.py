@@ -19,6 +19,8 @@ from tests.api.v1.conftest import (
     stage1_output,
 )
 
+pytestmark = pytest.mark.usefixtures("teacher_key")
+
 
 @pytest.fixture(autouse=True)
 def no_saved_teacher_model(monkeypatch):
@@ -359,6 +361,36 @@ def test_ta_with_edit_topics_can_create_a_topic(
 
     assert response.status_code == 200
     assert response.json()["topic_status"] == "setup"
+
+
+def test_create_topic_needs_the_course_creators_key(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    teacher_key: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bearer, _ = _login(auth_client, store, "teach", UserRole.TEACHER)
+    course = _course()
+    _patch_role(monkeypatch, "TEACHER", course)
+    model_call, create_mock = AsyncMock(), AsyncMock()
+    monkeypatch.setattr(
+        "app.services.model_client.OpenAIChatClient.complete_design", model_call
+    )
+    monkeypatch.setattr(topic_crud, "create_topic", create_mock)
+    teacher_key.return_value = []
+
+    response = auth_client.post(
+        f"/api/v1/courses/{course.id}/topics",
+        headers={"Authorization": bearer},
+        json=_CREATE_BODY,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Teacher API key is not configured"
+    assert teacher_key.await_args.args[1] == course.created_by
+    model_call.assert_not_awaited()
+    create_mock.assert_not_awaited()
 
 
 def test_create_topic_does_not_store_a_row_when_the_model_fails(

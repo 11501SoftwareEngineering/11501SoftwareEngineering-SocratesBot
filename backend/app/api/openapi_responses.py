@@ -454,7 +454,13 @@ _TOPIC_CREATE_INVALID_422 = json_detail_example(
     ],
 )
 
+_NO_TEACHER_KEY = json_detail_example(
+    "The course creator has no API key",
+    "Teacher API key is not configured",
+)
+
 TOPIC_CREATE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    409: _NO_TEACHER_KEY,
     401: json_detail_example(
         AUTH_UNAUTHORIZED_DETAIL,
         AUTH_UNAUTHORIZED_DETAIL,
@@ -692,7 +698,13 @@ _INQUIRY_GENERATION_FAILED = json_detail_example(
 
 INQUIRY_GENERATE_RESPONSES: dict[int | str, dict[str, Any]] = {
     **INQUIRY_SETUP_WRITE_RESPONSES,
-    409: json_detail_example("Inquiry was updated", "Inquiry was updated"),
+    409: json_detail_examples(
+        "Opening message was not generated",
+        {
+            "updated": "Inquiry was updated",
+            "no_teacher_key": "Teacher API key is not configured",
+        },
+    ),
     429: TEACHER_AI_RATE_LIMITED_RESPONSE,
     502: _INQUIRY_GENERATION_FAILED,
     503: _INQUIRY_GENERATION_FAILED,
@@ -727,6 +739,7 @@ SUMMARY_PUBLISH_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 INQUIRY_PUBLISH_RESPONSES: dict[int | str, dict[str, Any]] = {
+    409: _NO_TEACHER_KEY,
     400: json_detail_example(
         "Topic is not in setup",
         "Topic is not in setup",
@@ -747,6 +760,10 @@ INQUIRY_PUBLISH_RESPONSES: dict[int | str, dict[str, Any]] = {
                 }
             ],
         },
+    ),
+    503: json_detail_example(
+        "No key of the course creator can be read",
+        "Teacher API key cannot be read",
     ),
 }
 
@@ -816,6 +833,7 @@ DIALOGUE_STREAM_RESPONSES = {
             "busy": "Another reply is in progress",
             "changed": "Dialogue changed while replying",
             "ended_during_reply": "Dialogue is not accepting replies",
+            "no_teacher_key": "Teacher API key is not configured",
         },
     ),
     413: json_detail_example(
@@ -843,9 +861,12 @@ LOOKUP_ASK_RESPONSES = {
             "limit": "Lookup limit reached",
         },
     ),
-    409: json_detail_example(
-        "Another lookup for this dialogue is in progress",
-        "Another lookup is in progress",
+    409: json_detail_examples(
+        "Lookup cannot run now",
+        {
+            "busy": "Another lookup is in progress",
+            "no_teacher_key": "Teacher API key is not configured",
+        },
     ),
     502: json_detail_example("Model call failed", "Model call failed"),
     503: json_detail_example("Model temporarily unavailable", "Model call failed"),
@@ -864,13 +885,16 @@ DIALOGUE_END_RESPONSES = {
         },
     ),
 }
-REPORT_START_RESPONSES = {
-    **DIALOGUE_READ_RESPONSES,
-    409: json_detail_example(
-        "Only completed or ended dialogues can produce a report",
-        "Dialogue is not report-eligible",
-    ),
-}
+# Translating an opening or a report needs the course creator's key.
+DIALOGUE_HISTORY_RESPONSES = {**DIALOGUE_READ_RESPONSES, 409: _NO_TEACHER_KEY}
+_REPORT_CONFLICT = json_detail_examples(
+    "Dialogue cannot produce a report, or the report cannot be translated",
+    {
+        "not_eligible": "Dialogue is not report-eligible",
+        "no_teacher_key": "Teacher API key is not configured",
+    },
+)
+REPORT_START_RESPONSES = {**DIALOGUE_READ_RESPONSES, 409: _REPORT_CONFLICT}
 REPORT_READ_RESPONSES = {
     **REPORT_START_RESPONSES,
     404: json_detail_examples(
@@ -880,6 +904,7 @@ REPORT_READ_RESPONSES = {
 }
 TEACHING_REPORT_READ_RESPONSES = {
     **_ACTIVE_RESPONSES,
+    409: _NO_TEACHER_KEY,
     403: json_detail_examples(
         "Teacher access denied",
         {
@@ -896,7 +921,10 @@ TEACHING_REPORT_RETRY_RESPONSES = {
         "Topic or matching session missing",
         {"topic": "Topic not found", "session": "Session not found"},
     ),
-    409: REPORT_START_RESPONSES[409],
+    409: json_detail_example(
+        "Only completed or ended dialogues can produce a report",
+        "Dialogue is not report-eligible",
+    ),
 }
 
 # Stage1 now distinguishes semantic rejection (string detail) from request
@@ -921,6 +949,4 @@ _STAGE1_TIMEOUT = json_detail_example(
 TOPIC_CREATE_RESPONSES.update({422: _STAGE1_VALIDATION, 504: _STAGE1_TIMEOUT})
 INQUIRY_GENERATE_RESPONSES.update({422: _STAGE1_VALIDATION, 504: _STAGE1_TIMEOUT})
 # generate/refine do not write and cannot hit the opening write's stale guard.
-INQUIRY_SUGGEST_RESPONSES = {
-    key: value for key, value in INQUIRY_GENERATE_RESPONSES.items() if key != 409
-}
+INQUIRY_SUGGEST_RESPONSES = {**INQUIRY_GENERATE_RESPONSES, 409: _NO_TEACHER_KEY}

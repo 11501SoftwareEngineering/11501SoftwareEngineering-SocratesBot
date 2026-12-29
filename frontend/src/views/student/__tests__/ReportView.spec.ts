@@ -244,41 +244,50 @@ describe('student ReportView（P08）', () => {
     expect(view.text()).toContain('導魷正在整理你的報告')
   })
 
-  it('報告翻譯失敗可載入原文並顯示提示，再翻譯只 GET 讀取、不重新 POST 產生報告', async () => {
-    const error = new AxiosError('Translation failed', 'ERR_BAD_RESPONSE', undefined, undefined, {
-      status: 502,
-      statusText: 'Bad Gateway',
-      headers: new AxiosHeaders(),
-      data: {},
-      config: { headers: new AxiosHeaders() },
-    })
-    vi.mocked(sessionsApi.startReport).mockRejectedValueOnce(error)
-    vi.mocked(sessionsApi.report).mockImplementation(async (_id, options) => ({
-      report_status: 'ready',
-      report: options?.original ? report : { ...report, viewpoint_summary: 'English explanation' },
-    }))
-    const view = await open('/student/courses/course-1/sessions/s1/result/personal')
-    expect(view.text()).toContain('再試一次翻譯')
-    expect(view.text()).toContain('載入原文')
-    await view
-      .findAll('button')
-      .find((b) => b.text().includes('載入原文'))!
-      .trigger('click')
-    await flushPromises()
-    expect(sessionsApi.report).toHaveBeenLastCalledWith('s1', { original: true })
-    expect(sessionsApi.messages).toHaveBeenLastCalledWith('s1', { original: true })
-    expect(view.text()).toContain('目前顯示報告與開場訊息的原文')
-    expect(view.text()).toContain(report.viewpoint_summary!)
-    await view
-      .findAll('button')
-      .find((b) => b.text().includes('再試一次翻譯'))!
-      .trigger('click')
-    await flushPromises()
-    expect(sessionsApi.report).toHaveBeenLastCalledWith('s1', { original: false })
-    expect(view.text()).toContain('English explanation')
-    expect(view.text()).not.toContain('目前顯示報告與開場訊息的原文')
-    expect(sessionsApi.startReport).toHaveBeenCalledTimes(1)
-  })
+  it.each([
+    [502, undefined],
+    // 課程老師移除 key 之後，沒翻譯過的語言翻不了；原文仍要看得到
+    [409, 'Teacher API key is not configured'],
+  ])(
+    '報告翻譯失敗（%s）可載入原文並顯示提示，再翻譯只 GET 讀取、不重新 POST 產生報告',
+    async (status, detail) => {
+      const error = new AxiosError('Translation failed', 'ERR_BAD_RESPONSE', undefined, undefined, {
+        status,
+        statusText: '',
+        headers: new AxiosHeaders(),
+        data: { detail },
+        config: { headers: new AxiosHeaders() },
+      })
+      vi.mocked(sessionsApi.startReport).mockRejectedValueOnce(error)
+      vi.mocked(sessionsApi.report).mockImplementation(async (_id, options) => ({
+        report_status: 'ready',
+        report: options?.original
+          ? report
+          : { ...report, viewpoint_summary: 'English explanation' },
+      }))
+      const view = await open('/student/courses/course-1/sessions/s1/result/personal')
+      expect(view.text()).toContain('再試一次翻譯')
+      expect(view.text()).toContain('載入原文')
+      await view
+        .findAll('button')
+        .find((b) => b.text().includes('載入原文'))!
+        .trigger('click')
+      await flushPromises()
+      expect(sessionsApi.report).toHaveBeenLastCalledWith('s1', { original: true })
+      expect(sessionsApi.messages).toHaveBeenLastCalledWith('s1', { original: true })
+      expect(view.text()).toContain('目前顯示報告與開場訊息的原文')
+      expect(view.text()).toContain(report.viewpoint_summary!)
+      await view
+        .findAll('button')
+        .find((b) => b.text().includes('再試一次翻譯'))!
+        .trigger('click')
+      await flushPromises()
+      expect(sessionsApi.report).toHaveBeenLastCalledWith('s1', { original: false })
+      expect(view.text()).toContain('English explanation')
+      expect(view.text()).not.toContain('目前顯示報告與開場訊息的原文')
+      expect(sessionsApi.startReport).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it('報告已翻譯但 Q1 翻譯逾時時，也提供原文備援', async () => {
     vi.mocked(sessionsApi.messages)
@@ -321,6 +330,18 @@ describe('student ReportView（P08）', () => {
     await flushPromises()
     expect(sessionsApi.startReport).toHaveBeenCalledTimes(2)
     expect(view.text()).toContain('導魷正在整理你的報告')
+  })
+
+  it('老師沒有設定 API 金鑰而失敗時說明原因，仍可重新產生', async () => {
+    vi.mocked(sessionsApi.startReport).mockResolvedValueOnce({
+      report_status: 'failed',
+      report: null,
+      teacher_key_missing: true,
+    })
+    const view = await open('/student/courses/course-1/sessions/s1/result/personal')
+    expect(view.text()).toContain('老師沒有設定 API 金鑰，無法產生報告')
+    expect(view.text()).not.toContain('可能是 AI 服務暫時有問題')
+    expect(view.findAll('button').some((b) => b.text().includes('重新產生'))).toBe(true)
   })
 
   it('拿不到報告（對話還沒完成）：顯示原因和「回到課程」，不給重新載入', async () => {

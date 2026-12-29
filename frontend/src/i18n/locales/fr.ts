@@ -169,6 +169,8 @@ export default {
       summaryNotFound: 'Synthèse introuvable',
       taNotFound: 'Assistant introuvable',
       apiKeyUnreadable: "La clé API de l'enseignant est illisible. Configurez-la à nouveau.",
+      apiKeyMissing:
+        "L'enseignant du cours n'a pas encore défini de clé API : les fonctions d'IA sont indisponibles pour le moment",
       apiKeyDuplicate: 'Cette clé API est déjà ajoutée',
       apiKeyLimit: 'Vous pouvez enregistrer 10 clés API au maximum. Supprimez-en une d’abord.',
       apiKeysChanged: 'Les clés API viennent de changer. Réessayez.',
@@ -425,7 +427,7 @@ export default {
         events: 'Liste des événements',
       },
       attributionNote:
-        "Chaque appel est attribué à l'enseignant qui a créé le cours. Le coût ne concerne que la clé système (payée par le projet) ; les dépenses d'une clé personnelle ne sont visibles que par l'enseignant",
+        "Chaque appel est attribué à l'enseignant qui a créé le cours. Le coût ne concerne que la clé système (payée par le projet ; uniquement les anciens enregistrements, car les enseignants ne l'utilisent plus) ; les dépenses d'une clé personnelle ne sont visibles que par l'enseignant",
       dateRange: 'Période',
       dateFrom: 'Date de début',
       dateTo: 'Date de fin',
@@ -795,6 +797,8 @@ export default {
     summaryError: 'Impossible de charger la synthèse de la classe',
     me: 'Moi',
     failedTitle: 'Le rapport n’a pas pu être créé',
+    failedNoKey:
+      "Votre enseignant n'a pas défini de clé API : le rapport ne peut pas être créé. Réessayez une fois la clé définie.",
     failedDescription: 'Le service d’IA rencontre peut-être un problème temporaire. Réessayez.',
     retry: 'Recréer le rapport',
     retryFailed: 'Impossible de relancer le rapport. Réessayez plus tard.',
@@ -829,7 +833,7 @@ export default {
   },
   setup: {
     apiKeyReminder:
-      "Vous n'avez pas encore défini votre propre clé API : les activités et les dialogues utiliseront la clé du système.",
+      "Vous n'avez pas encore défini de clé API. Définissez-en une pour créer et publier des activités.",
     apiKeyReminderLink: 'Définir la clé API',
     newTitle: 'Nouvelle activité',
     confirmTitle: 'Vérifier la configuration',
@@ -873,6 +877,11 @@ export default {
       "Les élèves ne pourront plus accéder à cette activité. Les rapports personnels sont préparés d'abord, puis la synthèse de la classe est créée automatiquement. Action irréversible.",
     closeDescriptionOpen:
       "{count} élèves n'ont pas terminé leur dialogue. Ils ne pourront plus répondre (leurs réponses donneront quand même un rapport personnel). Les rapports personnels sont préparés d'abord, puis la synthèse de la classe est créée automatiquement. Action irréversible.",
+    closeNoKeyTitle: 'Terminer les dialogues sans clé API ?',
+    closeNoKey:
+      "Aucune clé API n'est définie : les rapports personnels et la synthèse de la classe ne peuvent pas être créés. Les élèves ne pourront plus poursuivre leurs dialogues (encore ouverts : {count}) et cette action est irréversible. Vous pourrez recréer les rapports et la synthèse une fois la clé définie.",
+    prepareNoKey:
+      "Aucune clé API n'est définie : les rapports et la synthèse n'ont pas pu être créés. Définissez-en une, puis réessayez avec le bouton en haut à droite.",
     closeConfirm: 'Terminer les dialogues',
     closeFailed: 'Impossible de terminer les dialogues. Réessayez plus tard.',
     prepareFailed:

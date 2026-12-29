@@ -489,6 +489,43 @@ describe('假後端（v0.2）', () => {
     expect(rejoin.res.status).toBe(201)
   })
 
+  it('老師沒有 key 也能結束對話：報告和摘要失敗，設定 key 後可以重新產生', async () => {
+    const student = await login('s004')
+    const { data: session } = await call('/topics/t-ai/sessions', {
+      method: 'POST',
+      token: student.token,
+    })
+    db.sessions
+      .find((s) => s.id === session.session_id)!
+      .messages.push({ id: 'x', sender: 'student', content: '要看情況', created_at: '' })
+    const { token } = await login('wang')
+    const teacher = db.users.find((u) => u.account_id === 'wang')!
+    const settings = db.aiSettings.find((s) => s.user_id === teacher.id)!
+    const keys = settings.api_keys
+    settings.api_keys = []
+    const end = () =>
+      call('/topics/t-ai/end-conversation', {
+        method: 'POST',
+        token,
+        body: JSON.stringify({ confirm_open_dialogues: true }),
+      })
+    const report = () => call(`/sessions/${session.session_id}/report`, { token: student.token })
+
+    expect((await end()).data).toMatchObject({
+      topic_status: 'summary',
+      preparation_status: 'failed',
+    })
+    expect((await report()).data).toEqual({
+      report_status: 'failed',
+      report: null,
+      teacher_key_missing: true,
+    })
+
+    settings.api_keys = keys
+    expect((await end()).data.preparation_status).toBe('processing')
+    expect((await report()).data.report_status).toBe('processing')
+  })
+
   it('課程列表跟真後端一樣回傳舊的 status：老師結束對話後還是 IN_PROGRESS', async () => {
     const student = await login('s004')
     await call('/topics/t-ai/sessions', { method: 'POST', token: student.token })

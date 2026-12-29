@@ -164,6 +164,7 @@ export default {
       summaryNotFound: '找不到这份摘要',
       taNotFound: '找不到这位助教',
       apiKeyUnreadable: '读不到老师设置的 API 密钥，请重新设置',
+      apiKeyMissing: '课程老师还没有设置 API 密钥，暂时无法使用 AI 功能',
       apiKeyDuplicate: '这把 API key 已经添加过了',
       apiKeyLimit: '最多只能放 10 把 API key，请先移除一把',
       apiKeysChanged: 'API key 列表刚刚有变动，请再试一次',
@@ -411,7 +412,7 @@ export default {
         events: '事件列表',
       },
       attributionNote:
-        '每次调用都计入课程创建老师；成本只计算系统 key（由项目支付），老师自有 key 的花费只有老师本人看得到',
+        '每次调用都计入课程创建老师；成本只计算系统 key（由项目支付；老师调用已不再使用系统 key，只有旧记录会有），老师自有 key 的花费只有老师本人看得到',
       dateRange: '日期范围',
       dateFrom: '开始日期',
       dateTo: '结束日期',
@@ -773,6 +774,7 @@ export default {
     summaryError: '无法取得全班摘要',
     me: '我',
     failedTitle: '报告产生失败',
+    failedNoKey: '老师没有设置 API 密钥，无法生成报告。请老师设置后再重新生成。',
     failedDescription: '可能是 AI 服务暂时有问题，请再试一次。',
     retry: '重新产生报告',
     retryFailed: '重新生成失败，请稍后再试',
@@ -803,7 +805,7 @@ export default {
     viewGroupAria: '查看「{name}」的报告',
   },
   setup: {
-    apiKeyReminder: '你还没有设置自己的 API 密钥，生成活动和对话会使用系统的密钥。',
+    apiKeyReminder: '你还没有设置 API 密钥，设置后才能添加和发布活动。',
     apiKeyReminderLink: '设置 API 密钥',
     newTitle: '添加活动',
     confirmTitle: '确认活动设置',
@@ -846,6 +848,10 @@ export default {
       '结束后学生就不能再进入这个活动，系统会先生成每位学生的个人报告，再自动整理全班摘要。这个操作无法撤销。',
     closeDescriptionOpen:
       '还有 {count} 位学生的对话没有结束。结束后他们就不能再回答（已经回答的内容会生成个人报告），系统会先生成每位学生的个人报告，再自动整理全班摘要。这个操作无法撤销。',
+    closeNoKeyTitle: '没有 API 密钥，仍要结束对话？',
+    closeNoKey:
+      '目前没有设置 API 密钥，无法生成个人报告和全班摘要。结束后学生就不能再继续对话（还有 {count} 位没有结束），这个操作无法撤销。设置密钥后可以重新生成报告和摘要。',
+    prepareNoKey: '没有设置 API 密钥，无法生成报告和摘要。设置后按右上的按钮重新生成。',
     closeConfirm: '结束对话',
     closeFailed: '结束对话失败，请稍后再试',
     prepareFailed: '全班摘要整理失败，可以按右上的按钮重试。',

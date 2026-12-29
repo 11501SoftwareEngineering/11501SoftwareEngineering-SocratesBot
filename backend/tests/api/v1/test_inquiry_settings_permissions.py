@@ -16,6 +16,8 @@ from tests.api.v1.conftest import stage1_output
 from tests.api.v1.test_inquiry import GENERATED, _ready, _topic
 from tests.api.v1.test_report_routes import _login
 
+pytestmark = pytest.mark.usefixtures("teacher_key")
+
 
 @pytest.mark.parametrize(
     "role,allowed",

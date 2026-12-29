@@ -172,6 +172,8 @@ export default {
       summaryNotFound: 'Zusammenfassung nicht gefunden',
       taNotFound: 'Tutor nicht gefunden',
       apiKeyUnreadable: 'Der API-Schlüssel der Lehrkraft ist nicht lesbar. Bitte neu einrichten.',
+      apiKeyMissing:
+        'Die Lehrkraft des Kurses hat noch keinen API-Schlüssel hinterlegt. KI-Funktionen sind derzeit nicht verfügbar',
       apiKeyDuplicate: 'Dieser API-Schlüssel ist bereits hinterlegt',
       apiKeyLimit: 'Maximal 10 API-Schlüssel möglich. Entfernen Sie zuerst einen.',
       apiKeysChanged: 'Die API-Schlüssel wurden gerade geändert. Bitte erneut versuchen.',
@@ -430,7 +432,7 @@ export default {
         events: 'Ereignisliste',
       },
       attributionNote:
-        'Jeder Aufruf zählt für die Lehrkraft, die den Kurs erstellt hat. Kosten umfassen nur den Systemschlüssel (vom Projekt bezahlt); die Kosten eines eigenen Schlüssels sieht nur die Lehrkraft selbst',
+        'Jeder Aufruf zählt für die Lehrkraft, die den Kurs erstellt hat. Kosten umfassen nur den Systemschlüssel (vom Projekt bezahlt; nur ältere Einträge, da Lehrkräfte ihn nicht mehr nutzen); die Kosten eines eigenen Schlüssels sieht nur die Lehrkraft selbst',
       dateRange: 'Zeitraum',
       dateFrom: 'Startdatum',
       dateTo: 'Enddatum',
@@ -803,6 +805,8 @@ export default {
     summaryError: 'Klassenzusammenfassung konnte nicht geladen werden',
     me: 'Ich',
     failedTitle: 'Bericht konnte nicht erstellt werden',
+    failedNoKey:
+      'Die Lehrkraft hat keinen API-Schlüssel hinterlegt, daher kann der Bericht nicht erstellt werden. Bitte erneut versuchen, sobald ein Schlüssel hinterlegt ist.',
     failedDescription:
       'Der KI-Dienst hat möglicherweise ein vorübergehendes Problem. Bitte erneut versuchen.',
     retry: 'Bericht neu erstellen',
@@ -838,7 +842,7 @@ export default {
   },
   setup: {
     apiKeyReminder:
-      'Sie haben noch keinen eigenen API-Schlüssel festgelegt. Aktivitäten und Dialoge verwenden den Systemschlüssel.',
+      'Sie haben noch keinen API-Schlüssel hinterlegt. Er wird benötigt, um Aktivitäten zu erstellen und zu veröffentlichen.',
     apiKeyReminderLink: 'API-Schlüssel festlegen',
     newTitle: 'Neue Aktivität',
     confirmTitle: 'Einrichtung prüfen',
@@ -883,6 +887,11 @@ export default {
       'Danach können Lernende diese Aktivität nicht mehr betreten. Zuerst werden persönliche Berichte erstellt, dann automatisch die Klassenzusammenfassung. Dies kann nicht rückgängig gemacht werden.',
     closeDescriptionOpen:
       '{count} Lernende haben ihren Dialog noch nicht beendet. Sie können dann nicht mehr antworten (ihre bisherigen Antworten ergeben trotzdem einen persönlichen Bericht). Zuerst werden persönliche Berichte erstellt, dann automatisch die Klassenzusammenfassung. Dies kann nicht rückgängig gemacht werden.',
+    closeNoKeyTitle: 'Dialoge ohne API-Schlüssel beenden?',
+    closeNoKey:
+      'Es ist kein API-Schlüssel hinterlegt. Persönliche Berichte und die Klassenzusammenfassung können nicht erstellt werden. Danach können die Lernenden ihre Dialoge nicht fortsetzen (noch offen: {count}); das lässt sich nicht rückgängig machen. Mit einem Schlüssel können Berichte und Zusammenfassung erneut erstellt werden.',
+    prepareNoKey:
+      'Es ist kein API-Schlüssel hinterlegt. Berichte und Zusammenfassung konnten nicht erstellt werden. Schlüssel festlegen und dann mit der Schaltfläche oben rechts erneut versuchen.',
     closeConfirm: 'Dialoge beenden',
     closeFailed: 'Dialoge konnten nicht beendet werden. Bitte später erneut versuchen.',
     prepareFailed:

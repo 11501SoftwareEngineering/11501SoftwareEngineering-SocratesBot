@@ -21,6 +21,7 @@ from app.services import report_runner
 from app.services.dialogue_lifecycle import REPORT_OUTCOMES
 from app.services.report_adapter import project_summary, source_digest
 from app.services.report_text import report_start, student_report
+from app.services.teacher_ai_settings import course_has_api_key
 
 _NOT_COMPLETED = "Dialogue is not report-eligible"
 
@@ -290,7 +291,7 @@ async def _payload(
                         if item.get("turn") == 1:
                             item["question"] = text
                     break
-    return student_report(
+    payload = student_report(
         version=len(ready),
         status=attempts[-1].status,
         body=body,
@@ -305,6 +306,12 @@ async def _payload(
         else None,
         goal_reached=session.goal_reached,
     )
+    if attempts[-1].status == GenerationStatus.FAILED.value:
+        topic = await db.get(Topic, session.topic_id)
+        payload["teacher_key_missing"] = (
+            topic is not None and not await course_has_api_key(db, topic.course_id)
+        )
+    return payload
 
 
 async def _instructor_topic(db: AsyncSession, teacher: User, topic_id: UUID) -> Topic:

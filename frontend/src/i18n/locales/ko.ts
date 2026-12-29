@@ -165,6 +165,7 @@ export default {
       summaryNotFound: '요약을 찾을 수 없습니다',
       taNotFound: '조교를 찾을 수 없습니다',
       apiKeyUnreadable: '교사의 API 키를 읽을 수 없습니다. 다시 설정해 주세요',
+      apiKeyMissing: '강좌 교사가 아직 API 키를 설정하지 않아 지금은 AI 기능을 사용할 수 없습니다',
       apiKeyDuplicate: '이미 추가된 API 키입니다',
       apiKeyLimit: 'API 키는 최대 10개까지 저장할 수 있습니다. 먼저 하나를 삭제해 주세요',
       apiKeysChanged: 'API 키 목록이 방금 변경되었습니다. 다시 시도해 주세요',
@@ -421,7 +422,7 @@ export default {
         events: '이벤트 목록',
       },
       attributionNote:
-        '모든 호출은 강좌를 만든 교사에게 집계됩니다. 비용은 시스템 키(프로젝트 부담)만 계산하며, 교사 본인 키의 비용은 본인만 볼 수 있습니다',
+        '모든 호출은 강좌를 만든 교사에게 집계됩니다. 비용은 시스템 키(프로젝트 부담, 교사 호출에는 더 이상 쓰이지 않아 과거 기록만 해당)만 계산하며, 교사 본인 키의 비용은 본인만 볼 수 있습니다',
       dateRange: '기간',
       dateFrom: '시작일',
       dateTo: '종료일',
@@ -791,6 +792,8 @@ export default {
     summaryError: '학급 정리를 불러오지 못했습니다',
     me: '나',
     failedTitle: '보고서를 만들지 못했습니다',
+    failedNoKey:
+      '교사가 API 키를 설정하지 않아 보고서를 만들 수 없습니다. 교사가 설정한 후 다시 시도해 주세요.',
     failedDescription: 'AI 서비스에 일시적인 문제가 있을 수 있습니다. 다시 시도해 주세요.',
     retry: '보고서 다시 만들기',
     retryFailed: '보고서를 다시 만들지 못했습니다. 잠시 후 다시 시도해 주세요',
@@ -821,7 +824,7 @@ export default {
     viewGroupAria: '「{name}」의 보고서 보기',
   },
   setup: {
-    apiKeyReminder: '아직 내 API 키를 설정하지 않아 활동 생성과 대화에 시스템 키가 사용됩니다.',
+    apiKeyReminder: '아직 API 키를 설정하지 않았습니다. 설정해야 활동을 만들고 게시할 수 있습니다.',
     apiKeyReminderLink: 'API 키 설정',
     newTitle: '새 활동',
     confirmTitle: '활동 설정 확인',
@@ -864,6 +867,11 @@ export default {
       '종료하면 학생은 이 활동에 들어올 수 없습니다. 먼저 학생별 개인 보고서를 만든 뒤 반 전체 요약을 자동으로 만듭니다. 되돌릴 수 없습니다.',
     closeDescriptionOpen:
       '아직 {count}명의 학생이 대화를 마치지 않았습니다. 종료하면 더 이상 답할 수 없습니다(이미 답한 내용은 개인 보고서가 됩니다). 먼저 개인 보고서를 만든 뒤 반 전체 요약을 자동으로 만듭니다. 되돌릴 수 없습니다.',
+    closeNoKeyTitle: 'API 키 없이 대화를 종료할까요?',
+    closeNoKey:
+      'API 키가 설정되지 않아 개인 보고서와 반 전체 요약을 만들 수 없습니다. 종료하면 학생은 대화를 계속할 수 없으며(진행 중: {count}명) 이 작업은 되돌릴 수 없습니다. 키를 설정하면 보고서와 요약을 다시 만들 수 있습니다.',
+    prepareNoKey:
+      'API 키가 설정되지 않아 보고서와 요약을 만들지 못했습니다. 설정한 후 오른쪽 위 버튼으로 다시 만드세요.',
     closeConfirm: '대화 종료',
     closeFailed: '대화를 종료하지 못했습니다. 잠시 후 다시 시도해 주세요',
     prepareFailed: '반 전체 요약을 만들지 못했습니다. 오른쪽 위 버튼으로 다시 시도할 수 있습니다.',
