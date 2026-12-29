@@ -17,7 +17,7 @@ import { DISCUSSION_TEXT_LIMIT, summariesApi, type DiscussionMessage } from '@/a
 import AppBanner from '@/components/common/AppBanner.vue'
 import ChatBubble from '@/components/common/ChatBubble.vue'
 import ChatInput from '@/components/common/ChatInput.vue'
-import { RefreshIcon, SpinnerIcon } from '@/components/icons'
+import { CloseRingIcon, RefreshIcon, SpinnerIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { cardClass } from '@/lib/ui'
 import { getApiErrorMessage } from '@/lib/utils'
@@ -34,7 +34,7 @@ const props = defineProps<{
   /** 正在送出重新分類 */
   regrouping: boolean
 }>()
-const emit = defineEmits<{ regroup: [guidance: string] }>()
+const emit = defineEmits<{ regroup: [guidance: string]; close: [] }>()
 
 /** 畫面上的一則：老師、AI（可能附建議的分類方式），或系統提示（不送給後端） */
 type Entry =
@@ -78,6 +78,10 @@ function scrollToEntry(index: number) {
     if (el && target) el.scrollTop = Math.max(target.offsetTop - 12, 0)
   })
 }
+
+/** 收起時來的訊息沒辦法捲動，打開時由外面呼叫 */
+const showLatest = () => scrollToEntry(entries.value.length - 1)
+defineExpose({ showLatest })
 
 const discuss = useMutation({
   mutationFn: (messages: DiscussionMessage[]) => summariesApi.discuss(props.topicId, messages),
@@ -144,12 +148,22 @@ watch([() => props.regrouping, () => props.preparing], ([regrouping, preparing])
 
 <template>
   <section
-    :class="[cardClass, 'flex h-[680px] max-h-[calc(100vh-2rem)] flex-col overflow-hidden']"
+    :class="[cardClass, 'flex min-h-0 flex-col overflow-hidden']"
     :aria-label="t('perspective.discussion.title')"
   >
-    <h3 class="shrink-0 border-b border-border px-4 py-3 text-h2-title text-foreground">
-      {{ t('perspective.discussion.title') }}
-    </h3>
+    <header class="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3">
+      <h3 class="min-w-0 flex-1 text-h2-title text-foreground">
+        {{ t('perspective.discussion.title') }}
+      </h3>
+      <button
+        type="button"
+        class="flex size-8 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        :aria-label="t('perspective.discussion.closeLabel')"
+        @click="emit('close')"
+      >
+        <CloseRingIcon class="size-6" />
+      </button>
+    </header>
 
     <div ref="list" class="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
       <p v-if="!entries.length" class="text-body text-muted-foreground">

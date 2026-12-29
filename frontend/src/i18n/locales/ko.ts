@@ -970,6 +970,9 @@ export default {
     publish: '정리 공개',
     withdrawFailed: '철회하지 못했습니다. 잠시 후 다시 시도해 주세요.',
     discussion: {
+      open: 'AI와 상의',
+      openLabel: 'AI와의 대화 열기',
+      closeLabel: 'AI와의 대화 닫기',
       title: 'AI와 그룹 나누기 상의하기',
       intro:
         '지금의 그룹 나누기가 마음에 들지 않나요? AI에게 생각을 말해 보세요. 새로운 분류 방식이 정해지면 「이대로 다시 분류」를 눌러 새 초안을 만드세요.',

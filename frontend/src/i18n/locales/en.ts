@@ -978,6 +978,9 @@ export default {
     publish: 'Publish summary',
     withdrawFailed: 'Could not withdraw. Please try again later.',
     discussion: {
+      open: 'AI discussion',
+      openLabel: 'Open the AI discussion',
+      closeLabel: 'Close the AI discussion',
       title: 'Discuss grouping with AI',
       intro:
         'Not happy with the current groups? Tell the AI what you think. Once you agree on a new way to group, press “Regroup this way” to create a new draft.',

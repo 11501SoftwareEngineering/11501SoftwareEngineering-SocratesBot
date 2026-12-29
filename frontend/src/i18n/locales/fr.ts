@@ -986,6 +986,9 @@ export default {
     publish: 'Publier la synthèse',
     withdrawFailed: 'Retrait impossible. Réessayez plus tard.',
     discussion: {
+      open: 'Discussion IA',
+      openLabel: 'Ouvrir la discussion avec l’IA',
+      closeLabel: 'Fermer la discussion avec l’IA',
       title: 'Discuter des groupes avec l’IA',
       intro:
         'Les groupes actuels ne vous conviennent pas ? Expliquez votre point de vue à l’IA. Une fois une nouvelle répartition trouvée, cliquez sur « Regrouper ainsi » pour créer un nouveau brouillon.',

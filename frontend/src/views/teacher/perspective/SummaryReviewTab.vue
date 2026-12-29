@@ -299,6 +299,7 @@ function discard() {
       <span v-if="live" class="text-body text-muted-foreground">
         {{ t('perspective.studentsSee', { v: pad(live) }) }}
       </span>
+      <div v-if="$slots.actions" class="ml-auto"><slot name="actions" /></div>
     </div>
 
     <SummaryContent :summary="summary">
