@@ -979,6 +979,9 @@ export default {
     conflict:
       'Este resumen se actualizó en otro lugar, así que tus cambios no se guardaron. Copia el texto que necesites y carga el contenido más reciente.',
     loadLatest: 'Cargar lo más reciente',
+    version: 'Versión',
+    liveVersion: 'Ver. {v} (la que ven los estudiantes)',
+    oldVersion: 'Versión anterior',
     withdraw: 'Retirar',
     publish: 'Publicar resumen',
     withdrawFailed: 'No se pudo retirar. Inténtalo más tarde.',

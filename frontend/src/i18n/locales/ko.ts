@@ -963,6 +963,9 @@ export default {
     conflict:
       '이 정리가 다른 곳에서 업데이트되어 이번 변경 사항을 저장하지 않았습니다. 필요한 글을 복사한 뒤 최신 내용을 불러오세요.',
     loadLatest: '최신 내용 불러오기',
+    version: '버전',
+    liveVersion: 'Ver. {v}(학생에게 보이는 버전)',
+    oldVersion: '이전 버전',
     withdraw: '공개 철회',
     publish: '정리 공개',
     withdrawFailed: '철회하지 못했습니다. 잠시 후 다시 시도해 주세요.',

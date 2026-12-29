@@ -990,6 +990,9 @@ export default {
     conflict:
       'Diese Zusammenfassung wurde an anderer Stelle aktualisiert. Ihre Änderungen wurden deshalb nicht gespeichert. Kopieren Sie benötigten Text und laden Sie dann den neuesten Inhalt.',
     loadLatest: 'Neuesten Inhalt laden',
+    version: 'Version',
+    liveVersion: 'Ver. {v} (für Schüler/innen sichtbar)',
+    oldVersion: 'Ältere Version',
     withdraw: 'Veröffentlichung zurückziehen',
     publish: 'Zusammenfassung veröffentlichen',
     withdrawFailed: 'Zurückziehen fehlgeschlagen. Bitte später erneut versuchen.',

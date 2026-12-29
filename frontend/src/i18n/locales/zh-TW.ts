@@ -946,6 +946,9 @@ export default {
     conflict:
       '這份摘要已經在其他地方更新，為了避免蓋掉新的內容，沒有儲存這次的修改。請先複製需要的文字，再載入最新內容。',
     loadLatest: '載入最新內容',
+    version: '版本',
+    liveVersion: 'Ver. {v}（學生看到的版本）',
+    oldVersion: '舊版',
     withdraw: '撤回發布',
     publish: '發布摘要',
     withdrawFailed: '撤回失敗，請稍後再試',

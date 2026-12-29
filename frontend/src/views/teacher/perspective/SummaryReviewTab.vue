@@ -295,7 +295,7 @@ function discard() {
       <StatusTag :tone="STATUS_TONE[status]">{{
         t(`perspective.versionStatus.${status}`)
       }}</StatusTag>
-      <span v-if="!live && everPublished">Ver. {{ pad(summary.version) }}</span>
+      <slot name="version" />
       <span v-if="live" class="text-body text-muted-foreground">
         {{ t('perspective.studentsSee', { v: pad(live) }) }}
       </span>

@@ -6,6 +6,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { coursesApi } from '@/api/courses'
 import { summariesApi, type ClassSummary, type TeacherSummaryResponse } from '@/api/summaries'
 import { topicsApi } from '@/api/topics'
+import AppSelect from '@/components/form/AppSelect.vue'
+import StudentReportsTab from '../perspective/StudentReportsTab.vue'
 import SummaryDiscussionPanel from '../perspective/SummaryDiscussionPanel.vue'
 import PerspectiveView from '../PerspectiveView.vue'
 
@@ -302,6 +304,27 @@ describe('發布後先唯讀', () => {
     expect(wrapper.find('textarea').element.value).toBe('AI 的新草稿')
   })
 
+  it('編輯到一半切回發布的版本：兩個按鈕都在，再按編輯文字還在', async () => {
+    publishedWithDraft()
+    server.summary = stored[1]!
+    await open()
+    await click('編輯')
+    await wrapper.find('textarea').setValue('改到一半')
+    const select = wrapper.findAllComponents(AppSelect).find((s) => s.isVisible())!
+    expect((select.vm.$props as { options: unknown }).options).toEqual([
+      { value: 0, label: '草稿' },
+      { value: 1, label: 'Ver. 01（學生看到的版本）' },
+    ])
+    select.vm.$emit('update:modelValue', 1)
+    await flushPromises()
+    expect(button('儲存草稿')!.isVisible()).toBe(false)
+    expect(discussionVisible()).toBe(false)
+    expect(button('撤回發布')!.isVisible()).toBe(true)
+    await click('編輯')
+    expect(wrapper.find('textarea').element.value).toBe('改到一半')
+    expect(button('儲存草稿')!.isVisible()).toBe(true)
+  })
+
   it('撤回要先確認，撤回後可以修改', async () => {
     publishedWithDraft()
     const withdraw = vi.spyOn(summariesApi, 'withdraw').mockImplementation(async () => {
@@ -521,5 +544,94 @@ describe('儲存與發布', () => {
     await router.replace('/c1/t1')
     await flushPromises()
     expect(wrapper.find('textarea').element.value).toBe('還沒儲存')
+  })
+})
+
+describe('查看以前的版本', () => {
+  const group = (name: string, id: string) => ({
+    name,
+    conditions: '',
+    count: 1,
+    percentage: 50,
+    report_ids: [id],
+  })
+  /** v1 被 v3 取代（v2 沒發布過），另外有 v4 草稿 */
+  function history() {
+    stored = {
+      1: summaryOf(1, '第一版內容', {
+        summary_status: 'withdrawn',
+        groups: [group('舊的分組', 'r1')],
+      }),
+      3: summaryOf(3, '第三版內容', {
+        summary_status: 'published',
+        groups: [group('新的分組', 'r3')],
+      }),
+    }
+    server = {
+      ...server,
+      published_version: 3,
+      published_versions: [3, 1],
+      summary: summaryOf(4, '草稿內容'),
+    }
+  }
+  const select = () => wrapper.findAllComponents(AppSelect).find((s) => s.isVisible())!
+  async function choose(version: number) {
+    select().vm.$emit('update:modelValue', version)
+    await flushPromises()
+  }
+
+  it('選單列出發布過的版本和草稿；舊版唯讀，可以回到目前版本', async () => {
+    history()
+    await open()
+    expect((select().vm.$props as { options: unknown }).options).toEqual([
+      { value: 0, label: '草稿' },
+      { value: 3, label: 'Ver. 03（學生看到的版本）' },
+      { value: 1, label: 'Ver. 01' },
+    ])
+    await choose(1)
+    expect(wrapper.text()).toContain('第一版內容')
+    expect(wrapper.text()).toContain('舊版')
+    expect(wrapper.text()).not.toContain('第三版內容')
+    for (const label of ['編輯', '撤回發布', '取消', '儲存草稿', '發布摘要'])
+      expect(button(label)).toBeUndefined()
+    expect(discussionVisible()).toBe(false)
+
+    await choose(3)
+    expect(wrapper.text()).toContain('第三版內容')
+    await choose(0)
+    expect(wrapper.find('textarea').element.value).toBe('草稿內容')
+  })
+
+  it('修改到一半去看舊版，回來時文字還在', async () => {
+    history()
+    await open()
+    await click('編輯')
+    await wrapper.find('textarea').setValue('改到一半')
+    await choose(1)
+    expect(button('儲存草稿')!.isVisible()).toBe(false)
+    await choose(0)
+    expect(button('儲存草稿')!.isVisible()).toBe(true)
+    expect(wrapper.find('textarea').element.value).toBe('改到一半')
+  })
+
+  it('學生報告用選到那一版的分組；重新進來固定是發布的版本', async () => {
+    history()
+    const router = await open()
+    await choose(1)
+    await router.replace('/c1/t1?tab=reports&group=g1')
+    await flushPromises()
+    const groups = () => wrapper.getComponent(StudentReportsTab).props('groups')
+    expect(groups()).toMatchObject([{ name: '舊的分組', report_ids: ['r1'] }])
+
+    // 換版本時清掉群組篩選，不會套到別的分組
+    await router.replace('/c1/t1?group=g1')
+    await flushPromises()
+    await choose(3)
+    expect(router.currentRoute.value.query.group).toBeUndefined()
+
+    wrapper.unmount()
+    await open('/c1/t1?version=1')
+    expect(wrapper.text()).toContain('第三版內容')
+    expect(wrapper.text()).not.toContain('第一版內容')
   })
 })
