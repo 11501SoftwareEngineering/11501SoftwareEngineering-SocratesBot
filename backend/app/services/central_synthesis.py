@@ -67,6 +67,7 @@ class CentralGroup(StrictModel):
 
 class CentralOutput(StrictModel):
     overview: str = Field(max_length=3000)
+    viewpointSummary: str = Field(min_length=1, max_length=3000)
     groups: list[CentralGroup] = Field(max_length=12)
     discussionQuestions: list[Annotated[str, Field(max_length=600)]] = Field(
         max_length=5
@@ -311,6 +312,12 @@ def no_evidence_output(language: str) -> dict:
             "Not enough evidence to establish viewpoint groups.",
             "No hay evidencia suficiente para establecer grupos de puntos de vista.",
         ),
+        "viewpointSummary": _localized(
+            language,
+            "目前尚無可歸納的觀點。",
+            "No viewpoints to summarize yet.",
+            "Aún no hay puntos de vista para resumir.",
+        ),
         "groups": [],
         "discussionQuestions": [],
         "limitations": [
@@ -334,7 +341,14 @@ def finalize(raw: dict, reports: list[CentralReport], language: str) -> dict:
     nonparticipants = sum(r.studentTurns == 0 for r in reports)
     denominator = len(reports) - nonparticipants
     output = CentralOutput.model_validate(raw)
-    prose = [output.overview, *output.discussionQuestions, *output.limitations]
+    if not output.viewpointSummary.strip():
+        raise ValueError("Empty viewpoint summary")
+    prose = [
+        output.overview,
+        output.viewpointSummary,
+        *output.discussionQuestions,
+        *output.limitations,
+    ]
     for group in output.groups:
         prose.extend(
             [
@@ -440,6 +454,7 @@ def finalize(raw: dict, reports: list[CentralReport], language: str) -> dict:
         "completedReports": sum(r.outcome == "complete" for r in reports),
         "inProgressReports": 0,
         "overview": output.overview,
+        "viewpointSummary": output.viewpointSummary,
         "groups": groups,
         "milestones": {
             key: sum(r.milestones[key] for r in reports) for key in MILESTONES
@@ -448,21 +463,9 @@ def finalize(raw: dict, reports: list[CentralReport], language: str) -> dict:
         "limitations": limitations,
         "createdAt": datetime.now(UTC).isoformat(),
     }
-    # Existing editable text fields carry useful native details without new DTOs.
-    details = []
-    for group in output.groups:
-        details.append(group.label + ": " + group.description)
-        details.extend(
-            group.commonReasons
-            + group.values
-            + group.assumptions
-            + group.internalDifferences
-        )
-    details.extend(output.discussionQuestions)
-    details.extend(limitations)
     return {
         "overview": output.overview,
-        "viewpoint_summary": "\n".join(details) or output.overview,
+        "viewpoint_summary": output.viewpointSummary.strip(),
         "denominator": denominator,
         "groups": public_groups,
         "ungrouped_report_ids": unassigned,

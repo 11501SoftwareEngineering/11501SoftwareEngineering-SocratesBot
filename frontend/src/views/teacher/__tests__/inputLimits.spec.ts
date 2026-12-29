@@ -89,7 +89,7 @@ describe('teacher input limits', () => {
       }
       await wrapper.setProps({ data: { ...data, summary } })
       const fields = wrapper.findAllComponents(LongTextField)
-      expect(fields.map((f) => f.props('maxlength'))).toEqual([8000, 8000])
+      expect(fields.map((f) => f.props('maxlength'))).toEqual([8000, 8000, 8000, 8000])
       const field = fields[key === 'overview' ? 0 : 1]!
       const setField = async (value: string) => {
         field.vm.$emit('update:modelValue', value)
@@ -137,6 +137,32 @@ describe('teacher input limits', () => {
       expect(publish).toHaveBeenCalledWith('t')
     },
   )
+
+  it('sends only the edited sections and lets the teacher remove items', async () => {
+    const edit = vi.spyOn(summariesApi, 'edit').mockResolvedValue(undefined as never)
+    const { wrapper, button } = mountReview()
+    const group = { name: 'G', conditions: 'C', count: 1, percentage: 100, report_ids: ['r'] }
+    const summary = {
+      ...data.summary!,
+      groups: [{ ...group, reasons: ['Keep', 'Remove'] }],
+      discussion_questions: ['Unsuitable question'],
+      limitations: ['Limit'],
+    }
+    await wrapper.setProps({ data: { ...data, summary: { ...summary, summary_id: 's2' } } })
+    const [, , reasons, questions] = wrapper.findAllComponents(LongTextField)
+    reasons!.vm.$emit('update:modelValue', 'Keep\n')
+    questions!.vm.$emit('update:modelValue', '')
+    await flushPromises()
+    await button('儲存修改').trigger('click')
+    await flushPromises()
+    expect(edit).toHaveBeenCalledWith('t', {
+      overview: 'Overview',
+      viewpoint_summary: 'View',
+      discussion_questions: [],
+      limitations: undefined,
+      group_reasons: [['Keep']],
+    })
+  })
 
   it('renders the summary read-only without edit permission', async () => {
     const { wrapper } = mountReview(false)

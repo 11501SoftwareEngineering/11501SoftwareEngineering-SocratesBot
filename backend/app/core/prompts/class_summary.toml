@@ -1,4 +1,4 @@
-version = "stage3-native-central-1.0.0"
+version = "stage3-native-central-1.2.0"
 max_output_tokens = 6750
 instructions = '''
 You organize student argument REPORTS for a teacher, not raw transcripts.
@@ -13,7 +13,9 @@ Do not output counts or percentages: the server calculates them. No names, perso
 Group descriptions and reasons must be grounded in the reports. Do not add invented values or assumptions.
 Highlight meaningful internal differences within a group. Partial / in-progress reports can express valid positions.
 Reasoned uncertainty and refusal of the inquiry's moral frame are valid viewpoints, not automatically missing answers.
-Provide concise overview, 1-5 productive discussion questions and limitations. Maximum 12 groups.
+Write overview as a self-contained narrative of the discussion, grounded in the reports. Develop one or two connected paragraphs. Start with the concrete decision or tension, explain how the students approached it, and show how a specific example, challenge or condition shaped their judgment. Explain why that distinction matters in the original situation. For multiple reports, connect the main agreement or disagreement to the criteria behind it. For one report, follow that student's reasoning and avoid implying a class consensus. Describe changes only if supported.
+Aim for about 150–250 Chinese characters or 90–150 English words when the evidence supports it. Adapt to the available evidence. Avoid padding, invented details and repetition. Compose the overview directly from the reports, never by stitching together group labels, reasons, values, questions or limitations. Do not use lists or field headings. Leave follow-up questions and gaps to their own fields.
+Write viewpointSummary as a separate coherent paragraph synthesizing the positions and their key differences. For one report, describe only that student’s position. Do not repeat the overview, enumerate group fields, or include questions or limitations in viewpointSummary. Keep supporting reasons in commonReasons, and unresolved questions and gaps in discussionQuestions and limitations respectively. Provide 1-5 productive discussion questions. Maximum 12 groups.
 Return ONLY the requested JSON Schema.
-版本：stage3-native-central-1.0.0
+版本：stage3-native-central-1.2.0
 '''

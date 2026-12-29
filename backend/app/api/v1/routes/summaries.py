@@ -1,6 +1,6 @@
 """Class summary draft, review, and published read."""
 
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -32,9 +32,25 @@ from app.services import summary_discussion
 router = APIRouter(tags=["summaries"])
 
 
+SummaryItems = Annotated[
+    list[Annotated[str, Field(min_length=1, max_length=8000)]], Field(max_length=50)
+]
+
+
 class SummaryTextRequest(BaseModel):
     overview: str = Field(min_length=1, max_length=8000)
     viewpoint_summary: str = Field(min_length=1, max_length=8000)
+    # Omitted sections keep their stored items.
+    discussion_questions: SummaryItems | None = None
+    limitations: SummaryItems | None = None
+    group_reasons: list[SummaryItems] | None = Field(
+        default=None, max_length=50, description="In the same order as the groups."
+    )
+
+    def section_edits(self) -> dict[str, Any]:
+        return self.model_dump(
+            exclude={"overview", "viewpoint_summary"}, exclude_none=True
+        )
 
 
 @router.post(
@@ -163,6 +179,7 @@ async def edit_summary(
         topic_id=topicId,
         overview=payload.overview,
         viewpoint_summary=payload.viewpoint_summary,
+        edits=payload.section_edits(),
     )
 
 
@@ -183,6 +200,7 @@ async def review_summary(
         topic_id=topicId,
         overview=payload.overview,
         viewpoint_summary=payload.viewpoint_summary,
+        edits=payload.section_edits(),
     )
 
 

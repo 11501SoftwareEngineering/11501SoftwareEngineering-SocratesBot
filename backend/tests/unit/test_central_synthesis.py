@@ -106,6 +106,7 @@ def test_strongest_reason_does_not_displace_the_latest_accumulated_reason(strong
 def output(ids=None):
     return {
         "overview": "Students compared need and equality.",
+        "viewpointSummary": "Students qualified equality by considering need.",
         "groups": []
         if ids is None
         else [
@@ -293,3 +294,138 @@ def test_ready_personal_report_and_class_synthesis_agree_despite_model_outcome()
     assert converted.outcome == "complete"
     assert classifiable(converted)
     assert converted.challenge and converted.revisionOrDefence
+
+
+def test_summary_sections_preserve_teacher_edits_and_separate_legacy_text():
+    from app.services.summary_text import public_summary, summary_sections
+
+    raw = output(["report_1"])
+    raw["groups"][0]["internalDifferences"] = ["Some would share equally"]
+    differing = finalize(raw, [report()], "en")
+    differing.update(summary_sections(differing))
+    assert differing["groups"][0]["internal_differences"] == [
+        "Some would share equally"
+    ]
+    assert "Some would share equally" not in str(public_summary(differing))
+    draft = finalize(output(["report_1"]), [report()], "en")
+    assert draft["viewpoint_summary"] == output()["viewpointSummary"]
+    native = draft["native_synthesis"]
+    del native["viewpointSummary"]
+    draft["viewpoint_summary"] = (
+        "Needs matter: Equal shares may not meet unequal needs.\n"
+        "Needs differ\nWhat makes a need relevant?"
+    )
+    public = public_summary({**draft, **summary_sections(draft)})
+    assert public["viewpoint_summary"] == draft["overview"]
+    assert public["groups"][0]["reasons"] == ["Needs differ"]
+    assert public["discussion_questions"] == ["What makes a need relevant?"]
+    assert "report_ids" not in str(public)
+    generated = draft["viewpoint_summary"]
+    draft["viewpoint_summary"] = f" {generated}\n"
+    assert summary_sections(draft)["viewpoint_summary"] == draft["overview"]
+    draft["viewpoint_summary"] = "Teacher's own wording"
+    edited = summary_sections(draft)
+    assert edited["viewpoint_summary"] == "Teacher's own wording"
+    assert edited["discussion_questions"] == edited["limitations"] == []
+    assert edited["groups"][0]["reasons"] == []
+
+
+@pytest.mark.parametrize("new_overview", [None, "Teacher's new overview"])
+def test_saving_legacy_summary_does_not_store_displayed_substitute(
+    monkeypatch, new_overview
+):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from app.services import summaries
+    from app.services.summary_text import summary_sections
+
+    body = finalize(output(["report_1"]), [report()], "en")
+    del body["native_synthesis"]["viewpointSummary"]
+    body["viewpoint_summary"] = (
+        "Needs matter: Equal shares may not meet unequal needs.\n"
+        "Needs differ\nWhat makes a need relevant?"
+    )
+    row = SimpleNamespace(topic_id=uuid4(), version=1, body=body)
+
+    async def upsert(_db, **fields):
+        return SimpleNamespace(**fields)
+
+    monkeypatch.setattr(summaries.topic_crud, "lock_topic", AsyncMock())
+    monkeypatch.setattr(
+        summaries.summary_crud, "latest_summary", AsyncMock(return_value=row)
+    )
+    monkeypatch.setattr(summaries.summary_crud, "upsert_summary_version", upsert)
+    overview = new_overview or body["overview"]
+    saved = asyncio.run(
+        summaries._write_text(
+            None,
+            row,
+            overview=overview,
+            viewpoint_summary=body["overview"],
+            summary_status="reviewed",
+        )
+    )
+    sections = summary_sections(saved.body)
+    assert saved.version == (2 if new_overview else 1)
+    assert sections["viewpoint_summary"] == overview
+    assert sections["discussion_questions"] == ["What makes a need relevant?"]
+
+
+def test_teacher_section_edits_replace_the_generated_items(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from fastapi import HTTPException
+
+    from app.services import summaries
+    from app.services.summary_text import public_summary, summary_sections
+
+    body = finalize(output(["report_1"]), [report()], "en")
+    row = SimpleNamespace(topic_id=uuid4(), version=1, body=body)
+
+    async def upsert(_db, **fields):
+        return SimpleNamespace(**fields)
+
+    monkeypatch.setattr(summaries.topic_crud, "lock_topic", AsyncMock())
+    monkeypatch.setattr(
+        summaries.summary_crud, "latest_summary", AsyncMock(return_value=row)
+    )
+    monkeypatch.setattr(summaries.summary_crud, "upsert_summary_version", upsert)
+
+    def write(edits):
+        return asyncio.run(
+            summaries._write_text(
+                None,
+                row,
+                overview=body["overview"],
+                viewpoint_summary=body["viewpoint_summary"],
+                summary_status="draft",
+                edits=edits,
+            )
+        )
+
+    saved = write({"discussion_questions": [], "group_reasons": [["Edited reason"]]})
+    public = public_summary({**saved.body, **summary_sections(saved.body)})
+    assert saved.version == 2
+    assert public["discussion_questions"] == []
+    assert public["limitations"] == body["native_synthesis"]["limitations"]
+    assert public["groups"][0]["reasons"] == ["Edited reason"]
+    with pytest.raises(HTTPException) as caught:
+        write({"group_reasons": []})
+    assert caught.value.status_code == 409
+
+
+def test_viewpoint_summary_must_be_independent_and_safe():
+    from pydantic import ValidationError
+
+    raw = output(["report_1"])
+    del raw["viewpointSummary"]
+    with pytest.raises(ValidationError):
+        finalize(raw, [report()], "en")
+    for text in (" ", "report_1"):
+        raw["viewpointSummary"] = text
+        with pytest.raises(ValueError):
+            finalize(raw, [report()], "en")

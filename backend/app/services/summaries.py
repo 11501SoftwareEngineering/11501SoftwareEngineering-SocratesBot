@@ -20,7 +20,7 @@ from app.models.user import User
 from app.services import summary_runner
 from app.services.central_synthesis import from_native, inquiry_key, validate_reports
 from app.services.dialogue_turn import brief_of
-from app.services.summary_text import public_summary
+from app.services.summary_text import public_summary, summary_sections
 
 
 def _attempt_running(latest) -> bool:
@@ -147,6 +147,7 @@ async def edit_summary(
     topic_id: UUID,
     overview: str,
     viewpoint_summary: str,
+    edits: dict | None = None,
 ) -> dict:
     """Replace the overview and viewpoint, and set the status back to draft.
 
@@ -161,6 +162,7 @@ async def edit_summary(
         current,
         overview=overview,
         viewpoint_summary=viewpoint_summary,
+        edits=edits,
         summary_status="draft",
     )
     await db.commit()
@@ -174,6 +176,7 @@ async def review_summary(
     topic_id: UUID,
     overview: str,
     viewpoint_summary: str,
+    edits: dict | None = None,
 ) -> dict:
     """Store the visible text when it changed, then mark that version reviewed.
 
@@ -190,6 +193,7 @@ async def review_summary(
         current,
         overview=overview,
         viewpoint_summary=viewpoint_summary,
+        edits=edits,
         summary_status="reviewed",
     )
     await _withdraw_other_reviews(db, topic.id, keep=row.version)
@@ -220,7 +224,6 @@ async def publish_summary(db: AsyncSession, *, teacher: User, topic_id: UUID) ->
         previous.body = {**previous.body, "status": "withdrawn"}
     row.body = {
         **row.body,
-        **draft,
         "published": public_summary(draft),
         "published_version": row.version,
         "status": "published",
@@ -297,6 +300,8 @@ def _draft(row: ClassSummaryVersion) -> dict:
         "summary_status": fields["status"],
         "overview": fields["overview"],
         "viewpoint_summary": fields["viewpoint_summary"],
+        "discussion_questions": fields["discussion_questions"],
+        "limitations": fields["limitations"],
         "denominator": fields["denominator"],
         "groups": fields["groups"],
         "ungrouped_report_ids": fields["ungrouped_report_ids"],
@@ -321,6 +326,7 @@ async def _write_text(
     *,
     overview: str,
     viewpoint_summary: str,
+    edits: dict | None = None,
     summary_status: str,
 ) -> ClassSummaryVersion:
     await topic_crud.lock_topic(db, row.topic_id)
@@ -329,12 +335,28 @@ async def _write_text(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Summary not found"
         )
-    changed = (
-        current.body.get("overview") != overview
-        or current.body.get("viewpoint_summary") != viewpoint_summary
-    )
+    shown = summary_sections(current.body)
+    previous = (current.body.get("overview") or "").strip()
+    displayed = (shown["viewpoint_summary"] or "").strip()
+    if viewpoint_summary.strip() == previous == displayed:
+        # Nothing separate was written, so it keeps following the overview.
+        viewpoint_summary = overview
+    edits = dict(edits or {})
+    reasons = edits.pop("group_reasons", None)
+    if reasons is not None:
+        if len(reasons) != len(shown["groups"]):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Summary groups changed"
+            )
+        edits["groups"] = [
+            {**group, "reasons": items}
+            for group, items in zip(shown["groups"], reasons, strict=True)
+        ]
+    sections = {**shown, **edits, "viewpoint_summary": viewpoint_summary}
+    changed = current.body.get("overview") != overview or sections != shown
     body = {
         **current.body,
+        **sections,
         "overview": overview,
         "viewpoint_summary": viewpoint_summary,
         "status": summary_status,
@@ -377,9 +399,8 @@ def _fields(body: dict) -> dict:
     return {
         "status": body.get("status"),
         "overview": body.get("overview"),
-        "viewpoint_summary": body.get("viewpoint_summary"),
+        **summary_sections(body),
         "denominator": body.get("denominator"),
-        "groups": body.get("groups") or [],
         "ungrouped_report_ids": body.get("ungrouped_report_ids") or [],
     }
 

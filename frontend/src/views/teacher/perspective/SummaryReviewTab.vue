@@ -26,6 +26,7 @@ import AppCheckbox from '@/components/common/AppCheckbox.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { CloseRingIcon, TimeIcon, UploadCircleIcon } from '@/components/icons'
 import GroupCard from '@/components/report/GroupCard.vue'
+import SummaryDetails from '@/components/report/SummaryDetails.vue'
 import MarkdownText from '@/components/common/MarkdownText.vue'
 import SummaryOverview from '@/components/report/SummaryOverview.vue'
 import { Button } from '@/components/ui/button'
@@ -46,10 +47,27 @@ const queryClient = useQueryClient()
 const summary = computed(() => props.data.summary!)
 const text = ref('')
 const overview = ref('')
+const questions = ref('')
+const limitations = ref('')
+const reasons = ref<string[]>([])
 const limit = 8000
+const lines = (value: string) =>
+  value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+/** One item per line; undefined when unchanged, so the server keeps the stored items. */
+function edited(value: string, items: string[] = []) {
+  const next = lines(value)
+  return next.join('\n') === lines(items.join('\n')).join('\n') ? undefined : next
+}
+
 function revert() {
   overview.value = summary.value.overview
   text.value = summary.value.viewpoint_summary
+  questions.value = (summary.value.discussion_questions ?? []).join('\n')
+  limitations.value = (summary.value.limitations ?? []).join('\n')
+  reasons.value = summary.value.groups.map((group) => (group.reasons ?? []).join('\n'))
 }
 watch(
   [
@@ -60,15 +78,24 @@ watch(
   revert,
   { immediate: true },
 )
+const edits = computed(() => ({
+  discussion_questions: edited(questions.value, summary.value.discussion_questions),
+  limitations: edited(limitations.value, summary.value.limitations),
+  group_reasons: summary.value.groups.some((g, i) => edited(reasons.value[i] ?? '', g.reasons))
+    ? reasons.value.map(lines)
+    : undefined,
+}))
 const dirty = computed(
   () =>
+    Object.values(edits.value).some(Boolean) ||
     overview.value.trim() !== summary.value.overview ||
     text.value.trim() !== summary.value.viewpoint_summary,
 )
-const invalid = computed(() =>
-  [overview.value, text.value].some((value) => !value.trim() || value.length > limit),
+const invalid = computed(
+  () =>
+    [overview.value, text.value].some((value) => !value.trim() || value.length > limit) ||
+    [questions.value, limitations.value, ...reasons.value].some((value) => value.length > limit),
 )
-
 const STATUS_TONE: Record<SummaryStatus, 'primary' | 'secondary'> = {
   draft: 'secondary',
   reviewed: 'primary',
@@ -81,7 +108,11 @@ function refresh() {
   void queryClient.invalidateQueries({ queryKey: ['topics', props.topicId, 'summary'] })
   void queryClient.invalidateQueries({ queryKey: summaryKeys.reports(props.topicId) })
 }
-const payload = () => ({ overview: overview.value.trim(), viewpoint_summary: text.value.trim() })
+const payload = () => ({
+  overview: overview.value.trim(),
+  viewpoint_summary: text.value.trim(),
+  ...edits.value,
+})
 const onError = (fallback: string) => (err: unknown) =>
   (error.value = getApiErrorMessage(err, fallback))
 
@@ -179,20 +210,6 @@ const date = computed(() =>
           :error="overview.length > limit ? t('errors.maxChars', { max: limit }) : ''"
         />
         <MarkdownText v-else :text="summary.overview" class="text-body text-foreground" />
-        <MarkdownText
-          v-if="!canEdit"
-          :text="summary.viewpoint_summary"
-          class="text-body-lg text-muted-foreground"
-        />
-        <LongTextField
-          v-if="canEdit"
-          v-model="text"
-          markdown
-          :label="t('report.viewpointSummary')"
-          :maxlength="limit"
-          :error="text.length > limit ? t('errors.maxChars', { max: limit }) : ''"
-          :rows="4"
-        />
         <div v-if="canEdit && dirty" class="flex items-center gap-3">
           <Button variant="secondary" :disabled="busy || invalid" @click="save.mutate()">{{
             t('perspective.saveChanges')
@@ -203,6 +220,26 @@ const date = computed(() =>
         </div>
       </template>
     </SummaryOverview>
+    <section
+      v-if="canEdit || summary.viewpoint_summary !== summary.overview"
+      :class="[cardClass, 'p-5']"
+    >
+      <h2 v-if="!canEdit" class="font-heading text-h2-title">{{ t('report.viewpointSummary') }}</h2>
+      <MarkdownText
+        v-if="!canEdit"
+        :text="summary.viewpoint_summary"
+        class="text-body-lg text-muted-foreground"
+      />
+      <LongTextField
+        v-if="canEdit"
+        v-model="text"
+        markdown
+        :label="t('report.viewpointSummary')"
+        :maxlength="limit"
+        :error="text.length > limit ? t('errors.maxChars', { max: limit }) : ''"
+        :rows="4"
+      />
+    </section>
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
       <GroupCard
@@ -211,12 +248,37 @@ const date = computed(() =>
         :index="i"
         :name="group.name"
         :conditions="group.conditions"
+        :differences="group.internal_differences"
+        :reasons="canEdit ? undefined : group.reasons"
         :count="group.count"
         :total="summary.denominator"
         :percentage="group.percentage"
         :to="{ query: { tab: 'reports', group: groupCode(i) } }"
-      />
+      >
+        <LongTextField
+          v-if="canEdit"
+          v-model="reasons[i]"
+          :label="t('report.groupReasons')"
+          :hint="t('report.oneItemPerLine')"
+          :maxlength="limit"
+        />
+      </GroupCard>
     </div>
+    <section v-if="canEdit" :class="[cardClass, 'space-y-4 p-5']">
+      <LongTextField
+        v-model="questions"
+        :label="t('report.openQuestions')"
+        :hint="t('report.oneItemPerLine')"
+        :maxlength="limit"
+      />
+      <LongTextField
+        v-model="limitations"
+        :label="t('report.summaryLimitations')"
+        :hint="t('report.oneItemPerLine')"
+        :maxlength="limit"
+      />
+    </section>
+    <SummaryDetails v-else :summary="summary" />
 
     <div
       v-if="isTeacher"

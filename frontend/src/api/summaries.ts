@@ -21,12 +21,16 @@ export type SummaryStatus = 'draft' | 'reviewed' | 'published' | 'withdrawn'
 export interface SummaryGroup {
   name: string
   conditions: string
+  reasons?: string[]
   count: number
   percentage: number
+  internal_differences?: string[]
   report_ids: string[]
 }
 
 export interface ClassSummary {
+  discussion_questions?: string[]
+  limitations?: string[]
   summary_id: string
   version: number
   summary_status: SummaryStatus
@@ -122,15 +126,22 @@ export function reportGroups(summary: ClassSummary | null | undefined): ReportGr
 }
 
 export interface PublishedSummary {
+  discussion_questions?: string[]
+  limitations?: string[]
   overview: string
   viewpoint_summary: string
-  groups: { name: string; conditions: string; count: number; percentage: number }[]
+  groups: Omit<SummaryGroup, 'report_ids' | 'internal_differences'>[]
   ungrouped_count: number
   ungrouped_percentage: number
   denominator: number
 }
 
 export interface SummaryText {
+  discussion_questions?: string[]
+  limitations?: string[]
+  /** In the same order as the groups */
+  group_reasons?: string[][]
+
   overview: string
   viewpoint_summary: string
 }
