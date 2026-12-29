@@ -21,7 +21,7 @@
     "story:preview": "histoire preview"
   },
   "dependencies": {
-    "@lucide/vue": "^1.94.0",
+    "@lucide/vue": "^1.95.0",
     "@microsoft/fetch-event-source": "^2.0.1",
     "@milkdown/kit": "^7.28.0",
     "@tanstack/vue-query": "^5.108.9",
