@@ -130,6 +130,7 @@ const turnOptions = computed(() =>
       </div>
       <LongTextField
         v-model="form.course_description"
+        markdown
         :label="t('setup.courseDescription')"
         :maxlength="LONG_TEXT_MAX"
         :error="descriptionError"

@@ -50,7 +50,7 @@ const meta = computed(() => {
       <SummaryOverview
         :counts="data.groups.map((g) => g.count)"
         :total="data.denominator"
-        :text="[data.overview, data.viewpoint_summary].filter(Boolean).join('\n')"
+        :text="[data.overview, data.viewpoint_summary].filter(Boolean).join('\n\n')"
         :meta="meta"
       />
       <div class="grid grid-cols-1 gap-4 md:grid-cols-2">

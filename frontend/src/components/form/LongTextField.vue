@@ -10,9 +10,12 @@
  * 用法：
  *   <LongTextField v-model="text" label="開場白" action-label="重新產生" @action="regenerate" />
  */
-import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { RefreshIcon, SpinnerIcon } from '@/components/icons'
+import MarkdownText from '@/components/common/MarkdownText.vue'
+
+const MarkdownEditor = defineAsyncComponent(() => import('./MarkdownEditor.vue'))
 
 const props = defineProps<{
   inputId?: string
@@ -30,6 +33,7 @@ const props = defineProps<{
   actionLabel?: string
   actionAriaLabel?: string
   actionPending?: boolean
+  markdown?: boolean
 }>()
 const emit = defineEmits<{ action: [] }>()
 const value = defineModel<string>({ default: '' })
@@ -86,6 +90,7 @@ useEventListener('resize', resize)
     </div>
     <label v-if="hideLabel && !actionLabel" :for="id" class="sr-only">{{ label }}</label>
     <textarea
+      v-if="!markdown"
       :id="id"
       ref="textarea"
       v-model="value"
@@ -104,6 +109,22 @@ useEventListener('resize', resize)
             ? 'border-[1.5px] border-destructive shadow-input'
             : 'border-border shadow-input hover:border-muted-foreground'
       "
+    />
+    <MarkdownText
+      v-else-if="readonly"
+      :text="value ?? ''"
+      class="max-h-[50dvh] min-h-[96px] overflow-y-auto rounded-lg border border-secondary bg-background px-4 py-3 text-body-lg text-foreground"
+    />
+    <MarkdownEditor
+      v-else
+      v-model="value"
+      :id="id"
+      :label="label"
+      :placeholder="placeholder"
+      :maxlength="maxlength"
+      :disabled="disabled"
+      :described-by="describedBy"
+      :invalid="!!error"
     />
     <div
       v-if="footText || maxlength"

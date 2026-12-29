@@ -218,10 +218,12 @@ const title = computed(() =>
           :label="field.label"
           :readonly="!editable"
           :disabled="busy"
+          markdown
         />
         <LongTextField
           v-model="form.opening_message"
           :label="t('setupFields.opening_message')"
+          markdown
           :readonly="!editable"
           :disabled="busy"
           :action-label="editable ? t('setup.regenerate') : undefined"

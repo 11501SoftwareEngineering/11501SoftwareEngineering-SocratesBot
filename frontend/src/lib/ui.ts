@@ -27,3 +27,6 @@ export const tableClass = {
 /** 表格裡的連結（帳號、課程名稱）：平常沒有底線，hover 才有 */
 export const tableLinkClass =
   'rounded underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50'
+
+export const markdownProseClass =
+  '[overflow-wrap:anywhere] [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_li+li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_p+p]:mt-3 [&_strong]:font-semibold [&_table]:my-2 [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_td]:border-border [&_td]:px-2 [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:font-semibold [&_ul]:list-disc [&_ul]:pl-6'
