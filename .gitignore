@@ -48,7 +48,7 @@ backend/config.yaml
 .DS_Store
 Thumbs.db
 .localized
-Icon?
+Icon[[:cntrl:]]
 
 # Local files and tools at the repository root
 /.env
