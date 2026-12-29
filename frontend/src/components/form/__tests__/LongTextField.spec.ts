@@ -23,16 +23,14 @@ function tabButton(wrapper: VueWrapper, text: string) {
 }
 
 describe('LongTextField markdown modes', () => {
-  it('offers rich, source, and preview tabs with the rich editor selected first', async () => {
+  it('offers Markdown and rich editor tabs with the rich editor selected first', async () => {
     const wrapper = mountField({ modelValue: '', markdown: true })
     expect(wrapper.findAll('[role="group"] button').map((button) => button.text())).toEqual([
       'Markdown',
-      '富文字',
-      '預覽',
+      '富文本',
     ])
-    expect(tabButton(wrapper, '富文字').attributes('aria-pressed')).toBe('true')
+    expect(tabButton(wrapper, '富文本').attributes('aria-pressed')).toBe('true')
     expect(tabButton(wrapper, 'Markdown').attributes('aria-pressed')).toBe('false')
-    expect(tabButton(wrapper, '預覽').attributes('aria-pressed')).toBe('false')
     await vi.waitFor(() => expect(wrapper.find('.ProseMirror').exists()).toBe(true))
   })
 
@@ -54,26 +52,9 @@ describe('LongTextField markdown modes', () => {
     await tabButton(wrapper, 'Markdown').trigger('click')
     expect(wrapper.find('textarea').attributes('style')).not.toContain('display: none')
     expect(wrapper.find('textarea').element.value).toBe('text')
-    await tabButton(wrapper, '富文字').trigger('click')
+    await tabButton(wrapper, '富文本').trigger('click')
     expect(wrapper.find('.ProseMirror').isVisible()).toBe(true)
     expect(wrapper.find('textarea').attributes('style')).toContain('display: none')
-  })
-
-  it('renders the markdown in the preview tab and hides both editors', async () => {
-    const wrapper = mountField({ modelValue: '**bold** text', markdown: true })
-    await vi.waitFor(() => expect(wrapper.find('.ProseMirror').exists()).toBe(true))
-    await tabButton(wrapper, '預覽').trigger('click')
-    expect(wrapper.find('#field-preview strong').text()).toBe('bold')
-    expect(wrapper.find('#field-preview').isVisible()).toBe(true)
-    expect(wrapper.find('.ProseMirror').isVisible()).toBe(false)
-    expect(wrapper.find('textarea').attributes('style')).toContain('display: none')
-    expect(tabButton(wrapper, '預覽').attributes('aria-pressed')).toBe('true')
-  })
-
-  it('leaves the preview empty when there is nothing to preview', async () => {
-    const wrapper = mountField({ modelValue: '', markdown: true })
-    await tabButton(wrapper, '預覽').trigger('click')
-    expect(wrapper.find('#field-preview').text()).toBe('')
   })
 
   it('renders a disabled markdown field as read-only text without tabs', () => {

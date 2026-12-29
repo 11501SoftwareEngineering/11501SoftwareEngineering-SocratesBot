@@ -46,11 +46,10 @@ const locked = computed(() => props.readonly || props.disabled)
 const footText = computed(() => props.error || props.hint)
 const describedBy = computed(() => (footText.value || props.maxlength ? `${id}-foot` : undefined))
 const { t } = useI18n()
-const mode = ref<'rich' | 'source' | 'preview'>('rich')
+const mode = ref<'rich' | 'source'>('rich')
 const tabbed = computed(() => !!props.markdown && !locked.value)
 const showSource = computed(() => !tabbed.value || mode.value === 'source')
 const showRich = computed(() => tabbed.value && mode.value === 'rich')
-const showPreview = computed(() => tabbed.value && mode.value === 'preview')
 const tabClass = (active: boolean) => [
   '-mb-px border-b-2 px-1 pb-2 text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
   active
@@ -119,14 +118,6 @@ useEventListener('resize', resize)
       >
         {{ t('common.richEditor') }}
       </button>
-      <button
-        type="button"
-        :class="tabClass(mode === 'preview')"
-        :aria-pressed="mode === 'preview'"
-        @click="mode = 'preview'"
-      >
-        {{ t('common.preview') }}
-      </button>
     </div>
     <textarea
       v-if="!(markdown && locked)"
@@ -165,14 +156,6 @@ useEventListener('resize', resize)
         :described-by="describedBy"
         :invalid="!!error"
       />
-    </div>
-    <div
-      v-if="tabbed"
-      v-show="showPreview"
-      :id="`${id}-preview`"
-      class="max-h-[50dvh] min-h-[96px] overflow-y-auto rounded-lg border border-border bg-background px-4 py-3 text-body-lg text-foreground"
-    >
-      <MarkdownText v-if="value" :text="value" />
     </div>
     <div
       v-if="footText || maxlength"

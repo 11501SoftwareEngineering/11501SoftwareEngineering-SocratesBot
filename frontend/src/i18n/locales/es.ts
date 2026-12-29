@@ -13,7 +13,6 @@ export default {
     saving: 'Guardando…',
     add: 'Añadir',
     edit: 'Editar',
-    preview: 'Vista previa',
     markdownSource: 'Markdown',
     richEditor: 'Texto enriquecido',
     delete: 'Eliminar',

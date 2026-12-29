@@ -13,7 +13,6 @@ export default {
     saving: 'Enregistrement…',
     add: 'Ajouter',
     edit: 'Modifier',
-    preview: 'Aperçu',
     markdownSource: 'Markdown',
     richEditor: 'Texte enrichi',
     delete: 'Supprimer',
