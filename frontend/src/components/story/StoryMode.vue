@@ -420,8 +420,9 @@ watchEffect((onCleanup) => {
             <template v-if="browsing">
               <p class="story-prev" :class="browseView.prev?.speaker">
                 <template v-if="browseView.prev">
-                  <span class="who">{{ nameOf(browseView.prev.speaker) }}</span
-                  >{{ browseView.prev.text }}
+                  <span class="who">{{ nameOf(browseView.prev.speaker) }}</span>{{
+                    browseView.prev.text
+                  }}
                 </template>
               </p>
               <p
@@ -429,16 +430,18 @@ watchEffect((onCleanup) => {
                 class="story-now"
                 :class="[browseView.now.speaker, `from-${browseDir}`]"
               >
-                <span class="who">{{ nameOf(browseView.now.speaker) }}</span
-                ><span class="say">{{ browseView.now.text }}</span>
+                <span class="who">{{ nameOf(browseView.now.speaker) }}</span><span class="say">{{
+                  browseView.now.text
+                }}</span>
               </p>
               <p
                 v-if="browseView.after"
                 class="story-prev story-after"
                 :class="browseView.after.speaker"
               >
-                <span class="who">{{ nameOf(browseView.after.speaker) }}</span
-                >{{ browseView.after.text }}
+                <span class="who">{{ nameOf(browseView.after.speaker) }}</span>{{
+                  browseView.after.text
+                }}
               </p>
             </template>
 
@@ -446,8 +449,7 @@ watchEffect((onCleanup) => {
             <div v-show="!browsing" class="story-live">
               <p v-if="!logOpen" class="story-prev" :class="previousLine?.speaker">
                 <template v-if="previousLine">
-                  <span class="who">{{ nameOf(previousLine.speaker) }}</span
-                  >{{ previousLine.text }}
+                  <span class="who">{{ nameOf(previousLine.speaker) }}</span>{{ previousLine.text }}
                 </template>
               </p>
               <StoryDialogue
