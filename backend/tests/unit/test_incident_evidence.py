@@ -6,7 +6,7 @@ import pytest
 from app.schemas.incident_analysis import LogEntry
 from app.services import incident_evidence
 from app.services.incident_evidence import SOURCE_DIR, EvidenceError, Span, collect
-from tests.fixtures.incident_analysis.fakes import TRACE_ID, tempo_and_loki
+from tests.fixtures.incident_analysis.fakes import TRACE_ID, fixture, tempo_and_loki
 
 pytestmark = pytest.mark.anyio
 
@@ -82,6 +82,44 @@ async def test_a_trace_tempo_does_not_have_fails_with_a_reason() -> None:
 
     with pytest.raises(EvidenceError, match="Tempo 找不到這個 trace"):
         await collect(TRACE_ID, transport=transport)
+
+
+def _answered_200(*, root_status: dict) -> httpx.MockTransport:
+    """The fixture request, but its server span says 200; a child span still failed."""
+    trace = fixture("trace")
+    [root] = [
+        span
+        for batch in trace["batches"]
+        for scope in batch["scopeSpans"]
+        for span in scope["spans"]
+        if span["kind"] == "SPAN_KIND_SERVER"
+    ]
+    root["status"] = root_status
+    for attribute in root["attributes"]:
+        if attribute["key"] == "http.status_code":
+            attribute["value"] = {"intValue": "200"}
+    others = tempo_and_loki()
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/api/traces/{TRACE_ID}":
+            return httpx.Response(200, json=trace)
+        return others.handler(request)
+
+    return httpx.MockTransport(respond)
+
+
+async def test_a_request_that_succeeded_is_not_analyzed() -> None:
+    with pytest.raises(EvidenceError, match="這個請求沒有失敗（HTTP 200）"):
+        await collect(TRACE_ID, transport=_answered_200(root_status={}))
+
+
+async def test_a_stream_that_failed_after_its_200_is_analyzed() -> None:
+    failed = {"code": "STATUS_CODE_ERROR"}
+
+    evidence = await collect(TRACE_ID, transport=_answered_200(root_status=failed))
+
+    assert evidence.trigger.status_code == 200
+    assert evidence.span_tree[0].error
 
 
 def _search_hit(trace_id: str) -> dict:
