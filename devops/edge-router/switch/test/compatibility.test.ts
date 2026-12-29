@@ -87,6 +87,20 @@ test("can switch back while the backend of the newer version is down", async () 
 	assert.equal(sim.route, "NEW_VM");
 });
 
+test("cannot switch back while the running VM fails to send backups", async () => {
+	const sim = await versions("b", "a");
+	sim.vms.NEW_VM.backupTooNew = true;
+	sim.vms.OLD_VM.rehearsal = passed("a", true);
+	sim.linkFails = true;
+	await sim.run(16);
+	assert.match(await begin(sim), /超過 3 分鐘沒有新備份/);
+	assert.match(await begin(sim, true), /恢復備份/);
+	assert.equal(sim.route, "OLD_VM");
+	sim.linkFails = false;
+	await sim.run(1);
+	assert.equal(await begin(sim), "");
+});
+
 test("never fails over to code that is older than the backup", async () => {
 	const sim = await versions("b", "a");
 	sim.vms.NEW_VM.backupTooNew = true;
