@@ -233,6 +233,7 @@ const date = computed(() =>
       <LongTextField
         v-if="canEdit"
         v-model="text"
+        markdown
         :label="t('report.viewpointSummary')"
         :maxlength="limit"
         :error="text.length > limit ? t('errors.maxChars', { max: limit }) : ''"
