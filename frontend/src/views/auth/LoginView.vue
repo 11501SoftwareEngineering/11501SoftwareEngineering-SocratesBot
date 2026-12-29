@@ -69,7 +69,13 @@ function handleSubmit() {
       @submit.prevent="handleSubmit"
     >
       <FormField v-slot="field" inline :label="t('auth.account')" :error="errors.account">
-        <Input v-model="form.account" v-bind="field" :id="field.id" autocomplete="username" />
+        <Input
+          v-model="form.account"
+          v-bind="field"
+          :id="field.id"
+          autocomplete="username"
+          autocapitalize="none"
+        />
       </FormField>
       <FormField
         v-slot="field"
