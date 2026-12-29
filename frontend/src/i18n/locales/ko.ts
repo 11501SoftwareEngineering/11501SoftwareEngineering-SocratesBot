@@ -900,6 +900,9 @@ export default {
     collapseQuestion: '접기',
     summarizing: '정리 중…',
     refresh: '정리 새로 고침',
+    refreshingHint:
+      'AI가 반 전체 요약을 다시 정리하고 있습니다. 완료되면 여기에서 알려 드립니다. 이 페이지를 나가도 되며, 완료될 때까지 수정하거나 공개할 수 없습니다.',
+    refreshDone: '새 초안이 준비되었습니다.',
     generateFailed: '정리를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.',
     completed: '완료 인원',
     readyReports: '사용 가능한 보고서',
