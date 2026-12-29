@@ -196,7 +196,9 @@ def test_restore_production_enrolls_multiple_students_and_skips_blocked_on_rerun
     courses = _sample_courses()
     first_course_key = next(iter(courses))
     first_course_name, _, _ = courses[first_course_key]
-    first_course_id = demo_backup.uuid5(demo_backup.NAMESPACE, first_course_key)
+    first_course_id = demo_backup.uuid5(
+        demo_backup.NAMESPACE, f"{teacher.id}:{first_course_key}"
+    )
     existing_course = Course(
         id=first_course_id,
         created_by=teacher.id,
@@ -275,3 +277,38 @@ def test_restore_development_defaults_seed_dev_auth(
     seed_auth.assert_awaited_once_with(session)
     assert len([x for x in session.added if isinstance(x, CourseMembership)]) == 3
     assert session.committed is True
+
+
+def test_restore_production_allows_multiple_teachers_to_import_same_courses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(demo_backup.settings, "APP_ENV", "production")
+    session = _FakeSession()
+    monkeypatch.setattr(demo_backup, "AsyncSessionLocal", lambda: session)
+    monkeypatch.setattr(demo_backup, "seed_auth", AsyncMock())
+
+    teacher_a = SimpleNamespace(
+        id=uuid4(), account_id="prof-a", role=UserRole.TEACHER.value
+    )
+    teacher_b = SimpleNamespace(
+        id=uuid4(), account_id="prof-b", role=UserRole.TEACHER.value
+    )
+    users = {"prof-a": teacher_a, "prof-b": teacher_b}
+    monkeypatch.setattr(
+        demo_backup,
+        "get_user_by_account",
+        AsyncMock(side_effect=lambda _db, acc: users.get(acc)),
+    )
+    monkeypatch.setattr(
+        demo_backup,
+        "effective_default_model",
+        AsyncMock(return_value="openai/gpt-6-luna"),
+    )
+    monkeypatch.setattr(demo_backup.topic_crud, "record_inquiry_change", AsyncMock())
+
+    courses = _sample_courses()
+    asyncio.run(demo_backup.restore(courses, "prof-a", None, allow_production=True))
+    asyncio.run(demo_backup.restore(courses, "prof-b", None, allow_production=True))
+
+    assert len([x for x in session.added if isinstance(x, Course)]) == 6
+    assert len([x for x in session.added if isinstance(x, Topic)]) == 16
