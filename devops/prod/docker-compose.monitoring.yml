@@ -2,7 +2,8 @@
 # the backend's traces and logs (make -C devops monitoring-prod).
 # Passwords come from prod/monitoring.env (copy monitoring.env.example):
 #   docker compose --env-file prod/monitoring.env -f prod/docker-compose.monitoring.yml ...
-# No ports are published; Grafana is reached through nginx at /grafana/.
+# Grafana is reached through nginx at /grafana/. Ports are published on this host
+# only; tailscale serve opens them to the other VM (see devops/prod/README.md).
 
 x-hardening: &hardening
   restart: unless-stopped
@@ -68,8 +69,11 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=30d
       - --enable-feature=exemplar-storage
+      - --web.enable-remote-write-receiver
+    ports:
+      - 127.0.0.1:9090:9090
     volumes:
-      - ../monitoring/prometheus/prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data_prod:/prometheus
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
@@ -117,13 +121,19 @@ services:
     image: grafana/alloy:v1.23.0
     container_name: socrates-alloy
     user: alloy
+    command: ["run", "/etc/alloy", "--storage.path=/var/lib/alloy/data"]
     tmpfs:
       - /var/lib/alloy/data:uid=473,gid=473
     environment:
       ALLOY_TEMPO_ENDPOINT: socrates-tempo:4317
       ALLOY_LOKI_ENDPOINT: http://socrates-loki:3100/otlp
+      ALLOY_BACKEND: socrates-backend:8000
+      ALLOY_VM: ${MONITORING_VM:-}
+      ALLOY_PEER: ${MONITORING_PEER:-}
+      ALLOY_MODE: ${MONITORING_PEER:+sync}
     volumes:
       - ../monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - ../monitoring/alloy/metrics.alloy:/etc/alloy/metrics.alloy:ro
 
   tempo:
     <<: *hardening
@@ -134,6 +144,8 @@ services:
       - /tmp
     environment:
       TEMPO_RETENTION: 168h
+    ports:
+      - 127.0.0.1:4317:4317
     volumes:
       - ../monitoring/tempo/tempo.yml:/etc/tempo.yml:ro
       - tempo_data_prod:/var/tempo
@@ -149,6 +161,8 @@ services:
     command: ["-config.file=/etc/loki/loki.yml", "-config.expand-env=true"]
     environment:
       LOKI_RETENTION: 720h
+    ports:
+      - 127.0.0.1:3100:3100
     volumes:
       - ../monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
       - loki_data_prod:/loki

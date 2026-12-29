@@ -145,8 +145,8 @@ Route 不在設定檔裡，由 `tsou.me` 的擁有者設定一次：`squicrates.
 
 ## 兩台必須相同的設定
 
-- `backend/.env` 的 `JWT_SECRET_KEY`：不同時，切換後所有人都會被登出。
-- `backend/.env` 的 `TEACHER_API_KEY_SECRET`：不同時，無法解密老師存的 AI key。
+- `backend/.env` 的全部內容。不一致時的影響寫在 `backend/.env.example`。
+- `devops/prod/monitoring.env`，`MONITORING_VM` 和 `MONITORING_PEER` 除外（見 `monitoring.env.example`）。
 - `backend/config.yaml` 和 PostgreSQL 主版本。
 - 部署的程式版本，部署新版本的過程除外。
 

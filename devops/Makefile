@@ -23,6 +23,7 @@ prod-check: prod/db_default_user_password.txt ../backend/.env prod/monitoring.en
 	  val="$$(get prod/monitoring.env $${key})"; \
 	  [[ "$${val}" =~ ^[0-9a-f]{32,}$$ ]] || errors+=("devops/prod/monitoring.env：$${key} 未設定或不是 hex（openssl rand -hex 24）"); \
 	done; \
+	if [ -n "$$(get prod/monitoring.env MONITORING_PEER)" ] && ! [[ "$$(get prod/monitoring.env MONITORING_VM)" =~ ^[a-z0-9-]+$$ ]]; then errors+=("devops/prod/monitoring.env：設了 MONITORING_PEER 時，MONITORING_VM 要填這台的名稱（小寫英文、數字、-），例如 old 或 new"); fi; \
 	if [ -d ../backend/config.yaml ]; then errors+=("backend/config.yaml 是目錄：掛載時檔案不存在會自動建立目錄，請刪除後放入正確的檔案"); \
 	elif [ ! -f ../backend/config.yaml ]; then echo "[warn] backend/config.yaml 不存在，SUPER_ADMIN_ACCOUNTS 將為空" >&2; \
 	elif [ -z "$$(find -L ../backend/config.yaml \( -perm -004 -o -user 1000 -perm -400 \))" ]; then errors+=("backend/config.yaml：backend 容器以 uid 1000 執行，讀不到這個檔案（chmod 644 backend/config.yaml）"); fi; \
@@ -214,12 +215,25 @@ monitoring-db-roles: prod-check
 	$(call monitoring_db_roles,squicrates-postgres-prod,prod/monitoring.env,postgres,production)
 
 .PHONY: monitoring-prod
-monitoring-prod: monitoring-db-roles
+monitoring-prod: prod-check
+	@$(MAKE) --no-print-directory monitoring-db-roles || { \
+	  if source backup/lib.sh && is_active_host; then exit 1; fi; \
+	  echo "[warn] 這台是待命機，資料庫還沒有網站的資料表。接手時會自動補上監控權限" >&2; }
 	$(MONITORING_PROD) up -d --wait --wait-timeout 120
 
 .PHONY: monitoring-prod-down
 monitoring-prod-down:
 	$(MONITORING_PROD) down
+
+# Opens the stores to the tailnet only. The Tailscale policy limits them to the other VM.
+.PHONY: monitoring-share
+monitoring-share:
+	for port in 3100 4317 9090; do tailscale serve --bg --tcp "$$port" "tcp://127.0.0.1:$$port"; done
+	tailscale serve status
+
+.PHONY: monitoring-test
+monitoring-test:
+	monitoring/test/test.sh
 
 prod/monitoring.env:
 	@echo "[error] 沒有 devops/prod/monitoring.env：複製 prod/monitoring.env.example，三個值用 openssl rand -hex 24" >&2; exit 1

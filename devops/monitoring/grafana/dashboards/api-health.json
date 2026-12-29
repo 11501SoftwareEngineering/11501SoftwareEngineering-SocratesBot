@@ -20,6 +20,30 @@
     "list": [
       {
         "type": "query",
+        "name": "vm",
+        "label": "VM",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(up, vm)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "definition": "label_values(up, vm)",
+        "refresh": 2,
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1,
+        "hide": 0
+      },
+      {
+        "type": "query",
         "name": "handler",
         "label": "路由",
         "datasource": {
@@ -71,7 +95,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "up{job=\"backend\"}",
+          "expr": "max(up{vm=~\"$vm\",job=\"backend\"})",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -150,7 +174,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "probe_success{job=\"backend-health\",dependency=\"database\"}",
+          "expr": "max(probe_success{vm=~\"$vm\",job=\"backend-health\",dependency=\"database\"})",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -230,7 +254,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "probe_success{job=\"backend-health\",dependency=\"redis\"}",
+          "expr": "max(probe_success{vm=~\"$vm\",job=\"backend-health\",dependency=\"redis\"})",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -310,7 +334,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
+          "expr": "sum(rate(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -371,7 +395,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "((sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"5..\"}[5m])) or vector(0)) + (sum(rate(stream_failures_total{handler=~\"$handler\",status=~\"5..\"}[5m])) or vector(0))) / sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
+          "expr": "((sum(rate(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"5..\"}[5m])) or vector(0)) + (sum(rate(stream_failures_total{vm=~\"$vm\",handler=~\"$handler\",status=~\"5..\"}[5m])) or vector(0))) / sum(rate(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -440,7 +464,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",handler!=\"/api/v1/sessions/{sessionId}/messages/stream\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",handler!=\"/api/v1/sessions/{sessionId}/messages/stream\"}[5m])))",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -509,7 +533,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(probe_duration_seconds{job=\"backend-health\"})",
+          "expr": "max(probe_duration_seconds{vm=~\"$vm\",job=\"backend-health\"})",
           "legendFormat": "",
           "range": false,
           "instant": true
@@ -584,7 +608,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (class) (label_replace(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]), \"class\", \"${1}xx\", \"status\", \"(.).*\"))",
+          "expr": "sum by (class) (label_replace(rate(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]), \"class\", \"${1}xx\", \"status\", \"(.).*\"))",
           "legendFormat": "{{class}}",
           "range": true,
           "instant": false
@@ -706,7 +730,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (handler, method) (rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m])) and on (handler, method) topk(8, sum by (handler, method) (increase(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[$__range] @ end())))",
+          "expr": "sum by (handler, method) (rate(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m])) and on (handler, method) topk(8, sum by (handler, method) (increase(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[$__range] @ end())))",
           "legendFormat": "{{method}} {{handler}}",
           "range": true,
           "instant": false
@@ -780,7 +804,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum by (handler, method) (increase(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[$__range])))",
+          "expr": "round(sum by (handler, method) (increase(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[$__range])))",
           "legendFormat": "",
           "range": false,
           "instant": true,
@@ -792,7 +816,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum by (handler, method) (increase(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"4..\"}[$__range]) or label_replace(increase(stream_failures_total{handler=~\"$handler\",status=~\"4..\"}[$__range]), \"source\", \"stream\", \"\", \"\")))",
+          "expr": "round(sum by (handler, method) (increase(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"4..\"}[$__range]) or label_replace(increase(stream_failures_total{vm=~\"$vm\",handler=~\"$handler\",status=~\"4..\"}[$__range]), \"source\", \"stream\", \"\", \"\")))",
           "legendFormat": "",
           "range": false,
           "instant": true,
@@ -804,7 +828,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum by (handler, method) (increase(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"5..\"}[$__range]) or label_replace(increase(stream_failures_total{handler=~\"$handler\",status=~\"5..\"}[$__range]), \"source\", \"stream\", \"\", \"\")))",
+          "expr": "round(sum by (handler, method) (increase(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"5..\"}[$__range]) or label_replace(increase(stream_failures_total{vm=~\"$vm\",handler=~\"$handler\",status=~\"5..\"}[$__range]), \"source\", \"stream\", \"\", \"\")))",
           "legendFormat": "",
           "range": false,
           "instant": true,
@@ -816,7 +840,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, handler, method) (rate(http_request_duration_seconds_bucket{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[$__range])))",
+          "expr": "histogram_quantile(0.95, sum by (le, handler, method) (rate(http_request_duration_seconds_bucket{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[$__range])))",
           "legendFormat": "",
           "range": false,
           "instant": true,
@@ -991,7 +1015,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "((sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"4..\"}[5m])) or vector(0)) + (sum(rate(stream_failures_total{handler=~\"$handler\",status=~\"4..\"}[5m])) or vector(0))) / sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
+          "expr": "((sum(rate(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"4..\"}[5m])) or vector(0)) + (sum(rate(stream_failures_total{vm=~\"$vm\",handler=~\"$handler\",status=~\"4..\"}[5m])) or vector(0))) / sum(rate(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
           "legendFormat": "4xx",
           "range": true,
           "instant": false
@@ -1002,7 +1026,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "((sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"5..\"}[5m])) or vector(0)) + (sum(rate(stream_failures_total{handler=~\"$handler\",status=~\"5..\"}[5m])) or vector(0))) / sum(rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
+          "expr": "((sum(rate(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status=~\"5..\"}[5m])) or vector(0)) + (sum(rate(stream_failures_total{vm=~\"$vm\",handler=~\"$handler\",status=~\"5..\"}[5m])) or vector(0))) / sum(rate(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\"}[5m]))",
           "legendFormat": "5xx",
           "range": true,
           "instant": false
@@ -1065,7 +1089,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (status) (rate(http_requests_total{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status!~\"[23]..\"}[5m]) or label_replace(rate(stream_failures_total{handler=~\"$handler\"}[5m]), \"source\", \"stream\", \"\", \"\")) * 60",
+          "expr": "sum by (status) (rate(http_requests_total{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",status!~\"[23]..\"}[5m]) or label_replace(rate(stream_failures_total{vm=~\"$vm\",handler=~\"$handler\"}[5m]), \"source\", \"stream\", \"\", \"\")) * 60",
           "legendFormat": "{{status}}",
           "range": true,
           "instant": false
@@ -1126,7 +1150,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(http_requests_total{handler=\"/api/v1/auth/login\",status=\"401\"}[5m])) * 60",
+          "expr": "sum(rate(http_requests_total{vm=~\"$vm\",handler=\"/api/v1/auth/login\",status=\"401\"}[5m])) * 60",
           "legendFormat": "登入失敗（後端 401）",
           "range": true,
           "instant": false
@@ -1137,7 +1161,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(http_requests_total{status=\"429\"}[5m])) * 60",
+          "expr": "sum(rate(http_requests_total{vm=~\"$vm\",status=\"429\"}[5m])) * 60",
           "legendFormat": "後端 429（登入限流）",
           "range": true,
           "instant": false
@@ -1148,7 +1172,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (route) (rate(nginx_http_response_count_total{status=\"429\",by=\"nginx\"}[5m])) * 60",
+          "expr": "sum by (route) (rate(nginx_http_response_count_total{vm=~\"$vm\",status=\"429\",by=\"nginx\"}[5m])) * 60",
           "legendFormat": "nginx 429（{{route}}）",
           "range": true,
           "instant": false
@@ -1222,7 +1246,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(http_request_duration_seconds_bucket{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",handler!=\"/api/v1/sessions/{sessionId}/messages/stream\"}[5m])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(http_request_duration_seconds_bucket{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",handler!=\"/api/v1/sessions/{sessionId}/messages/stream\"}[5m])))",
           "legendFormat": "p50",
           "range": true,
           "instant": false
@@ -1234,7 +1258,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",handler!=\"/api/v1/sessions/{sessionId}/messages/stream\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",handler!=\"/api/v1/sessions/{sessionId}/messages/stream\"}[5m])))",
           "legendFormat": "p95",
           "range": true,
           "instant": false
@@ -1245,7 +1269,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",handler!=\"/api/v1/sessions/{sessionId}/messages/stream\"}[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",handler!=\"/api/v1/sessions/{sessionId}/messages/stream\"}[5m])))",
           "legendFormat": "p99",
           "range": true,
           "instant": false
@@ -1307,7 +1331,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, handler, method) (rate(http_request_duration_seconds_bucket{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",handler!=\"/api/v1/sessions/{sessionId}/messages/stream\"}[5m]))) and on (handler, method) topk(5, histogram_quantile(0.95, sum by (le, handler, method) (rate(http_request_duration_seconds_bucket{handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",handler!=\"/api/v1/sessions/{sessionId}/messages/stream\"}[$__range] @ end()))))",
+          "expr": "histogram_quantile(0.95, sum by (le, handler, method) (rate(http_request_duration_seconds_bucket{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",handler!=\"/api/v1/sessions/{sessionId}/messages/stream\"}[5m]))) and on (handler, method) topk(5, histogram_quantile(0.95, sum by (le, handler, method) (rate(http_request_duration_seconds_bucket{vm=~\"$vm\",handler=~\"$handler\",method!=\"OPTIONS\",handler!~\"/api/v1/health\",handler!=\"/api/v1/sessions/{sessionId}/messages/stream\"}[$__range] @ end()))))",
           "legendFormat": "{{method}} {{handler}}",
           "range": true,
           "instant": false

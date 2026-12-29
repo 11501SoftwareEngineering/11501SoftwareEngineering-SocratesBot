@@ -77,10 +77,11 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=7d
       - --enable-feature=exemplar-storage
+      - --web.enable-remote-write-receiver
     ports:
       - 127.0.0.1:9090:9090
     volumes:
-      - ../monitoring/prometheus/prometheus.dev.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data_dev:/prometheus
 
   blackbox:
@@ -122,16 +123,19 @@ services:
     image: grafana/alloy:v1.23.0
     container_name: squicrates-alloy-dev
     user: alloy
+    command: ["run", "/etc/alloy", "--storage.path=/var/lib/alloy/data"]
     tmpfs:
       - /var/lib/alloy/data:uid=473,gid=473
     environment:
       ALLOY_TEMPO_ENDPOINT: squicrates-tempo-dev:4317
       ALLOY_LOKI_ENDPOINT: http://squicrates-loki-dev:3100/otlp
+      ALLOY_BACKEND: host.docker.internal:8000
     ports:
       - 127.0.0.1:4317:4317
       - 127.0.0.1:4318:4318
     volumes:
       - ../monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - ../monitoring/alloy/metrics.alloy:/etc/alloy/metrics.alloy:ro
     networks:
       - monitoring-dev
 

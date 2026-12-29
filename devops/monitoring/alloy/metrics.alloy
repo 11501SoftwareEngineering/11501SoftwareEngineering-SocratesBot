@@ -1,0 +1,52 @@
+// Hosts are service names from docker-compose.monitoring.yml, the same in dev and prod.
+// Alloy scrapes instead of Prometheus, so that both VMs can store a copy without sending received samples back.
+prometheus.scrape "default" {
+  scrape_interval = "15s"
+  forward_to = {
+    "local" = [prometheus.remote_write.local.receiver],
+    "sync"  = [prometheus.remote_write.local.receiver, prometheus.remote_write.peer.receiver],
+  }[coalesce(sys.env("ALLOY_MODE"), "local")]
+
+  targets = [
+    // FastAPI request metrics (app/core/metrics.py), not proxied by nginx
+    {"job" = "backend", "vm" = sys.env("ALLOY_VM"), "__address__" = sys.env("ALLOY_BACKEND")},
+    {"job" = "postgres", "vm" = sys.env("ALLOY_VM"), "__address__" = "postgres-exporter:9187"},
+    {"job" = "redis", "vm" = sys.env("ALLOY_VM"), "__address__" = "redis-exporter:9121"},
+    // nginx access log via syslog (monitoring/nginxlog/exporter.yml)
+    {"job" = "nginx", "vm" = sys.env("ALLOY_VM"), "__address__" = "nginxlog-exporter:4040"},
+    // /api/v1/health from the outside of the process: can the backend reach
+    // PostgreSQL and Redis? One probe per check (monitoring/blackbox/blackbox.yml)
+    {
+      "job"              = "backend-health",
+      "vm"               = sys.env("ALLOY_VM"),
+      "dependency"       = "database",
+      "instance"         = "http://" + sys.env("ALLOY_BACKEND") + "/api/v1/health",
+      "__address__"      = "blackbox:9115",
+      "__metrics_path__" = "/probe",
+      "__param_module"   = "health_database",
+      "__param_target"   = "http://" + sys.env("ALLOY_BACKEND") + "/api/v1/health",
+    },
+    {
+      "job"              = "backend-health",
+      "vm"               = sys.env("ALLOY_VM"),
+      "dependency"       = "redis",
+      "instance"         = "http://" + sys.env("ALLOY_BACKEND") + "/api/v1/health",
+      "__address__"      = "blackbox:9115",
+      "__metrics_path__" = "/probe",
+      "__param_module"   = "health_redis",
+      "__param_target"   = "http://" + sys.env("ALLOY_BACKEND") + "/api/v1/health",
+    },
+  ]
+}
+
+prometheus.remote_write "local" {
+  endpoint {
+    url = "http://prometheus:9090/api/v1/write"
+  }
+}
+
+prometheus.remote_write "peer" {
+  endpoint {
+    url = "http://" + sys.env("ALLOY_PEER") + ":9090/api/v1/write"
+  }
+}
