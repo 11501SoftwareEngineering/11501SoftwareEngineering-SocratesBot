@@ -182,6 +182,14 @@ def test_regenerating_replaces_the_draft_and_keeps_published_versions(monkeypatc
             public = await summary_crud.published_document(db, topic.id)
             assert public["overview"] == "two"
 
+            back = await summaries.discard_draft(db, teacher=teacher, topic_id=topic.id)
+            assert back["summary"]["overview"] == "two"
+            assert back["published_version"] == 1
+            assert await stored() == [(1, "two")]
+            assert await summary_crud.published_document(db, topic.id) == public
+            await generate("five")
+            assert await stored() == [(1, "two"), (2, "five")]
+
             # A regrouping that finishes while an edit waits for the topic lock.
             lock_topic = topic_crud.lock_topic
             groups = [

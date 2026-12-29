@@ -346,6 +346,13 @@ describe('假後端（v0.2）', () => {
       published_versions: [2, 1],
       summary: { overview: '新的總覽' },
     })
+    // 捨棄草稿：回到發布的版本
+    const discarded = await call('/topics/t-lie/summary/draft', { method: 'DELETE', token })
+    expect(discarded.data).toMatchObject({
+      published_version: 2,
+      published_versions: [2, 1],
+      summary: { version: 2, overview: '新的總覽', summary_status: 'published' },
+    })
   })
 
   it('摘要：跟 AI 討論分類不存檔；帶討論結果重新整理會取代草稿（#307）', async () => {

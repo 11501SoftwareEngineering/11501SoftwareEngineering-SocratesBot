@@ -2133,6 +2133,20 @@ export const handlers = [
     return HttpResponse.json({ summary: summaryJson(target) })
   }),
 
+  route('summary', 'delete', '/topics/:topicId/summary/draft', ({ request, params }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const found = topicFor(user, params.topicId)
+    if (found instanceof Response) return found
+    const [topic, , access] = found
+    if (access.role !== 'teacher') return fail(403, 'Not the course teacher')
+    if (['pending', 'processing'].includes(preparationStatus(topic) ?? ''))
+      return fail(409, 'A new draft is being generated')
+    if (!publishedSummary(topic.id)) return fail(409, 'No published summary')
+    db.summaries = db.summaries.filter((s) => s.topic_id !== topic.id || s.ever_published)
+    return HttpResponse.json(teacherSummaryJson(topic, latestSummary(topic.id)))
+  }),
+
   route('summary', 'post', '/topics/:topicId/summary/review', async ({ request, params }) => {
     const user = authorize(request)
     if (user instanceof Response) return user

@@ -185,6 +185,26 @@ async def edit_summary(
     )
 
 
+@router.delete(
+    "/topics/{topicId}/summary/draft",
+    responses={
+        403: {"description": "Teacher role and course instructor membership required."},
+        404: {"description": "Topic not found."},
+        409: json_detail_example(
+            "Nothing is published to go back to, or a new draft is being generated.",
+            "No published summary",
+        ),
+    },
+)
+async def discard_summary_draft(
+    topicId: UUID,
+    teacher: TeacherUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> TeacherSummaryResponse:
+    """Delete the unpublished draft and go back to the published version."""
+    return await summary_service.discard_draft(db, teacher=teacher, topic_id=topicId)
+
+
 @router.post(
     "/topics/{topicId}/summary/review",
     response_model_exclude_unset=True,

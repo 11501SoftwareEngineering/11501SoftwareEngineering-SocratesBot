@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -135,7 +136,7 @@ def _install(monkeypatch: pytest.MonkeyPatch, db: AsyncMock, memory: _Memory) ->
     async def latest_summary(_db, topic_id, *, fresh=False):
         return _latest(topic_id)
 
-    async def summary_versions(_db, topic_id):
+    async def summary_versions(_db, topic_id, *, fresh=False):
         return sorted(_for_topic(topic_id), key=lambda row: row.version)
 
     async def summary_version(_db, topic_id, version):
@@ -168,6 +169,10 @@ def _install(monkeypatch: pytest.MonkeyPatch, db: AsyncMock, memory: _Memory) ->
         assert topic_id == memory.topic.id
         return memory.topic
 
+    async def delete(row):
+        del memory.versions[row.version]
+
+    db.delete.side_effect = delete
     monkeypatch.setattr(course_crud, "is_course_instructor", is_instructor)
     monkeypatch.setattr(session_crud, "is_course_member", is_member)
     monkeypatch.setattr(summary_crud, "ready_native_reports", ready_bodies)
@@ -443,6 +448,84 @@ def test_rows_stored_before_the_rule_keep_their_numbers(
     assert reviewed.json()["version"] == 4
     assert published.json()["version"] == 4
     assert after["published_versions"] == [4, 1]
+
+
+def _stored(memory: _Memory, version: int, status: str, live: int | None) -> None:
+    memory.versions[version] = SimpleNamespace(
+        id=uuid4(),
+        topic_id=memory.topic.id,
+        version=version,
+        body={
+            "status": status,
+            "overview": f"Version {version}",
+            "viewpoint_summary": "Text",
+            "denominator": 0,
+            "groups": [],
+            "ungrouped_report_ids": [],
+            "published": {"overview": f"Version {live}"} if live else None,
+            "published_version": live,
+        },
+    )
+
+
+@pytest.mark.parametrize("drafts", [(), (2,), (2, 3, 4)])
+def test_discarding_goes_back_to_the_published_version(
+    auth_client, store, course_route_db, monkeypatch, drafts
+) -> None:
+    teacher_bearer, teacher = _login(auth_client, store, "teacher1", UserRole.TEACHER)
+    outsider_bearer, _ = _login(auth_client, store, "teacher2", UserRole.TEACHER)
+    memory = _Memory()
+    memory.topic.stage = "summary"
+    memory.instructor_id = teacher.id
+    _stored(memory, 1, "published", 1)
+    for version in drafts:
+        _stored(memory, version, "draft", 1)
+    _install(monkeypatch, course_route_db, memory)
+    url = f"/api/v1/topics/{memory.topic.id}/summary/draft"
+
+    denied = auth_client.delete(url, headers={"Authorization": outsider_bearer})
+    assert denied.status_code == 403
+    assert len(memory.versions) == 1 + len(drafts)
+    discarded = auth_client.delete(url, headers={"Authorization": teacher_bearer})
+
+    assert discarded.status_code == 200
+    assert list(memory.versions) == [1]
+    body = discarded.json()
+    assert body["published_version"] == 1
+    assert body["published_versions"] == [1]
+    assert body["summary"]["summary_status"] == "published"
+
+
+def test_discarding_needs_a_published_version_and_no_running_job(
+    auth_client, store, course_route_db, monkeypatch
+) -> None:
+    teacher_bearer, teacher = _login(auth_client, store, "teacher1", UserRole.TEACHER)
+    memory = _Memory()
+    memory.topic.stage = "summary"
+    memory.instructor_id = teacher.id
+    # Version 1 was withdrawn while version 2 was the draft.
+    _stored(memory, 1, "withdrawn", 1)
+    _stored(memory, 2, "draft", None)
+    _install(monkeypatch, course_route_db, memory)
+    url = f"/api/v1/topics/{memory.topic.id}/summary/draft"
+    headers = {"Authorization": teacher_bearer}
+
+    unpublished = auth_client.delete(url, headers=headers)
+    assert unpublished.status_code == 409
+    assert unpublished.json()["detail"] == "No published summary"
+
+    _stored(memory, 2, "draft", 1)
+    memory.summary_attempts.append(
+        SimpleNamespace(
+            topic_id=memory.topic.id,
+            status="processing",
+            lease_expires_at=datetime.now(UTC) + timedelta(minutes=1),
+        )
+    )
+    running = auth_client.delete(url, headers=headers)
+    assert running.status_code == 409
+    assert running.json()["detail"] == "A new draft is being generated"
+    assert set(memory.versions) == {1, 2}
 
 
 def test_privacy_and_result_routes_are_gone(auth_client: TestClient) -> None:

@@ -256,6 +256,13 @@ export const summariesApi = {
     )
     return res.data
   },
+  /** 捨棄還沒發布的草稿，回到已發布的版本；沒有發布中的版本或正在整理時回 409 */
+  async discardDraft(topicId: string) {
+    const res = await apiClient.delete<TeacherSummaryResponse>(
+      `/topics/${enc(topicId)}/summary/draft`,
+    )
+    return res.data
+  },
   async review(topicId: string, text: SummaryText) {
     const res = await apiClient.post<{ version: number; summary_status: SummaryStatus }>(
       `/topics/${enc(topicId)}/summary/review`,

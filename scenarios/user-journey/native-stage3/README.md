@@ -11,7 +11,8 @@ Run these named requests using `httpyac send scenarios/user-journey/native-stage
 3. `readDraft`: run after the job is ready. If it remains pending/processing, poll the GET manually for at most60 seconds; failed/timeout is a failed acceptance run, not permission to ignore the assertion.
 4. `publishReviewed`: loads the ready draft, reviews that exact text and publishes it. It does not regenerate synthesis.
 5. `publishedVersions`: publishes the same draft, then checks it kept its version number and is listed as published.
-6. `studentPublished`: checks aggregate response and private-field exclusion.
-7. `withdraw`: removes publication; student report remains available.
+6. `discardDraft`: edits the published summary to start a draft, then discards it and checks the published version is unchanged.
+7. `studentPublished`: checks aggregate response and private-field exclusion.
+8. `withdraw`: removes publication; student report remains available.
 
 Run fixtures for normal completion, early/cap ending, mixed partial/inconclusive and all-inconclusive cohorts. Unit/API tests cover negative membership/output cases; tests/integration/test_native_stage3_postgres.py covers persisted gates and native-version retention. This journey does not establish AI grouping quality.

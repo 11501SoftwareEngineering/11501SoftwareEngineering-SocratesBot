@@ -78,6 +78,33 @@ Authorization: Bearer {{TEACHER_TOKEN}}
     equal(data.published_versions[0], draftVersion);
 }}
 
+### Editing a published version starts a draft; discarding it goes back
+# @name draftAfterPublishing
+# @ref publishedVersions
+# @no-cookie-jar
+PATCH {{BASE_URL}}/topics/{{TOPIC_ID}}/summary
+Authorization: Bearer {{TEACHER_TOKEN}}
+Content-Type: application/json
+
+{"overview": "A draft to discard", "viewpoint_summary": "A draft to discard"}
+
+?? status == 200
+
+###
+# @name discardDraft
+# @ref draftAfterPublishing
+# @no-cookie-jar
+DELETE {{BASE_URL}}/topics/{{TOPIC_ID}}/summary/draft
+Authorization: Bearer {{TEACHER_TOKEN}}
+
+{{
+    test.status(200);
+    const { equal } = require('assert');
+    const data = JSON.parse(response.body);
+    equal(data.published_version, draftVersion);
+    equal(data.summary.version, draftVersion);
+}}
+
 ###
 # @name studentPublished
 # @no-cookie-jar

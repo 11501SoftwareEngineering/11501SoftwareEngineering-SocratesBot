@@ -414,6 +414,7 @@ Existing publication paths remain:
 |---|---|
 | GET `/topics/{topicId}/summary?version=N` | Optional positive version;404 when that version does not exist. Without version, reads latest stored draft and job state. |
 | PATCH `/topics/{topicId}/summary` | `overview`, `viewpoint_summary`; changed text produces a new draft version and invalidates review for that version. |
+| DELETE `/topics/{topicId}/summary/draft` | No body; deletes the unpublished draft and returns to the published version. 409 without a publication or while a draft is being generated. |
 | POST `/topics/{topicId}/summary/review` | Same text fields; stores changed text then marks that version reviewed. |
 | POST `/topics/{topicId}/summary/publish` | No body; publishes latest version only if reviewed. A newer unreviewed draft returns400, even if an older version was reviewed. |
 | POST `/topics/{topicId}/summary/withdraw` | No body; removes student visibility of the publication. |

@@ -185,6 +185,32 @@ async def edit_summary(
     return {"summary": _draft(row)}
 
 
+async def discard_draft(db: AsyncSession, *, teacher: User, topic_id: UUID) -> dict:
+    """Delete the unpublished draft and go back to the published version.
+
+    Without a draft nothing changes.
+
+    Raises:
+        HTTPException: 404 if the topic is missing; 403 if the caller does
+            not instruct the course; 409 if nothing is published to go back
+            to, or a new draft is being generated.
+    """
+    topic = await _instructor_topic(db, teacher, topic_id)
+    await topic_crud.lock_topic(db, topic.id)
+    if _attempt_running(await summary_crud.latest_attempt(db, topic.id)):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A new draft is being generated",
+        )
+    if await summary_crud.published_version(db, topic.id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="No published summary"
+        )
+    await summary_crud.delete_draft(db, topic.id)
+    await db.commit()
+    return await _teacher_body(db, topic)
+
+
 async def review_summary(
     db: AsyncSession,
     *,

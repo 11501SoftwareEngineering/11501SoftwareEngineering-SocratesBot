@@ -297,6 +297,29 @@ async def upsert_summary_version(
     return existing
 
 
+async def delete_draft(db: AsyncSession, topic_id: UUID) -> None:
+    """Delete everything stored after the last version that was published.
+
+    Rows from before the current rule can hold several drafts; all of them go.
+    The newest row says what students see, so that part moves to the row that
+    becomes the newest. Caller holds the topic lock.
+    """
+    rows = await summary_versions(db, topic_id, fresh=True)
+    kept = next((row for row in reversed(rows) if was_published(row)), None)
+    if kept is None or kept is rows[-1]:
+        return
+    kept.body = {
+        **kept.body,
+        "published": rows[-1].body.get("published"),
+        "published_version": rows[-1].body.get("published_version"),
+        "ever_published": True,
+    }
+    for row in rows:
+        if row.version > kept.version:
+            await db.delete(row)
+    await db.flush()
+
+
 async def latest_summary(
     db: AsyncSession, topic_id: UUID, *, fresh: bool = False
 ) -> ClassSummaryVersion | None:
@@ -317,13 +340,15 @@ async def latest_summary(
 
 
 async def summary_versions(
-    db: AsyncSession, topic_id: UUID
+    db: AsyncSession, topic_id: UUID, *, fresh: bool = False
 ) -> list[ClassSummaryVersion]:
     statement = (
         select(ClassSummaryVersion)
         .where(ClassSummaryVersion.topic_id == topic_id)
         .order_by(ClassSummaryVersion.version)
     )
+    if fresh:
+        statement = statement.execution_options(populate_existing=True)
     return list(await db.scalars(statement))
 
 
