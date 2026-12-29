@@ -33,7 +33,10 @@ async function open(path = '/c1/t1') {
     name: 'c',
     my_role: 'teacher',
     my_permissions: [],
-    topics: [{ topic_id: 't1', title: '題目', topic_status: 'summary' }],
+    topics: [
+      { topic_id: 't1', title: '題目', topic_status: 'summary' },
+      { topic_id: 't2', title: '另一題', topic_status: 'summary' },
+    ],
   } as never)
   vi.spyOn(coursesApi, 'get').mockResolvedValue({
     my_role: 'teacher',
@@ -495,6 +498,19 @@ describe('儲存與發布', () => {
       expect(wrapper.text()).toContain(text)
     expect(wrapper.text().split('第一份草稿')).toHaveLength(2)
     expect(wrapper.text()).not.toContain('觀點總結')
+  })
+
+  it('換到另一個已發布的活動後，離開時不再提醒上一個活動的修改', async () => {
+    const warnsOnLeave = () =>
+      !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    const router = await open()
+    await wrapper.find('textarea').setValue('還沒儲存的文字')
+    expect(warnsOnLeave()).toBe(true)
+    publishedWithDraft()
+    await router.push('/c1/t2')
+    await flushPromises()
+    expect(wrapper.text()).toContain('學生看到的內容')
+    expect(warnsOnLeave()).toBe(false)
   })
 
   it('切到學生報告再回來，還沒儲存的文字還在', async () => {

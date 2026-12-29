@@ -133,7 +133,11 @@ const dirty = ref(false)
 const guard = useUnsavedGuard(dirty)
 /** 顯示可以修改的草稿；沒有發布中的版本時一定是 */
 const showEditor = computed(() => !!latest.value && (!liveVersion.value || editing.value))
-watch(topicId, () => (editing.value = false))
+watch(topicId, () => {
+  editing.value = false
+  // 下一個活動可能只有唯讀畫面，不會有編輯畫面來更新它
+  dirty.value = false
+})
 const editorEl = ref<HTMLElement | null>(null)
 async function startEdit() {
   editing.value = true
