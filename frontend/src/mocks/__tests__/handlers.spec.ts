@@ -335,6 +335,13 @@ describe('假後端（v0.2）', () => {
     const student = await login('s001')
     const { data: pub } = await call('/topics/t-lie/summary/published', { token: student.token })
     expect(pub.summary.overview).toBe('新的總覽')
+    // 沒有改到內容：還是已發布
+    const { data: unchanged } = await call('/topics/t-lie/summary', {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify(text),
+    })
+    expect(unchanged.summary).toMatchObject({ version: 2, summary_status: 'published' })
     // 發布過的版本不會被改：再修改就是下一版的草稿
     const { data: edited } = await call('/topics/t-lie/summary', {
       method: 'PATCH',

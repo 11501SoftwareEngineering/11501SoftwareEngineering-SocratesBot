@@ -2129,7 +2129,8 @@ export const handlers = [
         updated_at: now(),
       })
     }
-    target.status = 'draft'
+    // 沒有改到內容時，發布中的版本不會變成草稿
+    target.status = target === publishedSummary(topic.id) ? 'published' : 'draft'
     return HttpResponse.json({ summary: summaryJson(target) })
   }),
 

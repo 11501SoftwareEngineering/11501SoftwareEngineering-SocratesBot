@@ -407,6 +407,12 @@ async def _write_text(
         "ever_published": summary_crud.was_published(current),
     }
     if not changed:
+        if (
+            summary_status == "draft"
+            and current.body.get("published_version") == current.version
+        ):
+            # Saving without a change must not turn the live version into a draft.
+            body["status"] = "published"
         current.body = body
         return current
     body["ever_published"] = False

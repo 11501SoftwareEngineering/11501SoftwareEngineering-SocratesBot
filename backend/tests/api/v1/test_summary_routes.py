@@ -378,6 +378,10 @@ def test_only_publishing_uses_up_a_version(
     assert read()["published_versions"] == []
     assert publish().json()["version"] == 1
 
+    # Saving the same text keeps the published version published.
+    assert edit("The first release.")["summary_status"] == "published"
+    assert read()["summary"]["version"] == 1
+
     # A published version is never changed; the next edit starts a new draft.
     assert edit("Draft after publishing.")["version"] == 2
     assert edit("Another draft.")["version"] == 2
