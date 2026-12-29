@@ -883,7 +883,7 @@ export default {
     closeNoKey:
       'API キーが設定されていないため、個人レポートとクラスのまとめを作成できません。終了すると生徒は対話を続けられず（未終了：{count} 人）、この操作は元に戻せません。キーを設定すると、レポートとまとめを再作成できます。',
     prepareNoKey:
-      'API キーが設定されていないため、レポートとまとめを作成できませんでした。設定後、右上のボタンで再作成してください。',
+      'API キーが設定されていないため、レポートとまとめを作成できませんでした。設定後、もう一度作成してください。',
     closeConfirm: '対話を終える',
     closeFailed: '対話を終えられませんでした。しばらくしてからお試しください',
     prepareFailed: 'クラスのまとめを作成できませんでした。右上のボタンで再試行できます。',
@@ -899,7 +899,8 @@ export default {
     expandQuestion: '問いをすべて表示',
     collapseQuestion: '折りたたむ',
     summarizing: 'まとめ中…',
-    refresh: 'まとめを更新',
+    refreshFailed:
+      'まとめを再作成できませんでした。元の内容は変わっていません。もう一度お試しください。',
     refreshingHint:
       'AIがクラスのまとめを作り直しています。完了するとここでお知らせします。このページを離れてもかまいません。完了するまで編集と公開はできません。',
     refreshDone: '新しい下書きができました。',
@@ -939,13 +940,33 @@ export default {
       withdrawn: '取り下げ',
     },
     studentsSee: '生徒には Ver. {v} が表示されています',
-    saveChanges: '変更を保存',
     revert: '元に戻す',
-    confirmReviewed: '対象範囲、グループの考え、公開する表現、考えのまとめを確認しました。',
+    viewDraft: '下書きを見る',
+    unsaved: '未保存の変更があります',
+    draftSaved: '下書きを保存しました',
+    saveDraft: '下書きを保存',
+    publishTitle: 'このまとめを生徒に公開しますか？',
+    publishCheck:
+      '集計範囲、グループの観点、公開する表現、観点のまとめに問題がないか確認してください。',
+    publishAs: '公開すると Ver. {v} になり、すぐに生徒に表示されます。',
+    publishReplaces: '生徒に表示されるのは Ver. {from} から Ver. {v} に変わります。',
+    publishFailed: '公開できませんでした。しばらくしてからもう一度お試しください。',
+    withdrawTitle: '公開中のまとめを取り下げますか？',
+    withdrawDescription:
+      '生徒にはクラスのまとめが表示されなくなります。内容は残り、あとで再び公開できます。',
+    discardTitle: '未保存の変更を破棄しますか？',
+    discardDescription: '保存していない文章は失われます。保存済みの下書きは変わりません。',
+    discard: '変更を破棄',
+    discardDraftTitle: 'この下書きを破棄しますか？',
+    discardDraftDescription:
+      '保存済みの内容も含めて下書き全体が削除され、元に戻せません。生徒に表示されている Ver. {v} は変わりません。',
+    discardDraft: '下書きを破棄',
+    discardFailed: '破棄できませんでした。しばらくしてからお試しください。',
+    conflict:
+      'このまとめは別の場所で更新されたため、今回の変更は保存していません。必要な文章をコピーしてから、最新の内容を読み込んでください。',
+    loadLatest: '最新の内容を読み込む',
     withdraw: '公開を取り下げ',
     publish: 'まとめを公開',
-    reviewFailed: '確認できませんでした。しばらくしてからお試しください。',
-    publishFailed: '公開できませんでした。確認にチェックを入れ、最新バージョンか確かめてください。',
     withdrawFailed: '取り下げられませんでした。しばらくしてからお試しください。',
     discussion: {
       title: 'AIとグループ分けを相談',

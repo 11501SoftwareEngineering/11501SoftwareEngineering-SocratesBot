@@ -3,13 +3,15 @@ import AppBanner from '@/components/common/AppBanner.vue'
 /**
  * 老師：全班觀點（助教目前不開放，見 showTaNotice）。對應 Figma「P13-1_Teacher_Result」（摘要審閱）、「P13-2_Teacher_Result」（學生報告）、
  * 「P13_StudentReport」（學生報告細節）。
- *   上方：活動標題＋核心問題、「重新整理摘要」、完成人數／可用報告／觀點群組
+ *   上方：活動標題＋核心問題、第一次整理的按鈕、完成人數／可用報告／觀點群組
  *   分頁：摘要審閱｜學生報告（網址 ?tab=reports&group=群組，可以直接分享篩選結果）
  * API：GET /topics/{topicId}/setup（題目）、GET /topics/{topicId}/reports、GET/POST /topics/{topicId}/summary、
  *      GET /topics/{topicId}/conversation-status、POST /topics/{topicId}/end-conversation（後端 #272）
  * 第一次：「結束對話並整理摘要」→ 先查還有幾個對話開著、跟老師確認 → 結束對話。
  *   還開著的對話會被結束（學生照樣有報告），後端先等個人報告好了再自動整理全班摘要。
  * 摘要都是背景整理：preparation_status 是 pending／processing 時每 3 秒查一次；failed 時可以重試。
+ * 進來先看學生看到的版本（SummaryReadOnly），按「編輯」才打開草稿（SummaryReviewTab）和 AI 討論；
+ *   還沒有草稿就從已發布的內容開始改。沒有發布中的版本時直接是編輯畫面。
  * 重新整理中內容留在畫面上但不能改，完成時顯示通知。
  * 課程建立者沒有 API 金鑰時仍可以結束對話，但報告和摘要會產生失敗：結束前先警告，失敗後提示設定金鑰再重試。
  * 摘要相關的 API 後端只允許老師，所以整理摘要的按鈕只給老師。
@@ -35,14 +37,24 @@ import ActivityModel from '@/components/teacher/ActivityModel.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import TabNav from '@/components/common/TabNav.vue'
-import { DoughnutIcon, FileIcon, GroupIcon, RefreshIcon, SpinnerIcon } from '@/components/icons'
+import {
+  CloseRingIcon,
+  DoughnutIcon,
+  EditIcon,
+  FileIcon,
+  GroupIcon,
+  RefreshIcon,
+  SpinnerIcon,
+} from '@/components/icons'
 import StatTile from '@/components/report/StatTile.vue'
 import { Button } from '@/components/ui/button'
 import { useCourse, useCourseTopics } from '@/composables/useCourse'
+import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import { getApiErrorMessage } from '@/lib/utils'
 import { pageClass } from '@/lib/ui'
 import StudentReportsTab from './perspective/StudentReportsTab.vue'
 import SummaryDiscussionPanel from './perspective/SummaryDiscussionPanel.vue'
+import SummaryReadOnly from './perspective/SummaryReadOnly.vue'
 import SummaryReviewTab from './perspective/SummaryReviewTab.vue'
 import { useI18n } from 'vue-i18n'
 
@@ -112,7 +124,72 @@ const reports = useQuery({
 const preparing = computed(() => isPreparing(summary.data.value))
 const prepareFailed = computed(() => summary.data.value?.preparation_status === 'failed')
 
-const groups = computed(() => reportGroups(summary.data.value?.summary))
+const latest = computed(() => summary.data.value?.summary ?? null)
+const liveVersion = computed(() => summary.data.value?.published_version ?? null)
+
+// 發布後先唯讀，按「編輯」才能改；只存在畫面上，重新載入就回到唯讀
+const editing = ref(false)
+const dirty = ref(false)
+const guard = useUnsavedGuard(dirty)
+/** 顯示可以修改的草稿；沒有發布中的版本時一定是 */
+const showEditor = computed(() => !!latest.value && (!liveVersion.value || editing.value))
+watch(topicId, () => (editing.value = false))
+const editorEl = ref<HTMLElement | null>(null)
+async function startEdit() {
+  editing.value = true
+  await router.replace({ query: { ...route.query, tab: undefined, group: undefined } })
+  // 按下的按鈕消失了，焦點移到修改區
+  await nextTick()
+  editorEl.value?.focus()
+}
+async function stopEdit() {
+  editing.value = false
+  dirty.value = false
+  await nextTick()
+  document.getElementById('summary-edit')?.focus()
+}
+async function afterPublish() {
+  await queryClient.invalidateQueries({ queryKey: ['topics', topicId.value, 'summary'] })
+  // 整理好的那份草稿已經發布或捨棄了
+  refreshDone.value = false
+  await stopEdit()
+}
+/** 捨棄草稿後，跟 AI 的討論說的是已經不在的內容，換一個新的面板 */
+const discussionKey = ref(0)
+async function afterDiscard() {
+  await afterPublish()
+  discussionKey.value++
+}
+
+/** 正在唯讀顯示的版本：學生看到的版本；null 是在編輯 */
+const readVersion = computed(() => (showEditor.value ? null : liveVersion.value))
+// 不是最新的內容時要另外讀取
+const read = useQuery({
+  queryKey: computed(() => summaryKeys.summary(topicId.value, readVersion.value ?? undefined)),
+  queryFn: () => summariesApi.get(topicId.value, readVersion.value!),
+  enabled: () =>
+    !!readVersion.value && !!latest.value && readVersion.value !== latest.value.version,
+})
+const readSummary = computed(() =>
+  readVersion.value === latest.value?.version ? latest.value : (read.data.value?.summary ?? null),
+)
+
+/** 畫面上顯示的那一份；群組代號依順序產生，學生報告的篩選要用同一份 */
+const shown = computed(() => (readVersion.value ? readSummary.value : latest.value))
+const groups = computed(() => reportGroups(shown.value))
+
+const withdrawOpen = ref(false)
+const withdraw = useMutation({
+  mutationFn: () => summariesApi.withdraw(topicId.value),
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: ['topics', topicId.value, 'summary'] })
+    withdrawOpen.value = false
+  },
+})
+function askWithdraw() {
+  withdraw.reset()
+  withdrawOpen.value = true
+}
 
 const tab = computed<Tab>({
   get: () => (route.query.tab === 'reports' ? 'reports' : 'summary'),
@@ -141,7 +218,7 @@ const tabs = computed(() => [
 
 const stats = computed(() => {
   const r = reports.data.value
-  const s = summary.data.value?.summary
+  const s = shown.value
   // 結束的人數＝達成目標後結束（completed）＋回合用完／提早結束／老師結束（ended），都有報告
   const finishedCount = r ? r.completed_count + (r.ended_count ?? 0) : 0
   return [
@@ -222,13 +299,12 @@ const generate = useMutation({
 })
 
 /**
- * 按鈕：還在對話階段 → 結束對話並整理；已經有草稿 → 重新整理；
+ * 還沒有摘要時的按鈕：還在對話階段 → 結束對話並整理；
  * 對話已經結束但第一版整理失敗 → 再呼叫一次 end-conversation（後端會重試）
  */
 function onGenerate() {
   generateError.value = ''
   if (isFirstSummary.value) void askClose()
-  else if (summary.data.value?.summary) regenerate()
   else closeConversation.mutate()
 }
 function regenerate(guidance?: string) {
@@ -236,7 +312,7 @@ function regenerate(guidance?: string) {
   refreshDone.value = false
   generate.mutate(guidance)
 }
-// 整理完成的通知：留到下一次整理
+// 整理完成的通知：留到下一次整理、發布或捨棄
 const refreshDone = ref(false)
 watch([topicId, preparing], ([topic, now], [previousTopic, before]) => {
   if (topic !== previousTopic) refreshDone.value = false
@@ -250,20 +326,19 @@ const generateLabel = computed(() =>
     ? t('perspective.summarizing')
     : isFirstSummary.value
       ? t('perspective.endAndGenerate')
-      : summary.data.value?.summary
-        ? t('perspective.refresh')
-        : t('perspective.retryPrepare'),
+      : t('perspective.retryPrepare'),
 )
 /**
  * 與 AI 討論分類：只給老師，摘要階段、有草稿或正在重新整理時顯示。
- * 放在摘要外面，重新整理時草稿暫時不見，對話也不會被清掉
+ * 唯讀時只是藏起來，回到編輯時對話還在
  */
-const showDiscussion = computed(
+const hasDiscussion = computed(
   () =>
     isTeacher.value &&
     summary.data.value?.topic_status === 'summary' &&
-    (!!summary.data.value?.summary || preparing.value),
+    (!!latest.value || preparing.value),
 )
+const showDiscussion = computed(() => hasDiscussion.value && !readVersion.value)
 
 const closeDescription = computed(() =>
   keyMissing.value
@@ -295,7 +370,11 @@ const closeDescription = computed(() =>
         class="rounded text-body-lg text-muted-foreground underline outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >{{ t('perspective.editSetup') }}</RouterLink
       >
-      <Button v-if="canGenerate" :disabled="busy" @click="onGenerate">
+      <Button
+        v-if="canGenerate && summary.data.value && !latest"
+        :disabled="busy"
+        @click="onGenerate"
+      >
         <SpinnerIcon v-if="busy" class="animate-spin" />
         <RefreshIcon v-else />
         {{ generateLabel }}
@@ -332,9 +411,23 @@ const closeDescription = computed(() =>
     </AppBanner>
     <AppBanner v-else-if="refreshDone" type="success" class="mt-4">
       {{ t('perspective.refreshDone') }}
+      <button
+        v-if="readVersion"
+        type="button"
+        class="rounded font-bold underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        @click="startEdit"
+      >
+        {{ t('perspective.viewDraft') }}
+      </button>
     </AppBanner>
     <AppBanner v-if="prepareFailed && !busy" type="error" class="mt-2">
-      {{ keyMissing ? t('perspective.prepareNoKey') : t('perspective.prepareFailed') }}
+      {{
+        keyMissing
+          ? t('perspective.prepareNoKey')
+          : latest
+            ? t('perspective.refreshFailed')
+            : t('perspective.prepareFailed')
+      }}
       <RouterLink
         v-if="keyMissing && canSetKey"
         :to="{ name: 'TeacherAiSettings' }"
@@ -358,8 +451,9 @@ const closeDescription = computed(() =>
 
     <ComingSoon v-if="showTaNotice" class="mt-4" :title="t('perspective.taNoAccess')" />
     <section v-else class="mt-4">
+      <!-- 用 v-show：切到學生報告再回來，還沒儲存的文字和 AI 討論都還在 -->
       <div
-        v-if="tab === 'summary'"
+        v-show="tab === 'summary'"
         :class="
           showDiscussion && 'grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]'
         "
@@ -370,16 +464,39 @@ const closeDescription = computed(() =>
           :error-text="t('perspective.summaryError')"
           @retry="summary.refetch()"
         >
-          <SummaryReviewTab
-            v-if="summary.data.value?.summary"
-            :topic-id="topicId"
-            :data="summary.data.value"
-            :can-edit="can('edit_summary')"
-            :is-teacher="isTeacher"
-            :locked="busy"
-          />
+          <QueryState
+            v-if="latest && readVersion"
+            :loading="!readSummary && !read.error.value"
+            :error="readSummary ? null : read.error.value"
+            :error-text="t('perspective.summaryError')"
+            @retry="read.refetch()"
+          >
+            <SummaryReadOnly v-if="readSummary" :summary="readSummary">
+              <template #actions>
+                <Button variant="secondary" @click="askWithdraw">
+                  <CloseRingIcon /> {{ t('perspective.withdraw') }}
+                </Button>
+                <Button id="summary-edit" @click="startEdit">
+                  <EditIcon /> {{ t('common.edit') }}
+                </Button>
+              </template>
+            </SummaryReadOnly>
+          </QueryState>
+          <div v-if="showEditor" ref="editorEl" tabindex="-1" class="min-w-0 outline-none">
+            <SummaryReviewTab
+              :key="topicId"
+              v-model:dirty="dirty"
+              :topic-id="topicId"
+              :data="summary.data.value!"
+              :locked="busy"
+              :after-publish="afterPublish"
+              :after-discard="afterDiscard"
+              @cancel="stopEdit"
+            >
+            </SummaryReviewTab>
+          </div>
           <ComingSoon
-            v-else
+            v-if="!latest"
             :title="preparing ? t('perspective.preparingTitle') : t('perspective.noSummaryTitle')"
           >
             {{
@@ -392,7 +509,9 @@ const closeDescription = computed(() =>
           </ComingSoon>
         </QueryState>
         <SummaryDiscussionPanel
-          v-if="showDiscussion"
+          v-if="hasDiscussion"
+          v-show="showDiscussion"
+          :key="discussionKey"
           class="lg:sticky lg:top-4"
           :topic-id="topicId"
           :preparing="preparing"
@@ -402,7 +521,7 @@ const closeDescription = computed(() =>
         />
       </div>
       <QueryState
-        v-else
+        v-if="tab === 'reports'"
         :loading="reports.isPending.value"
         :error="reports.error.value"
         :error-text="t('perspective.reportsError')"
@@ -417,6 +536,30 @@ const closeDescription = computed(() =>
       </QueryState>
     </section>
 
+    <ConfirmDialog
+      v-model:open="withdrawOpen"
+      :title="t('perspective.withdrawTitle')"
+      :description="t('perspective.withdrawDescription')"
+      :confirm-text="t('perspective.withdraw')"
+      :loading="withdraw.isPending.value"
+      :error="
+        withdraw.error.value
+          ? getApiErrorMessage(withdraw.error.value, t('perspective.withdrawFailed'))
+          : ''
+      "
+      destructive
+      @confirm="withdraw.mutate()"
+    />
+    <ConfirmDialog
+      v-model:open="guard.open.value"
+      :title="t('setup.leaveTitle')"
+      :description="t('perspective.discardDescription')"
+      :confirm-text="t('setup.leave')"
+      :cancel-text="t('setup.stay')"
+      destructive
+      confirm-first
+      @confirm="guard.leave()"
+    />
     <ConfirmDialog
       v-model:open="closeOpen"
       :title="keyMissing ? t('perspective.closeNoKeyTitle') : t('perspective.closeTitle')"
