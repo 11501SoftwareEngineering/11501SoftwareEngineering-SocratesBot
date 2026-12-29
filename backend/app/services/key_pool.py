@@ -64,10 +64,13 @@ class KeyPool:
                     return index, self._keys[index]
         return None
 
-    def soonest(self) -> tuple[int, str]:
-        """The key whose cooldown ends first, for when every key is cooling."""
+    def soonest(self, exclude: set[int]) -> tuple[int, str] | None:
+        """The key whose cooldown ends first, for when no other key is healthy."""
         with self._lock:
-            index = min(range(len(self)), key=self._until.__getitem__)
+            left = [index for index in range(len(self)) if index not in exclude]
+            if not left:
+                return None
+            index = min(left, key=self._until.__getitem__)
             return index, self._keys[index]
 
     def holds(self, keys: tuple[str, ...]) -> bool:

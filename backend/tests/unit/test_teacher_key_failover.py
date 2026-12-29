@@ -120,6 +120,15 @@ async def test_all_keys_resting_still_tries_the_one_that_recovers_first():
     assert await call(key, {}) == ["two"]
 
 
+async def test_a_refusal_still_falls_back_to_the_resting_key_that_recovers_first():
+    teacher = uuid4()
+    pool = teacher_key_pool(teacher, ("one", "two", "three"))
+    pool.cool(1, 300)
+    pool.cool(2, 60)
+    key = teacher_key("one", "two", "three", teacher=teacher)
+    assert await call(key, {"one": httpx.Response(402)}) == ["one", "three"]
+
+
 async def test_a_single_key_is_not_rested():
     key = teacher_key("only")
     assert await call(key, {"only": httpx.Response(402)}) == ["only", "error 402"]

@@ -16,6 +16,7 @@ from app.core.enums import UserRole
 from app.crud import admin_console as admin_crud
 from app.schemas.admin_console import AdminAccountFilter, AdminUserRenameRequest
 from app.services import admin_console as service
+from app.services import key_pool
 
 
 def _patch_target(monkeypatch: pytest.MonkeyPatch, target) -> dict[str, AsyncMock]:
@@ -177,3 +178,18 @@ def test_day_range_open_ended_at_date_max() -> None:
     lower, upper = service._day_range(date(2026, 12, 1), date.max)
     assert lower is not None
     assert upper is None
+
+
+def test_deleting_a_teacher_drops_their_keys_from_memory(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = SimpleNamespace(
+        id=uuid.uuid4(), account_id="t1", role=UserRole.TEACHER.value
+    )
+    _patch_target(monkeypatch, target)
+    monkeypatch.setattr("app.services.admin_console.user.delete_user", AsyncMock())
+    key_pool.teacher_key_pool(target.id, ("one", "two"))
+
+    asyncio.run(service.delete_user(AsyncMock(), target.id))
+
+    assert target.id not in key_pool._teacher_pools

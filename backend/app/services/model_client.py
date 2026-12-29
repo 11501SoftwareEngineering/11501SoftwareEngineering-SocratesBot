@@ -551,8 +551,8 @@ class OpenAIChatClient:
     ) -> httpx.Response:
         """Try the teacher's keys in their order until one is not refused.
 
-        When every key is cooling, the one that recovers first is still tried:
-        the teacher may have added credit since.
+        When every key left is cooling, the one that recovers first is still
+        tried: the teacher may have added credit since.
         """
         pool = teacher_key_pool(
             usage_key.teacher_id, (str(usage_key), *usage_key.backups)
@@ -560,11 +560,9 @@ class OpenAIChatClient:
         attempted: set[int] = set()
         response: httpx.Response | None = None
         for attempt in range(1, min(len(pool), _MAX_KEYS_PER_CALL) + 1):
-            selected = pool.pick(attempted)
+            selected = pool.pick(attempted) or pool.soonest(attempted)
             if selected is None:
-                if response is not None:
-                    break
-                selected = pool.soonest()
+                break
             index, key = selected
             attempted.add(index)
             response = await self._send_one(

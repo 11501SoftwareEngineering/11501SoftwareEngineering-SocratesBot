@@ -838,10 +838,10 @@ A teacher stores up to ten OpenRouter keys (`teacher_api_keys`), ordered by `pos
 
 - 401, 402, 429, and a 403 whose body has `error.metadata.limit_source` (a spending limit) rest that key and move to the next one: 60 seconds for 429, 300 for the others, or `Retry-After` when sent. At most three keys are tried per model call, within the task's one deadline.
 - Any other 403 (moderation, region), 400, 5xx, a timeout or invalid output stays on the same key.
-- When every key is resting, the one that recovers first is still tried, because the teacher may have added credit.
+- When every key not yet tried in this call is resting, the one that recovers first is still tried, because the teacher may have added credit.
 - A teacher with one key gets no resting, only the single retry on429/503 when numeric `Retry-After` is at most two seconds.
 - Keys that cannot be decrypted are skipped; if none can be read the call returns 503. Teacher calls never use the server's keys.
-- Resting state is per worker and is dropped when the teacher changes their keys. Every attempt has its own usage row.
+- Resting state is per worker and is dropped when the teacher changes their keys or an admin deletes the teacher. Every attempt has its own usage row.
 
 ## Server key rotation
 
