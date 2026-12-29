@@ -973,17 +973,17 @@ export default {
     discussion: {
       title: 'Gruppierung mit der KI besprechen',
       intro:
-        'Sie sind mit den aktuellen Gruppen nicht zufrieden? Erklären Sie der KI Ihre Sicht. Sobald eine neue Einteilung feststeht, klicken Sie auf „So neu gruppieren“, um eine neue Version zu erstellen.',
+        'Sie sind mit den aktuellen Gruppen nicht zufrieden? Erklären Sie der KI Ihre Sicht. Sobald eine neue Einteilung feststeht, klicken Sie auf „So neu gruppieren“, um einen neuen Entwurf zu erstellen.',
       placeholder:
         'z. B. Gruppe 2 und 3 scheinen dieselbe Position zu vertreten. Warum sind sie getrennt?',
       you: 'Ich',
       proposalTitle: 'Vorgeschlagene Einteilung',
       regroup: 'So neu gruppieren',
       regroupHint:
-        'Dieselben Schülerberichte werden in einer neuen Version neu gruppiert. Von Hand bearbeiteter Text dieser Version wird nicht übernommen; ältere Versionen bleiben erhalten.',
+        'Dieselben Schülerberichte werden neu gruppiert und ersetzen den aktuellen Entwurf, auch von Hand bearbeiteten Text. Veröffentlichte Versionen bleiben unverändert.',
       regrouping:
-        'Die KI gruppiert gemäß Ihrer Besprechung neu. Die neue Version erscheint, sobald sie fertig ist.',
-      regrouped: 'Ver. {v} wurde gemäß Ihrer Besprechung erstellt.',
+        'Die KI gruppiert gemäß Ihrer Besprechung neu. Der neue Entwurf erscheint, sobald er fertig ist.',
+      regrouped: 'Der Entwurf wurde gemäß Ihrer Besprechung aktualisiert.',
       regroupFailed:
         'Neu gruppieren ist fehlgeschlagen. Klicken Sie erneut auf „So neu gruppieren“.',
       applied: 'Neu gruppieren angefordert',

@@ -963,17 +963,17 @@ export default {
     discussion: {
       title: 'Comentar los grupos con la IA',
       intro:
-        '¿No te convencen los grupos actuales? Cuéntale a la IA lo que piensas. Cuando acuerden una nueva forma de agrupar, pulsa “Reagrupar así” para crear una nueva versión.',
+        '¿No te convencen los grupos actuales? Cuéntale a la IA lo que piensas. Cuando acuerden una nueva forma de agrupar, pulsa “Reagrupar así” para crear un nuevo borrador.',
       placeholder:
         'Ej.: Los grupos 2 y 3 parecen tener la misma postura. ¿Por qué están separados?',
       you: 'Yo',
       proposalTitle: 'Agrupación sugerida',
       regroup: 'Reagrupar así',
       regroupHint:
-        'Los mismos informes de los estudiantes se reagrupan en una nueva versión. El texto que editaste a mano en esta versión no se conserva; las versiones anteriores se mantienen.',
+        'Los mismos informes de los estudiantes se reagrupan y sustituyen el borrador actual, incluido el texto que editaste a mano. Las versiones publicadas no cambian.',
       regrouping:
-        'La IA está reagrupando según lo conversado. La nueva versión aparecerá cuando esté lista.',
-      regrouped: 'Se creó la Ver. {v} según lo conversado.',
+        'La IA está reagrupando según lo conversado. El nuevo borrador aparecerá cuando esté listo.',
+      regrouped: 'Se actualizó el borrador según lo conversado.',
       regroupFailed: 'No se pudo reagrupar. Pulsa “Reagrupar así” otra vez para reintentar.',
       applied: 'Reagrupación solicitada',
       superseded: 'Hay una sugerencia más reciente',

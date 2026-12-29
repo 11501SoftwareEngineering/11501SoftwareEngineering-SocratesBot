@@ -11,6 +11,7 @@ import { summariesApi, type TeacherSummaryResponse } from '@/api/summaries'
 const data: TeacherSummaryResponse = {
   topic_status: 'summary',
   published_version: null,
+  published_versions: [],
   summary: {
     summary_id: 's',
     version: 1,

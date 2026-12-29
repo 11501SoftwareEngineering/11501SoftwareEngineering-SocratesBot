@@ -38,6 +38,7 @@ Authorization: Bearer {{TEACHER_TOKEN}}
     ok(data.summary.denominator > 0);
     const count = data.summary.groups.reduce((n, group) => n + group.count, 0);
     equal(count + data.summary.ungrouped_report_ids.length, data.summary.denominator);
+    exports.draftVersion = data.summary.version;
     exports.reviewBody = JSON.stringify({overview: data.summary.overview, viewpoint_summary: data.summary.viewpoint_summary});
 }}
 
@@ -61,6 +62,21 @@ POST {{BASE_URL}}/topics/{{TOPIC_ID}}/summary/publish
 Authorization: Bearer {{TEACHER_TOKEN}}
 
 ?? status == 200
+
+### Reviewing and publishing do not use up another version
+# @name publishedVersions
+# @ref publishReviewed
+# @no-cookie-jar
+GET {{BASE_URL}}/topics/{{TOPIC_ID}}/summary
+Authorization: Bearer {{TEACHER_TOKEN}}
+
+{{
+    test.status(200);
+    const { equal } = require('assert');
+    const data = JSON.parse(response.body);
+    equal(data.published_version, draftVersion);
+    equal(data.published_versions[0], draftVersion);
+}}
 
 ###
 # @name studentPublished

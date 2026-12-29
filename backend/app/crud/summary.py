@@ -174,7 +174,35 @@ def _document(draft: dict, previous: dict | None) -> dict:
         ),
         "published": kept.get("published"),
         "published_version": kept.get("published_version"),
+        "ever_published": False,
     }
+
+
+def was_published(row: ClassSummaryVersion) -> bool:
+    """Whether students could ever read this version.
+
+    Rows stored before ``ever_published`` existed are judged by their status.
+    An old review that was replaced without publishing also says withdrawn, so
+    it counts as published instead of being overwritten.
+    """
+    marked = row.body.get("ever_published")
+    if marked is not None:
+        return bool(marked)
+    return (
+        row.body.get("status") in {"published", "withdrawn"}
+        or row.body.get("published_version") == row.version
+    )
+
+
+def next_version(latest: ClassSummaryVersion | None) -> int:
+    """The version new content is stored as.
+
+    Only publishing uses up a version: an unpublished draft is replaced in
+    place, and a version that was published is never changed.
+    """
+    if latest is None:
+        return 1
+    return latest.version + 1 if was_published(latest) else latest.version
 
 
 async def _advance_to_summary(db: AsyncSession, topic: Topic) -> None:
@@ -247,10 +275,11 @@ async def store_ready_summary(
         prompt_version=prompt_version,
     ):
         return
-    row = await latest_summary(db, topic_id)
-    version = 1 if row is None else row.version + 1
+    row = await latest_summary(db, topic_id, fresh=True)
     body = _document(draft, None if row is None else row.body)
-    await upsert_summary_version(db, topic_id=topic_id, version=version, body=body)
+    await upsert_summary_version(
+        db, topic_id=topic_id, version=next_version(row), body=body
+    )
     await _advance_to_summary(db, topic)
 
 
@@ -269,14 +298,21 @@ async def upsert_summary_version(
 
 
 async def latest_summary(
-    db: AsyncSession, topic_id: UUID
+    db: AsyncSession, topic_id: UUID, *, fresh: bool = False
 ) -> ClassSummaryVersion | None:
+    """Return the newest row.
+
+    Pass ``fresh`` after taking the topic lock. Drafts are replaced in place,
+    so a row this session loaded before waiting may be out of date.
+    """
     statement = (
         select(ClassSummaryVersion)
         .where(ClassSummaryVersion.topic_id == topic_id)
         .order_by(ClassSummaryVersion.version.desc())
         .limit(1)
     )
+    if fresh:
+        statement = statement.execution_options(populate_existing=True)
     return await db.scalar(statement)
 
 

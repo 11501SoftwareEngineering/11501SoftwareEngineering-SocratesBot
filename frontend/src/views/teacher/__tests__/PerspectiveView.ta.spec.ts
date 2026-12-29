@@ -68,6 +68,7 @@ async function mountAs(
   vi.mocked(summariesApi.get).mockResolvedValue({
     topic_status: topicStatus,
     published_version: null,
+    published_versions: [],
     summary: null,
     preparation_status: null,
   })

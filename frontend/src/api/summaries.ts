@@ -11,7 +11,9 @@ import type { GenerationStatus, PersonalReport } from './sessions'
  *   之後：重新整理摘要 POST /summary（也是背景處理，馬上回 pending）→ 輪詢
  *   草稿好了 → 修改文字 → 勾「我已確認…」（review，帶畫面上的文字）→ 發布（只發布最新且已審閱的版本）
  *   對分組不滿意（#307）：跟 AI 討論 POST /summary/discuss（不存檔）→ AI 給出 regroup_instruction
- *           → 「依此重新分類」＝ POST /summary 帶 { guidance }，一樣背景處理、輪詢，完成後是新的一版
+ *           → 「依此重新分類」＝ POST /summary 帶 { guidance }，一樣背景處理、輪詢
+ *   發布才算一版：還沒發布的草稿只有一份，重新整理、重新分類、改文字都直接取代它；
+ *           已發布的版本不會被改，之後的修改會開始下一版的草稿
  */
 
 const enc = encodeURIComponent
@@ -32,6 +34,7 @@ export interface ClassSummary {
   discussion_questions?: string[]
   limitations?: string[]
   summary_id: string
+  /** 還沒發布的草稿是「發布後會成為第幾版」 */
   version: number
   summary_status: SummaryStatus
   overview: string
@@ -49,6 +52,8 @@ export interface TeacherSummaryResponse {
   topic_status: TopicStatus
   /** 學生目前看到的版本；沒有發布過是 null */
   published_version: number | null
+  /** 發布過的所有版本（包含已撤回、被新版取代的），由新到舊 */
+  published_versions: number[]
   /** 目前可以看的草稿；還在整理第一版時是 null */
   summary: ClassSummary | null
   /** 背景整理的進度；沒有整理過是 null。topic_status 是 summary 不代表草稿已經好了 */

@@ -132,7 +132,7 @@ def _install(monkeypatch: pytest.MonkeyPatch, db: AsyncMock, memory: _Memory) ->
         rows = _for_topic(topic_id)
         return max(rows, key=lambda row: row.version) if rows else None
 
-    async def latest_summary(_db, topic_id):
+    async def latest_summary(_db, topic_id, *, fresh=False):
         return _latest(topic_id)
 
     async def summary_versions(_db, topic_id):
@@ -304,7 +304,7 @@ def test_summary_publish_stays_stable_until_withdraw(
     assert latest.body["native_synthesis"]["private_marker"] == "keep-across-versions"
 
 
-def test_summary_keeps_an_older_version_without_sending_one(
+def test_only_publishing_uses_up_a_version(
     auth_client: TestClient,
     store: FakeStore,
     course_route_db: AsyncMock,
@@ -328,98 +328,121 @@ def test_summary_keeps_an_older_version_without_sending_one(
         },
     )
     _install(monkeypatch, course_route_db, memory)
+    url = f"/api/v1/topics/{memory.topic.id}/summary"
+    headers = {"Authorization": teacher_bearer}
 
-    edited = auth_client.patch(
-        f"/api/v1/topics/{memory.topic.id}/summary",
-        headers={"Authorization": teacher_bearer},
-        json={
-            "overview": "The second draft.",
-            "viewpoint_summary": "Most kept the claim.",
-        },
-    )
-    older = auth_client.get(
-        f"/api/v1/topics/{memory.topic.id}/summary",
-        headers={"Authorization": teacher_bearer},
-        params={"version": 1},
-    )
-    latest = auth_client.get(
-        f"/api/v1/topics/{memory.topic.id}/summary",
-        headers={"Authorization": teacher_bearer},
-    )
-    missing = auth_client.get(
-        f"/api/v1/topics/{memory.topic.id}/summary",
-        headers={"Authorization": teacher_bearer},
-        params={"version": 9},
-    )
-    reviewed = auth_client.post(
-        f"/api/v1/topics/{memory.topic.id}/summary/review",
-        headers={"Authorization": teacher_bearer},
-        json={
-            "overview": "The second draft.",
-            "viewpoint_summary": "Most kept the claim.",
-        },
-    )
-    newer = auth_client.patch(
-        f"/api/v1/topics/{memory.topic.id}/summary",
-        headers={"Authorization": teacher_bearer},
-        json={
-            "overview": "Not reviewed yet.",
-            "viewpoint_summary": "Most kept the claim.",
-        },
-    )
-    blocked = auth_client.post(
-        f"/api/v1/topics/{memory.topic.id}/summary/publish",
-        headers={"Authorization": teacher_bearer},
-    )
-    changed = auth_client.post(
-        f"/api/v1/topics/{memory.topic.id}/summary/review",
-        headers={"Authorization": teacher_bearer},
-        json={
-            "overview": "The reviewed draft.",
-            "viewpoint_summary": "Most kept the claim.",
-        },
-    )
+    def text(overview: str) -> dict:
+        return {"overview": overview, "viewpoint_summary": "Most kept the claim."}
 
-    assert edited.status_code == 200
-    assert edited.json()["summary"]["version"] == 2
-    assert edited.json()["summary"]["summary_status"] == "draft"
-    assert older.status_code == 200
-    assert older.json()["summary"]["version"] == 1
-    assert older.json()["summary"]["overview"] == "The first draft."
-    assert latest.json()["summary"]["overview"] == "The second draft."
-    assert missing.status_code == 404
-    assert reviewed.status_code == 200
-    assert reviewed.json() == {
-        "version": 2,
+    def edit(overview: str) -> dict:
+        response = auth_client.patch(url, headers=headers, json=text(overview))
+        assert response.status_code == 200
+        return response.json()["summary"]
+
+    def review(overview: str) -> dict:
+        response = auth_client.post(
+            url + "/review", headers=headers, json=text(overview)
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    def publish():
+        return auth_client.post(url + "/publish", headers=headers)
+
+    def read(**params) -> dict:
+        response = auth_client.get(url, headers=headers, params=params)
+        assert response.status_code == 200
+        return response.json()
+
+    # Every change to an unpublished draft replaces it.
+    assert edit("The second draft.")["version"] == 1
+    assert review("The second draft.") == {
+        "version": 1,
         "summary_status": "reviewed",
         "message": "Summary reviewed",
     }
-    assert newer.status_code == 200
-    assert newer.json()["summary"]["version"] == 3
+    assert edit("Not reviewed yet.")["version"] == 1
+    blocked = publish()
     assert blocked.status_code == 400
     assert blocked.json()["detail"] == {
-        "version": 3,
+        "version": 1,
         "summary_status": "draft",
         "message": "Summary is not reviewed",
     }
-    superseded = auth_client.get(
-        f"/api/v1/topics/{memory.topic.id}/summary",
-        headers={"Authorization": teacher_bearer},
-        params={"version": 2},
-    )
-    published = auth_client.post(
-        f"/api/v1/topics/{memory.topic.id}/summary/publish",
-        headers={"Authorization": teacher_bearer},
+    assert review("The first release.")["version"] == 1
+    assert read()["published_versions"] == []
+    assert publish().json()["version"] == 1
+
+    # A published version is never changed; the next edit starts a new draft.
+    assert edit("Draft after publishing.")["version"] == 2
+    assert edit("Another draft.")["version"] == 2
+    body = read()
+    assert body["published_version"] == 1
+    assert body["published_versions"] == [1]
+    assert read(version=1)["summary"]["overview"] == "The first release."
+
+    assert review("The second release.")["version"] == 2
+    assert publish().json()["version"] == 2
+    assert read()["published_versions"] == [2, 1]
+    assert read(version=1)["summary"]["summary_status"] == "withdrawn"
+    assert (
+        auth_client.get(url, headers=headers, params={"version": 9}).status_code == 404
     )
 
-    assert changed.json()["version"] == 4
-    assert changed.json()["summary_status"] == "reviewed"
-    assert superseded.status_code == 200
-    assert superseded.json()["summary"]["summary_status"] == "withdrawn"
-    assert superseded.json()["summary"]["overview"] == "The second draft."
-    assert published.status_code == 200
+    # Publishing the same content again after a withdrawal is the same version.
+    assert auth_client.post(url + "/withdraw", headers=headers).status_code == 200
+    assert read()["published_versions"] == [2, 1]
+    assert review("The second release.")["version"] == 2
+    assert publish().json()["version"] == 2
+    assert auth_client.post(url + "/withdraw", headers=headers).status_code == 200
+    assert edit("The second release.")["version"] == 2
+    assert edit("Changed after withdrawing.")["version"] == 3
+    assert read(version=2)["summary"]["overview"] == "The second release."
+    assert read()["published_versions"] == [2, 1]
+
+
+def test_rows_stored_before_the_rule_keep_their_numbers(
+    auth_client: TestClient,
+    store: FakeStore,
+    course_route_db: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Version 1 is published; 2 to 4 are drafts the old rule numbered."""
+    teacher_bearer, teacher = _login(auth_client, store, "teacher1", UserRole.TEACHER)
+    memory = _Memory()
+    memory.topic.stage = "summary"
+    memory.instructor_id = teacher.id
+    public = {"overview": "Version 1"}
+    for version in range(1, 5):
+        memory.versions[version] = SimpleNamespace(
+            id=uuid4(),
+            topic_id=memory.topic.id,
+            version=version,
+            body={
+                "status": "published" if version == 1 else "draft",
+                "overview": f"Version {version}",
+                "viewpoint_summary": "Text",
+                "denominator": 0,
+                "groups": [],
+                "ungrouped_report_ids": [],
+                "published": public,
+                "published_version": 1,
+            },
+        )
+    _install(monkeypatch, course_route_db, memory)
+    url = f"/api/v1/topics/{memory.topic.id}/summary"
+    headers = {"Authorization": teacher_bearer}
+    payload = {"overview": "Ready", "viewpoint_summary": "Text"}
+
+    before = auth_client.get(url, headers=headers).json()
+    reviewed = auth_client.post(url + "/review", headers=headers, json=payload)
+    published = auth_client.post(url + "/publish", headers=headers)
+    after = auth_client.get(url, headers=headers).json()
+
+    assert before["published_versions"] == [1]
+    assert reviewed.json()["version"] == 4
     assert published.json()["version"] == 4
-    assert published.json()["summary_status"] == "published"
+    assert after["published_versions"] == [4, 1]
 
 
 def test_privacy_and_result_routes_are_gone(auth_client: TestClient) -> None:

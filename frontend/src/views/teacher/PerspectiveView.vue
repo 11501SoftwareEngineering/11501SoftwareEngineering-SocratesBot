@@ -367,7 +367,6 @@ const closeDescription = computed(() =>
           v-if="showDiscussion"
           class="lg:sticky lg:top-4"
           :topic-id="topicId"
-          :version="summary.data.value?.summary?.version ?? null"
           :preparing="preparing"
           :failed="prepareFailed"
           :regrouping="generate.isPending.value"

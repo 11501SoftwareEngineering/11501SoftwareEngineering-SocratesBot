@@ -63,6 +63,7 @@ class SummaryTextRequest(BaseModel):
                     "example": {
                         "topic_status": "conversation",
                         "published_version": None,
+                        "published_versions": [],
                         "summary": None,
                         "preparation_status": "pending",
                     }
@@ -97,7 +98,8 @@ async def start_summary(
     HTTP error on this POST. Existing published content remains available.
     The body is optional: ``guidance`` asks the model to regroup the latest
     draft the teacher's way (usually a ``regroup_instruction`` from
-    POST /summary/discuss). The new version carries it as ``teacher_guidance``.
+    POST /summary/discuss). The new draft carries it as ``teacher_guidance``.
+    The result replaces an unpublished draft; a published version is kept.
     """
     return await summary_service.start_summary(
         db,

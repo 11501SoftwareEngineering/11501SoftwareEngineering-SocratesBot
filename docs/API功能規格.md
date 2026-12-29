@@ -564,7 +564,8 @@ version: 0.2
 - 呼叫方式: GET /topics/{topicId}/summary
 - 授權: 全域 teacher 且具課程 instructor 身分；目前未開放一般 TA
 - 輸入資料: query `version`（可省略；有帶時須為大於等於 1 的整數）
-- 成功回應: `topic_status`, `published_version`（學生目前看到的版本號，沒有則 null）, `summary`（沒帶 `version` 時為最新一版，題目尚未進入 `summary` 時為 null；有帶時為該版），結構為
+- 成功回應: `topic_status`, `published_version`（學生目前看到的版本號，沒有則 null）, `published_versions`（發布過的所有版本號，由新到舊，包含已撤回或被新版取代的）, `summary`（沒帶 `version` 時為最新一版，題目尚未進入 `summary` 時為 null；有帶時為該版），結構為
+    - 發布才算一版：還沒發布的草稿只有一份，重新產生、重新分組或修改文字都直接取代它，`version` 是它發布後會成為的版本號；發布過的版本不會再被改，之後的修改會開始下一版的草稿
     - `summary_id`, `version`, `summary_status`（`draft` / `reviewed` / `published` / `withdrawn`）, `overview`, `viewpoint_summary`, `denominator`
     - `groups`[`group_id`, `name`, `conditions`, `count`, `percentage`, `report_ids`]
     - `ungrouped_report_ids`
@@ -576,10 +577,10 @@ version: 0.2
     - 指定的版本不存在 (404)
 
 ### 產生摘要草稿
-- 功能說明: 以 `ready` 報告動態分群產生新摘要草稿，成功時存成新的一版，不自動發布，不影響學生已看到的版本。必須所有現有對話已結束，且每個可產生報告的對話最新報告均為 ready；成功儲存摘要後才把 topic_status 轉為 summary，不再關閉未結束的學生對話
+- 功能說明: 以 `ready` 報告動態分群產生新摘要草稿，成功時取代還沒發布的草稿（最新一版已發布過時，開始下一版的草稿），不自動發布，不影響學生已看到的版本。必須所有現有對話已結束，且每個可產生報告的對話最新報告均為 ready；成功儲存摘要後才把 topic_status 轉為 summary，不再關閉未結束的學生對話
 - 呼叫方式: POST /topics/{topicId}/summary
 - 授權: 全域 teacher 且具課程 instructor 身分；目前未開放一般 TA
-- 輸入資料: body 可省略。可帶 `guidance`（老師的分類意見，1–2000 字，不可空白）：模型會收到這段意見和最新一版的分組（以暫時代號表示），用同一批報告重新分組。老師的意見優先：與報告內容有落差時仍照做，並在 limitations 註明分組依老師要求；這段規則（`class_summary_guidance` prompt）只在帶 `guidance` 時附加，不帶時使用原本的 `class_summary` prompt，行為與先前相同。產生的新版本帶 `teacher_guidance`
+- 輸入資料: body 可省略。可帶 `guidance`（老師的分類意見，1–2000 字，不可空白）：模型會收到這段意見和最新一版的分組（以暫時代號表示），用同一批報告重新分組。老師的意見優先：與報告內容有落差時仍照做，並在 limitations 註明分組依老師要求；這段規則（`class_summary_guidance` prompt）只在帶 `guidance` 時附加，不帶時使用原本的 `class_summary` prompt，行為與先前相同。產生的草稿帶 `teacher_guidance`
 - 成功回應: HTTP 200，`topic_status` 保留目前階段、`published_version`、`summary=null`、`preparation_status=pending`。背景生成；以 GET 同一路徑輪詢 pending/processing/ready/failed。ready 才存入 draft 並切換 summary 階段；失敗不撤回既有發布版本
 - 錯誤:
     - 無權限 (403)
@@ -605,7 +606,7 @@ version: 0.2
     - 模型輸出無效 (502)、忙碌或無法使用 (503)、逾時 (504)
 
 ### 修訂摘要草稿
-- 功能說明: 以畫面上的文字修訂最新一版。文字有變才存成下一版；文字沒變則版本號不變。狀態回到 `draft`，已發布給學生的快照不變
+- 功能說明: 以畫面上的文字修訂最新一版。還沒發布的草稿直接取代，版本號不變；最新一版已發布過且文字有變時，存成下一版的草稿。狀態回到 `draft`，已發布給學生的快照不變
 - 呼叫方式: PATCH /topics/{topicId}/summary
 - 授權: 全域 teacher 且具課程 instructor 身分；目前未開放一般 TA
 - 輸入資料: `overview`, `viewpoint_summary`（不可空白）
@@ -616,7 +617,7 @@ version: 0.2
     - 查無此摘要 (404)
 
 ### 標記摘要審閱完成
-- 功能說明: 以畫面上的文字標記審閱完成。與最新一版不同時，先存成下一版再標 `reviewed`；沒有變動就只改狀態，版本號不變。若已有別的 `reviewed` 版本，那個版本改為 `withdrawn`
+- 功能說明: 以畫面上的文字標記審閱完成。文字有變時，先依「修訂摘要草稿」的規則儲存再標 `reviewed`；沒有變動就只改狀態。若已有別的 `reviewed` 版本，那個版本改為 `withdrawn`
 - 呼叫方式: POST /topics/{topicId}/summary/review
 - 授權: 老師
 - 輸入資料: `overview`, `viewpoint_summary`（不可空白）
@@ -627,7 +628,7 @@ version: 0.2
     - 查無此摘要 (404)
 
 ### 發布摘要
-- 功能說明: 老師發布最新一版，且該版必須是 `reviewed`。不帶版本號，也不接收畫面上的文字。已有較新的未審閱版本時拒絕發布。前一個 `published` 版本改為 `withdrawn`
+- 功能說明: 老師發布最新一版，且該版必須是 `reviewed`。不帶版本號，也不接收畫面上的文字。已有較新的未審閱版本時拒絕發布。前一個 `published` 版本改為 `withdrawn`。撤回後內容沒變就再次發布，仍是同一版
 - 呼叫方式: POST /topics/{topicId}/summary/publish
 - 授權: 老師
 - 輸入資料: 無
