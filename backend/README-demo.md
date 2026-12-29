@@ -27,7 +27,7 @@ uv sync --locked --no-build --python 3.13
 
 雙擊 backend/restore-demo.cmd，看到 Demo ready. 即完成。也可以在 backend 目錄執行 .\restore-demo.cmd。
 
-依專案 README 啟動後端和前端。用以下開發帳號登入，確認「蘇格拉底探究課堂 Demo」裡有兩題。
+依專案 README 啟動前後端。確認「校園議題」2 題、「道德與標準」3 題、「AI 與社會」3 題。後兩個課名為暫名，八欄依截圖補寫，正式展示前請核對原始設定。使用專案自動生成的邀請碼，原課程成員與對話不會複製。
 
 | 身分 | 帳號 | 新建帳號的預設密碼 |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ uv sync --locked --no-build --python 3.13
 
 ## 3. 換成正式題目
 
-清單預放「電車難題與選擇責任」和「生成式 AI 與作業公平」兩個範例。請在首次匯入前編輯 demo_topics.json，以 UTF-8 儲存。每題使用唯一且固定的 id，完整填寫 setup 的八欄。年齡層為 13-15、16-18 或 university_plus，回合上限為 5、10 或 15。活動語言固定為繁體中文。
+編輯 demo_topics.json，使用 UTF-8。courses 內每門課有唯一且固定的 id、course、description、topics。每題在所屬課程內使用唯一 id，填完 setup 八欄。活動語言為繁體中文，年齡層 16-18，回合上限 10 或 15。
 
 在 backend 目錄先檢查清單，這一步只讀取檔案：
 
@@ -46,8 +46,8 @@ uv sync --locked --no-build --python 3.13
 .\.venv\Scripts\python.exe -X utf8 -m scripts.demo_backup demo_topics.json --check
 ```
 
-重跑時會跳過已發布的同 id 活動。要加入新版題目，請使用新的 id。課程使用固定識別碼，首次建立後請維持課程名稱。每題分別發布，若中途失敗，修正後可重跑。這份清單只還原專用課程及活動設定，原課程的對話、報告與金鑰需另外處理。
+重跑會跳過相同 ID 的已發布活動。要加入新版題目請使用新的 id。首次建立後請維持課程名稱。每題分別發布，可修正後重跑。舊版單一示範課程會獨立保留。
 
 ## 4. 已驗證範圍
 
-在獨立 Docker PostgreSQL 18 與 Redis 8 上，兩次還原均成功，第二次沒有重複建立。FastAPI 登入、師生查閱兩題、學生建立對話及讀取開場均通過。瀏覽器操作和真實模型回覆尚待現場驗證。
+在獨立 Docker PostgreSQL 18 與 Redis 8 上重跑兩次，確認三門課與八題沒有重複。透過 FastAPI 驗證師生登入、三門課的題目與回合設定、學生建立八個對話及開場內容。尚未驗證瀏覽器及真實 AI 回覆。
