@@ -761,6 +761,10 @@ INQUIRY_PUBLISH_RESPONSES: dict[int | str, dict[str, Any]] = {
             ],
         },
     ),
+    503: json_detail_example(
+        "No key of the course creator can be read",
+        "Teacher API key cannot be read",
+    ),
 }
 
 
@@ -881,13 +885,16 @@ DIALOGUE_END_RESPONSES = {
         },
     ),
 }
-REPORT_START_RESPONSES = {
-    **DIALOGUE_READ_RESPONSES,
-    409: json_detail_example(
-        "Only completed or ended dialogues can produce a report",
-        "Dialogue is not report-eligible",
-    ),
-}
+# Translating an opening or a report needs the course creator's key.
+DIALOGUE_HISTORY_RESPONSES = {**DIALOGUE_READ_RESPONSES, 409: _NO_TEACHER_KEY}
+_REPORT_CONFLICT = json_detail_examples(
+    "Dialogue cannot produce a report, or the report cannot be translated",
+    {
+        "not_eligible": "Dialogue is not report-eligible",
+        "no_teacher_key": "Teacher API key is not configured",
+    },
+)
+REPORT_START_RESPONSES = {**DIALOGUE_READ_RESPONSES, 409: _REPORT_CONFLICT}
 REPORT_READ_RESPONSES = {
     **REPORT_START_RESPONSES,
     404: json_detail_examples(
@@ -897,6 +904,7 @@ REPORT_READ_RESPONSES = {
 }
 TEACHING_REPORT_READ_RESPONSES = {
     **_ACTIVE_RESPONSES,
+    409: _NO_TEACHER_KEY,
     403: json_detail_examples(
         "Teacher access denied",
         {
@@ -913,7 +921,10 @@ TEACHING_REPORT_RETRY_RESPONSES = {
         "Topic or matching session missing",
         {"topic": "Topic not found", "session": "Session not found"},
     ),
-    409: REPORT_START_RESPONSES[409],
+    409: json_detail_example(
+        "Only completed or ended dialogues can produce a report",
+        "Dialogue is not report-eligible",
+    ),
 }
 
 # Stage1 now distinguishes semantic rejection (string detail) from request

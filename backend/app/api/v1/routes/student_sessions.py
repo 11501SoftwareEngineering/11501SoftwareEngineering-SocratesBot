@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import ActiveUser, get_db
 from app.api.openapi_responses import (
     DIALOGUE_END_RESPONSES,
+    DIALOGUE_HISTORY_RESPONSES,
     DIALOGUE_READ_RESPONSES,
     DIALOGUE_STREAM_RESPONSES,
     LOOKUP_ASK_RESPONSES,
@@ -35,7 +36,7 @@ _SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
     "/sessions/{sessionId}/messages",
     response_model=DialogueHistoryResponse,
     responses={
-        **DIALOGUE_READ_RESPONSES,
+        **DIALOGUE_HISTORY_RESPONSES,
         502: {"description": "Opening translation failed"},
         503: {"description": "Opening translation temporarily unavailable"},
     },
