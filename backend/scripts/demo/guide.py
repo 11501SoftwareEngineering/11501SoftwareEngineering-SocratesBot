@@ -24,7 +24,14 @@ _INTRO = f"""# PR 展示
 
 ## 開始
 
-在 repo 根目錄執行：
+以下指令都在 repo 根目錄執行。第一次使用時先建立設定檔。`.env.example` 是正式環境的值，第二行會換成 `# dev:` 註解裡的開發用值。已經有 `backend/.env` 就跳過：
+
+```bash
+cp backend/.env.example backend/.env
+perl -0pi -e 's/^# dev: (\\w+)=(.*)\\n\\1=.*$/$1=$2/mg' backend/.env
+```
+
+啟動：
 
 ```bash
 make -C backend db-dev                 # 啟動資料庫和 Redis

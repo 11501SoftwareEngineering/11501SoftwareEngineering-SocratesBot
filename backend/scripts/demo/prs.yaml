@@ -313,7 +313,7 @@ prs:
     title: "feat(backend): add class summary review and publish (#186, #187, #188, #189, #190)"
     account: "demo-teacher"
     page: "/teacher/courses/{course}/topics/{draft}"
-    steps: "摘要是草稿。勾選確認後可以發布，發布後可以撤回。"
+    steps: "摘要是草稿。按「發布摘要」，在視窗裡確認後學生就看得到，之後可以按「撤回發布」收回。"
     checks:
       - {get: "/topics/{draft}/summary", status: 200, has: ["\"summary_status\": \"draft\""]}
       - {get: "/topics/{published}/summary/published", as: "demo-s01", status: 200, has: ["公開標準的 AI"], lacks: ["report_ids"]}
@@ -342,11 +342,11 @@ prs:
   - pr: 213
     title: "feat(backend): save the visible inquiry and each summary version (#212)"
     account: "demo-teacher"
-    page: "/teacher/courses/{course}/topics/{draft}"
-    steps: "這份摘要有兩個版本，畫面顯示最新的 Ver. 2。"
+    page: "/teacher/courses/{course}/topics/{published}"
+    steps: "每次發布的摘要都會保留成一個版本。在版本選單選「Ver. 01」，可以看到第一次發布的內容。"
     checks:
-      - {get: "/topics/{draft}/summary?version=1", status: 200, has: ["分成三種立場"]}
-      - {get: "/topics/{draft}/summary", status: 200, has: ["\"version\": 2"]}
+      - {get: "/topics/{published}/summary?version=1", status: 200, has: ["多數同學認為"]}
+      - {get: "/topics/{published}/summary?version=2", status: 200, has: ["學生要能申訴"]}
   - pr: 216
     title: "feat(backend): add admin reset teacher password API"
     account: "dev-admin"
@@ -587,7 +587,7 @@ prs:
     page: "/teacher/courses/{course}"
     steps: "「作文分數由誰決定」顯示「摘要已發布」，「校園臉部辨識點名」顯示「整理摘要中」。"
     checks:
-      - {get: "/topics/{published}/summary/published", status: 200, has: ["多數同學認為"]}
+      - {get: "/topics/{published}/summary/published", status: 200, has: ["公開標準的 AI"]}
       - {get: "/topics/{draft}/summary/published", status: 200, has: ["\"summary\": null"]}
   - pr: 301
     title: "chore(frontend): 頁尾只顯示「問導魷」"
@@ -737,7 +737,7 @@ prs:
     title: "feat(ai): regroup class summary through teacher-AI discussion (#307)"
     account: "demo-teacher"
     page: "/teacher/courses/{course}/topics/{draft}"
-    steps: "Ver. 2 顯示它依照老師的哪一句意見重新分類。旁邊的「與 AI 討論分類」要設定 AI 才能回覆。"
+    steps: "草稿上方顯示它依照老師的哪一句意見重新分類。旁邊的「與 AI 討論分類」要設定 AI 才能回覆。"
     checks:
       - {get: "/topics/{draft}/summary", status: 200, has: ["合併成一組", "有條件贊成"]}
   - pr: 351
@@ -1078,6 +1078,77 @@ prs:
   - pr: 475
     title: "fix(devops): accept Cloudflare challenges when Deploy Workers checks a URL"
     none: "只修正部署 Cloudflare Workers 的檢查。"
+  - pr: 476
+    title: "feat(backend): add one-click restore for three demo courses and eight activities"
+    account: "dev-teacher"
+    page: "/teacher/courses"
+    steps: "在 backend/ 執行 uv run --locked python -m scripts.demo_backup，不需要 API key。重新整理後會多出「校園議題」「道德與標準」「AI 與社會」三門課，共八個已發布的活動。"
+  - pr: 477
+    title: "fix(frontend): render AI markdown in activity setup and summaries"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{setup}/setup"
+    steps: "「背景資訊」的粗體和清單直接顯示成格式，不會出現星號。按「純文字編輯」可以看到原本的 Markdown。全班摘要的草稿也一樣。"
+    checks:
+      - {get: "/topics/{setup}/setup", status: 200, has: ["**需要接手**"]}
+      - {get: "/topics/{draft}/summary", status: 200, has: ["**一位同學反對**"]}
+  - pr: 478
+    title: "ci(dependabot): update Docker images and the edge router packages"
+    none: "只有 Dependabot 的設定。"
+  - pr: 479
+    title: "fix: stop ignoring icons folders on macOS"
+    none: "只修正 .gitignore。"
+  - pr: 480
+    title: "fix(frontend): drop the check mark from the unchecked checkbox icon"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}"
+    steps: "在「成員管理」按王小明的移除按鈕。視窗裡「同時加入黑名單」還沒勾選時是空的方框，勾選後才有勾。看完按「取消」。"
+  - pr: 481
+    title: "feat(devops): store the monitoring data of both VMs on each of them"
+    none: "正式環境兩台主機的監控資料儲存，本機沒有兩台主機可以展示。"
+  - pr: 486
+    title: "fix(ai): expand class discussion overviews and separate summary sections"
+    account: "demo-s01"
+    page: "/student/courses/{course}/sessions/{r_done}/result/summary"
+    steps: "全班摘要的說明比較完整，並分成「觀點總結」、各組的「共同理由」、「尚待追問」和「不足與限制」。"
+    checks:
+      - {get: "/topics/{published}/summary/published", status: 200, has: ["viewpoint_summary", "discussion_questions", "limitations"]}
+  - pr: 487
+    title: "fix(ci): make Bubblewrap accept the runner's Android SDK"
+    none: "只修正打包 Android 安裝檔的 CI。"
+  - pr: 488
+    title: "feat(summary): count a class summary version only when it is published"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{draft}"
+    steps: "還沒發布的摘要只顯示「草稿」，沒有版本編號。按「發布摘要」，視窗會說明發布後成為 Ver. 01。"
+    checks:
+      - {get: "/topics/{draft}/summary", status: 200, has: ["\"published_versions\": []"]}
+      - {get: "/topics/{published}/summary", as: "demo-teacher", status: 200, has: ["\"published_version\": 2"]}
+  - pr: 489
+    title: "feat(frontend): show progress while the AI rewrites a class summary"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{draft}"
+    needs: ["ai"]
+    steps: "在「與 AI 討論分類」說明想要的分組，再按「依此重新分類」。AI 重寫摘要時會顯示進度。"
+  - pr: 490
+    title: "feat(frontend): make a published class summary read-only until Edit is pressed"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{published}"
+    steps: "已發布的摘要只能看。按「編輯」後才會出現輸入框，學生在重新發布前看到的還是 Ver. 02。"
+  - pr: 491
+    title: "feat(frontend): let teachers view earlier published class summaries"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{published}"
+    steps: "打開「已發布」旁邊的版本選單，可以在草稿、學生看到的 Ver. 02 和之前的 Ver. 01 之間切換。Ver. 01 只有兩個觀點群組。"
+    checks:
+      - {get: "/topics/{published}/summary?version=1", status: 200, has: ["多數同學認為"], lacks: ["學生要能申訴"]}
+  - pr: 492
+    title: "feat(frontend): let teachers hide the AI discussion"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{draft}"
+    steps: "按「與 AI 討論分類」右上角的關閉按鈕，摘要會變寬。按「AI 討論」可以再打開。"
+  - pr: 494
+    title: "feat(backend): allow demo_backup script to import demo courses on production"
+    steps: "在 backend/ 執行 APP_ENV=test uv run --locked python -m scripts.demo_backup，模擬開發以外的環境。因為沒有加 --allow-production 和 --teacher，會拒絕執行，不會寫入資料。"
 
 # Dependabot 的套件更新：只有版本號改變，沒有可以展示的功能。
 dependabot:
@@ -1146,3 +1217,5 @@ dependabot:
   444: "build(deps-dev): bump the frontend-development group across 1 directory with 22 updates"
   473: "build(deps): bump vue-i18n from 11.5.2 to 11.5.3 in /frontend in the frontend-production group"
   474: "build(deps-dev): bump the frontend-development group across 1 directory with 5 updates"
+  483: "build(deps): bump the compose-images group across 3 directories with 7 updates"
+  485: "build(deps): bump @lucide/vue from 1.94.0 to 1.95.0 in /frontend in the frontend-production group across 1 directory"

@@ -48,7 +48,7 @@ from app.services.report_adapter import (
 )
 from app.services.report_text import validate_report
 from app.services.report_translation import text_slots
-from app.services.summary_text import public_summary
+from app.services.summary_text import public_summary, summary_sections
 from app.services.teacher_ai_settings import mask_api_key
 from scripts.seed import demo_catalog as c
 from scripts.seed.catalog import SHARED_PASSWORD
@@ -583,15 +583,19 @@ def report_cache_key(body: dict, source: dict, language: str) -> str:
 # --- 全班摘要 ---
 
 
-def _group(label: str, description: str, members: list[int], arguments) -> dict:
+def _group(
+    label: str, description: str, members: list[int], arguments, differences=()
+) -> dict:
     return {
         "label": label,
         "description": description,
         "reportIds": [f"report_{number}" for number in members],
-        "commonReasons": [arguments[number - 1].reason for number in members],
+        "commonReasons": list(
+            dict.fromkeys(arguments[number - 1].reason for number in members)
+        ),
         "values": [],
         "assumptions": [],
-        "internalDifferences": [],
+        "internalDifferences": list(differences),
     }
 
 
@@ -602,15 +606,19 @@ async def _summary_version(
     version: int,
     reports: list[ReportAttempt],
     overview: str,
+    viewpoint: str,
     groups: list[dict],
     created: datetime,
     guidance: str | None = None,
-    published: bool = False,
-) -> None:
+    publish: bool = False,
+    previous: ClassSummaryVersion | None = None,
+) -> ClassSummaryVersion:
+    """Add a version. The newest row also carries what students can read."""
     raw = {
         "overview": overview,
+        "viewpointSummary": viewpoint,
         "groups": groups,
-        "discussionQuestions": ["哪一個理由最能說服跟你立場不同的人？"],
+        "discussionQuestions": list(c.DISCUSSION_QUESTIONS[topic.id]),
         "limitations": [],
     }
     central = [from_native(str(row.id), row.generation_meta or {}) for row in reports]
@@ -634,24 +642,33 @@ async def _summary_version(
             updated_at=created,
         )
     )
-    db.add(
-        ClassSummaryVersion(
-            topic_id=topic.id,
-            version=version,
-            body={
-                **draft,
-                "status": "published" if published else "draft",
-                "published": public_summary(draft) if published else None,
-                "published_version": version if published else None,
-            },
-        )
-    )
+    shown = previous.body if previous else {}
+    body = {
+        **draft,
+        "status": "draft",
+        "published": shown.get("published"),
+        "published_version": shown.get("published_version"),
+        "ever_published": False,
+    }
+    if publish:
+        body |= {
+            "status": "published",
+            "published": public_summary({**draft, **summary_sections(draft)}),
+            "published_version": version,
+            "ever_published": True,
+        }
+        if previous:
+            previous.body = {**previous.body, "status": "withdrawn"}
+    row = ClassSummaryVersion(topic_id=topic.id, version=version, body=body)
+    db.add(row)
+    await db.flush()
+    return row
 
 
 async def _draft_summary(
     db: AsyncSession, users: dict[str, User], topic: Topic, now: datetime
 ) -> None:
-    """Two draft versions; the second follows the teacher's regrouping request."""
+    """One draft, regrouped the way the teacher asked for."""
     accounts = (c.STUDENT_1, c.STUDENT_2, c.STUDENT_3)
     reports = []
     for index, (account, argument) in enumerate(
@@ -684,23 +701,17 @@ async def _draft_summary(
         topic=topic,
         version=1,
         reports=reports,
-        overview="全班對臉部辨識點名分成三種立場，都談到方便不能是唯一的理由。",
+        overview=c.ATTENDANCE_OVERVIEW,
+        viewpoint=c.ATTENDANCE_VIEWPOINT,
         groups=[
             _group("反對蒐集", "臉部資料外洩後無法復原。", [1], arguments),
-            _group("同意才能用", "拒絕不能有代價。", [2], arguments),
-            _group("限縮範圍", "只用在有必要的場合。", [3], arguments),
-        ],
-        created=now - timedelta(days=5),
-    )
-    await _summary_version(
-        db,
-        topic=topic,
-        version=2,
-        reports=reports,
-        overview="依老師的意見重新分組：一組反對蒐集，另一組在有條件時贊成。",
-        groups=[
-            _group("反對蒐集", "臉部資料外洩後無法復原。", [1], arguments),
-            _group("有條件贊成", "一人看重同意，一人看重必要性。", [2, 3], arguments),
+            _group(
+                "有條件贊成",
+                "一人看重同意，一人看重必要性。",
+                [2, 3],
+                arguments,
+                differences=["一人認為拒絕不能有代價，一人認為大考才需要用。"],
+            ),
         ],
         created=now - timedelta(days=4),
         guidance=c.SUMMARY_GUIDANCE,
@@ -710,7 +721,7 @@ async def _draft_summary(
 async def _published_summary(
     db: AsyncSession, users: dict[str, User], topic: Topic, now: datetime
 ) -> None:
-    """A published summary over every way a dialogue can end."""
+    """Two published versions and a draft, over every way a dialogue can end."""
     plans = (
         (c.SESSION_COMPLETED, c.STUDENT_1, c.ESSAY_TEACHER_DECIDES, 4, "goal_reached"),
         (
@@ -758,21 +769,29 @@ async def _published_summary(
     arguments = [
         plan[2] or c.ESSAY_TEACHER_DECIDES for plan in plans
     ]  # The unanswered dialogue is never grouped.
-    await _summary_version(
-        db,
-        topic=topic,
-        version=1,
-        reports=reports,
-        overview="多數同學認為 AI 可以協助評分，但分數要有人負責解釋。",
-        groups=[
-            _group("老師負責解釋", "AI 先看，老師決定並說明理由。", [1, 2], arguments),
-            _group(
-                "公開標準的 AI", "標準公開並定期檢查，就能讓 AI 評分。", [4], arguments
-            ),
-        ],
-        created=now - timedelta(days=8),
-        published=True,
+    teacher = _group("老師負責解釋", "AI 先看，老師決定並說明理由。", [1, 2], arguments)
+    appeal = _group("學生要能申訴", "重點是有機會討論分數。", [3], arguments)
+    criteria = _group(
+        "公開標準的 AI", "標準公開並定期檢查，就能讓 AI 評分。", [4], arguments
     )
+    previous = None
+    for version, overview, viewpoint, groups, publish in (
+        (1, c.ESSAY_OVERVIEW_1, c.ESSAY_VIEWPOINT_1, [teacher, criteria], True),
+        (2, c.ESSAY_OVERVIEW_2, c.ESSAY_VIEWPOINT, [teacher, appeal, criteria], True),
+        (3, c.ESSAY_OVERVIEW_3, c.ESSAY_VIEWPOINT, [teacher, appeal, criteria], False),
+    ):
+        previous = await _summary_version(
+            db,
+            topic=topic,
+            version=version,
+            reports=reports,
+            overview=overview,
+            viewpoint=viewpoint,
+            groups=groups,
+            created=now - timedelta(days=9 - version),
+            publish=publish,
+            previous=previous,
+        )
 
 
 # --- AI 用量 ---

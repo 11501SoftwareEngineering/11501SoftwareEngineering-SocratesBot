@@ -6,7 +6,14 @@
 
 ## 開始
 
-在 repo 根目錄執行：
+以下指令都在 repo 根目錄執行。第一次使用時先建立設定檔。`.env.example` 是正式環境的值，第二行會換成 `# dev:` 註解裡的開發用值。已經有 `backend/.env` 就跳過：
+
+```bash
+cp backend/.env.example backend/.env
+perl -0pi -e 's/^# dev: (\w+)=(.*)\n\1=.*$/$1=$2/mg' backend/.env
+```
+
+啟動：
 
 ```bash
 make -C backend db-dev                 # 啟動資料庫和 Redis
@@ -55,7 +62,66 @@ make -C backend demo RESET=1           # 展示完把資料還原
 
 示範課程「人工智慧與社會（Demo）」的課程代碼是 `DEMAAA22`。
 
-## 可以展示的 PR（140 個）
+## 可以展示的 PR（150 個）
+
+### [PR 494](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/494) feat(backend): allow demo_backup script to import demo courses on production
+
+- 步驟：在 backend/ 執行 APP_ENV=test uv run --locked python -m scripts.demo_backup，模擬開發以外的環境。因為沒有加 --allow-production 和 --teacher，會拒絕執行，不會寫入資料。
+
+### [PR 492](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/492) feat(frontend): let teachers hide the AI discussion
+
+- 帳號：`demo-teacher`
+- 網址：<http://localhost:5173/teacher/courses/00000000-0000-4000-8000-0000000d0001/topics/00000000-0000-4000-8000-0000000d0013>
+- 步驟：按「與 AI 討論分類」右上角的關閉按鈕，摘要會變寬。按「AI 討論」可以再打開。
+
+### [PR 491](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/491) feat(frontend): let teachers view earlier published class summaries
+
+- 帳號：`demo-teacher`
+- 網址：<http://localhost:5173/teacher/courses/00000000-0000-4000-8000-0000000d0001/topics/00000000-0000-4000-8000-0000000d0014>
+- 步驟：打開「已發布」旁邊的版本選單，可以在草稿、學生看到的 Ver. 02 和之前的 Ver. 01 之間切換。Ver. 01 只有兩個觀點群組。
+
+### [PR 490](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/490) feat(frontend): make a published class summary read-only until Edit is pressed
+
+- 帳號：`demo-teacher`
+- 網址：<http://localhost:5173/teacher/courses/00000000-0000-4000-8000-0000000d0001/topics/00000000-0000-4000-8000-0000000d0014>
+- 步驟：已發布的摘要只能看。按「編輯」後才會出現輸入框，學生在重新發布前看到的還是 Ver. 02。
+
+### [PR 489](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/489) feat(frontend): show progress while the AI rewrites a class summary
+
+- 帳號：`demo-teacher`
+- 網址：<http://localhost:5173/teacher/courses/00000000-0000-4000-8000-0000000d0001/topics/00000000-0000-4000-8000-0000000d0013>
+- 還需要：有效的 OpenRouter API key（課程老師在「AI 用量與金鑰」頁加入）
+- 步驟：在「與 AI 討論分類」說明想要的分組，再按「依此重新分類」。AI 重寫摘要時會顯示進度。
+
+### [PR 488](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/488) feat(summary): count a class summary version only when it is published
+
+- 帳號：`demo-teacher`
+- 網址：<http://localhost:5173/teacher/courses/00000000-0000-4000-8000-0000000d0001/topics/00000000-0000-4000-8000-0000000d0013>
+- 步驟：還沒發布的摘要只顯示「草稿」，沒有版本編號。按「發布摘要」，視窗會說明發布後成為 Ver. 01。
+
+### [PR 486](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/486) fix(ai): expand class discussion overviews and separate summary sections
+
+- 帳號：`demo-s01`
+- 網址：<http://localhost:5173/student/courses/00000000-0000-4000-8000-0000000d0001/sessions/00000000-0000-4000-8000-0000000d0121/result/summary>
+- 步驟：全班摘要的說明比較完整，並分成「觀點總結」、各組的「共同理由」、「尚待追問」和「不足與限制」。
+
+### [PR 480](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/480) fix(frontend): drop the check mark from the unchecked checkbox icon
+
+- 帳號：`demo-teacher`
+- 網址：<http://localhost:5173/teacher/courses/00000000-0000-4000-8000-0000000d0001>
+- 步驟：在「成員管理」按王小明的移除按鈕。視窗裡「同時加入黑名單」還沒勾選時是空的方框，勾選後才有勾。看完按「取消」。
+
+### [PR 477](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/477) fix(frontend): render AI markdown in activity setup and summaries
+
+- 帳號：`demo-teacher`
+- 網址：<http://localhost:5173/teacher/courses/00000000-0000-4000-8000-0000000d0001/topics/00000000-0000-4000-8000-0000000d0011/setup>
+- 步驟：「背景資訊」的粗體和清單直接顯示成格式，不會出現星號。按「純文字編輯」可以看到原本的 Markdown。全班摘要的草稿也一樣。
+
+### [PR 476](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/476) feat(backend): add one-click restore for three demo courses and eight activities
+
+- 帳號：`dev-teacher`
+- 網址：<http://localhost:5173/teacher/courses>
+- 步驟：在 backend/ 執行 uv run --locked python -m scripts.demo_backup，不需要 API key。重新整理後會多出「校園議題」「道德與標準」「AI 與社會」三門課，共八個已發布的活動。
 
 ### [PR 470](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/470) feat(ai): stop paying for teachers with the system key
 
@@ -314,7 +380,7 @@ make -C backend demo RESET=1           # 展示完把資料還原
 
 - 帳號：`demo-teacher`
 - 網址：<http://localhost:5173/teacher/courses/00000000-0000-4000-8000-0000000d0001/topics/00000000-0000-4000-8000-0000000d0013>
-- 步驟：Ver. 2 顯示它依照老師的哪一句意見重新分類。旁邊的「與 AI 討論分類」要設定 AI 才能回覆。
+- 步驟：草稿上方顯示它依照老師的哪一句意見重新分類。旁邊的「與 AI 討論分類」要設定 AI 才能回覆。
 
 ### [PR 343](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/343) style(frontend): 手機版縮小標題字級、小圖示按鈕加大可點範圍
 
@@ -645,8 +711,8 @@ make -C backend demo RESET=1           # 展示完把資料還原
 ### [PR 213](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/213) feat(backend): save the visible inquiry and each summary version (#212)
 
 - 帳號：`demo-teacher`
-- 網址：<http://localhost:5173/teacher/courses/00000000-0000-4000-8000-0000000d0001/topics/00000000-0000-4000-8000-0000000d0013>
-- 步驟：這份摘要有兩個版本，畫面顯示最新的 Ver. 2。
+- 網址：<http://localhost:5173/teacher/courses/00000000-0000-4000-8000-0000000d0001/topics/00000000-0000-4000-8000-0000000d0014>
+- 步驟：每次發布的摘要都會保留成一個版本。在版本選單選「Ver. 01」，可以看到第一次發布的內容。
 
 ### [PR 210](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/210) feat(backend): course member list with role filter
 
@@ -670,7 +736,7 @@ make -C backend demo RESET=1           # 展示完把資料還原
 
 - 帳號：`demo-teacher`
 - 網址：<http://localhost:5173/teacher/courses/00000000-0000-4000-8000-0000000d0001/topics/00000000-0000-4000-8000-0000000d0013>
-- 步驟：摘要是草稿。勾選確認後可以發布，發布後可以撤回。
+- 步驟：摘要是草稿。按「發布摘要」，在視窗裡確認後學生就看得到，之後可以按「撤回發布」收回。
 
 ### [PR 203](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/203) feat(backend): add personal and teaching reports (#184, #185)
 
@@ -860,10 +926,14 @@ make -C backend demo RESET=1           # 展示完把資料還原
 
 - 步驟：打開 http://localhost:8000/api/v1/health，可以看到資料庫和 Redis 的連線狀態。
 
-## 沒有可以展示的功能（63 個）
+## 沒有可以展示的功能（67 個）
 
 | PR | 標題 | 原因 |
 |---|---|---|
+| [487](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/487) | fix(ci): make Bubblewrap accept the runner's Android SDK | 只修正打包 Android 安裝檔的 CI。 |
+| [481](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/481) | feat(devops): store the monitoring data of both VMs on each of them | 正式環境兩台主機的監控資料儲存，本機沒有兩台主機可以展示。 |
+| [479](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/479) | fix: stop ignoring icons folders on macOS | 只修正 .gitignore。 |
+| [478](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/478) | ci(dependabot): update Docker images and the edge router packages | 只有 Dependabot 的設定。 |
 | [475](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/475) | fix(devops): accept Cloudflare challenges when Deploy Workers checks a URL | 只修正部署 Cloudflare Workers 的檢查。 |
 | [472](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/472) | feat(devops): make switching versions between the VMs reversible | 正式環境的版本切換流程，需要兩台 VM。 |
 | [467](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/467) | chore(backend): name the OpenRouter settings after OpenRouter | 只把 .env 的設定改名為 OPENROUTER_ 開頭，功能不變。 |
@@ -928,4 +998,4 @@ make -C backend demo RESET=1           # 展示完把資料還原
 | [41](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/41) | Devops init | DevOps 資料夾的初始設定，沒有可操作的功能。 |
 | [40](https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/pull/40) | build: 後端 fastapi 改本地開發與新增開發須知 | 只調整本機開發方式和開發須知，沒有新的畫面或 API。 |
 
-另外 65 個是 Dependabot 的套件更新，只有版本號改變：53、54、55、56、78、80、82、89、97、98、99、112、114、120、122、126、127、134、135、137、140、155、157、158、159、160、162、163、164、206、214、215、235、290、291、292、293、294、312、313、314、315、318、321、345、346、347、348、349、350、378、379、380、381、387、401、402、403、404、409、426、443、444、473、474。
+另外 67 個是 Dependabot 的套件更新，只有版本號改變：53、54、55、56、78、80、82、89、97、98、99、112、114、120、122、126、127、134、135、137、140、155、157、158、159、160、162、163、164、206、214、215、235、290、291、292、293、294、312、313、314、315、318、321、345、346、347、348、349、350、378、379、380、381、387、401、402、403、404、409、426、443、444、473、474、483、485。
