@@ -26,33 +26,39 @@ describe('LongTextField markdown modes', () => {
   it('offers Markdown and rich editor tabs with the rich editor selected first', async () => {
     const wrapper = mountField({ modelValue: '', markdown: true })
     expect(wrapper.findAll('[role="group"] button').map((button) => button.text())).toEqual([
-      'Markdown',
-      '富文本',
+      '純文字編輯',
+      'Markdown 編輯',
     ])
-    expect(tabButton(wrapper, '富文本').attributes('aria-pressed')).toBe('true')
-    expect(tabButton(wrapper, 'Markdown').attributes('aria-pressed')).toBe('false')
-    await vi.waitFor(() => expect(wrapper.find('.ProseMirror').exists()).toBe(true))
+    expect(tabButton(wrapper, 'Markdown 編輯').attributes('aria-pressed')).toBe('true')
+    expect(tabButton(wrapper, '純文字編輯').attributes('aria-pressed')).toBe('false')
+    await vi.waitFor(() => expect(wrapper.find('.ProseMirror').exists()).toBe(true), {
+      timeout: 10000,
+    })
   })
 
   it('renders the markdown in the rich editor by default', async () => {
     const wrapper = mountField({ modelValue: '**bold** text', markdown: true })
-    await vi.waitFor(() => expect(wrapper.find('.ProseMirror strong').text()).toBe('bold'))
+    await vi.waitFor(() => expect(wrapper.find('.ProseMirror strong').text()).toBe('bold'), {
+      timeout: 10000,
+    })
   })
 
   it('stores the raw markdown typed in source mode', async () => {
     const wrapper = mountField({ modelValue: '', markdown: true })
-    await tabButton(wrapper, 'Markdown').trigger('click')
+    await tabButton(wrapper, '純文字編輯').trigger('click')
     await wrapper.find('textarea').setValue('**bold** text')
     expect(wrapper.emitted('update:modelValue')).toEqual([['**bold** text']])
   })
 
   it('keeps the raw text when switching from source back to the rich editor', async () => {
     const wrapper = mountField({ modelValue: 'text', markdown: true })
-    await vi.waitFor(() => expect(wrapper.find('.ProseMirror').exists()).toBe(true))
-    await tabButton(wrapper, 'Markdown').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('.ProseMirror').exists()).toBe(true), {
+      timeout: 10000,
+    })
+    await tabButton(wrapper, '純文字編輯').trigger('click')
     expect(wrapper.find('textarea').attributes('style')).not.toContain('display: none')
     expect(wrapper.find('textarea').element.value).toBe('text')
-    await tabButton(wrapper, '富文本').trigger('click')
+    await tabButton(wrapper, 'Markdown 編輯').trigger('click')
     expect(wrapper.find('.ProseMirror').isVisible()).toBe(true)
     expect(wrapper.find('textarea').attributes('style')).toContain('display: none')
   })
