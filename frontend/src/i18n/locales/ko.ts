@@ -402,8 +402,9 @@ export default {
       download: '사건 JSON 다운로드',
       openReport: 'Grafana에서 전체 보고서 보기',
       repro: '로컬에서 재현',
+      reproPath: '경로',
       reproHint:
-        '사건 JSON을 다운로드한 뒤 저장소 루트에서 이 명령을 실행하세요. 스크립트는 로컬 백엔드를 호출하며, 실패하면 모델이 수정하거나 다시 설계합니다(최대 3회).',
+        '사건 JSON을 다운로드해 원하는 위치로 옮긴 뒤, 명령의 {path} 부분을 파일의 절대 경로로 바꿔 저장소 루트에서 실행하세요. 스크립트는 로컬 백엔드를 호출하며, 실패하면 모델이 수정하거나 다시 설계합니다(최대 3회).',
       copyCommand: '명령 복사',
       commandCopied: '명령을 복사했습니다',
       status: {

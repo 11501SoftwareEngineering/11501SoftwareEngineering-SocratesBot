@@ -127,8 +127,9 @@ describe('IncidentAnalysisView', () => {
     expect(w.get('[data-testid="incident-root-cause"]').text()).toBe(done.analysis!.root_cause)
     expect(w.text()).toContain('app/schemas/auth.py:10 RegisterRequest')
     expect(w.get('[data-testid="incident-command"]').text()).toBe(
-      `make -C backend repro INCIDENT="$HOME/Downloads/incident-${done.id}.json" BASE_URL=http://localhost:8000`,
+      'make -C backend repro INCIDENT="<路徑>" BASE_URL=http://localhost:8000',
     )
+    expect(w.text()).toContain('把指令中的 <路徑> 換成檔案的絕對路徑')
     expect(w.get('[data-testid="incident-grafana-report"]').attributes('href')).toBe(
       `/grafana/d/incident-analysis?var-trace_id=${TRACE}`,
     )

@@ -407,8 +407,9 @@ export default {
       download: "Télécharger le JSON de l'incident",
       openReport: 'Rapport complet dans Grafana',
       repro: 'Reproduire en local',
+      reproPath: 'chemin',
       reproHint:
-        "Après avoir téléchargé le JSON de l'incident, exécutez cette commande à la racine du dépôt. Le script appelle votre backend local ; en cas d'échec, le modèle le corrige ou le repense, jusqu'à 3 fois.",
+        "Téléchargez le JSON de l'incident et déplacez-le à l'emplacement de votre choix. Remplacez {path} dans la commande par le chemin absolu du fichier, puis exécutez-la à la racine du dépôt. Le script appelle votre backend local ; en cas d'échec, le modèle le corrige ou le repense, jusqu'à 3 fois.",
       copyCommand: 'Copier la commande',
       commandCopied: 'Commande copiée',
       status: {

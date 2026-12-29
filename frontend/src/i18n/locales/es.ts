@@ -408,8 +408,9 @@ export default {
       download: 'Descargar JSON del incidente',
       openReport: 'Informe completo en Grafana',
       repro: 'Reproducir en local',
+      reproPath: 'ruta',
       reproHint:
-        'Tras descargar el JSON del incidente, ejecuta este comando en la raíz del repositorio. El script llama a tu backend local; si falla, el modelo lo corrige o lo rediseña, hasta 3 veces.',
+        'Descarga el JSON del incidente y muévelo a donde quieras guardarlo. Sustituye {path} en el comando por la ruta absoluta del archivo y ejecútalo en la raíz del repositorio. El script llama a tu backend local; si falla, el modelo lo corrige o lo rediseña, hasta 3 veces.',
       copyCommand: 'Copiar comando',
       commandCopied: 'Comando copiado',
       status: {

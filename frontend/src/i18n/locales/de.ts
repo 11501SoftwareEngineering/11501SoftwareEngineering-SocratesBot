@@ -413,8 +413,9 @@ export default {
       download: 'Vorfall-JSON herunterladen',
       openReport: 'Vollständiger Bericht in Grafana',
       repro: 'Lokal reproduzieren',
+      reproPath: 'Pfad',
       reproHint:
-        'Laden Sie das Vorfall-JSON herunter und führen Sie diesen Befehl im Stammverzeichnis des Repositorys aus. Das Skript ruft Ihr lokales Backend auf; schlägt es fehl, korrigiert oder überarbeitet das Modell es, höchstens dreimal.',
+        'Laden Sie das Vorfall-JSON herunter und verschieben Sie es an den gewünschten Ort. Ersetzen Sie {path} im Befehl durch den absoluten Pfad der Datei und führen Sie ihn im Stammverzeichnis des Repositorys aus. Das Skript ruft Ihr lokales Backend auf; schlägt es fehl, korrigiert oder überarbeitet das Modell es, höchstens dreimal.',
       copyCommand: 'Befehl kopieren',
       commandCopied: 'Befehl kopiert',
       status: {
