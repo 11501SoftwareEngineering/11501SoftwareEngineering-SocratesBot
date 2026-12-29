@@ -954,16 +954,16 @@ export default {
     discussion: {
       title: 'Discuss grouping with AI',
       intro:
-        'Not happy with the current groups? Tell the AI what you think. Once you agree on a new way to group, press “Regroup this way” to create a new version.',
+        'Not happy with the current groups? Tell the AI what you think. Once you agree on a new way to group, press “Regroup this way” to create a new draft.',
       placeholder: 'e.g. Groups 2 and 3 seem to hold the same position. Why are they separate?',
       you: 'Me',
       proposalTitle: 'Suggested grouping',
       regroup: 'Regroup this way',
       regroupHint:
-        'The same student reports are regrouped into a new version. Text you edited by hand in this version is not carried over; older versions are kept.',
+        'The same student reports are regrouped and replace the current draft, including text you edited by hand. Published versions are not affected.',
       regrouping:
-        'The AI is regrouping based on your discussion. The new version will appear when it is ready.',
-      regrouped: 'Created Ver. {v} from your discussion.',
+        'The AI is regrouping based on your discussion. The new draft will appear when it is ready.',
+      regrouped: 'Updated the draft from your discussion.',
       regroupFailed: 'Regrouping failed. Press “Regroup this way” again to retry.',
       applied: 'Regrouping requested',
       superseded: 'A newer suggestion is available',

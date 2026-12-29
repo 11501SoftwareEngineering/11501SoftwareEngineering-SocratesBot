@@ -79,10 +79,19 @@ async def _teacher_guidance(
     }
 
 
-def _started(topic: Topic, published_version: int | None) -> dict:
+async def _published_versions(db: AsyncSession, topic_id: UUID) -> list[int]:
+    """Versions that were published at some point, newest first."""
+    rows = await summary_crud.summary_versions(db, topic_id)
+    return [row.version for row in reversed(rows) if summary_crud.was_published(row)]
+
+
+def _started(
+    topic: Topic, published_version: int | None, published_versions: list[int]
+) -> dict:
     return {
         "topic_status": topic.stage,
         "published_version": published_version,
+        "published_versions": published_versions,
         "summary": None,
         "preparation_status": GenerationStatus.PENDING.value,
     }
@@ -111,7 +120,11 @@ async def start_summary(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Topic is still in setup"
         )
     await _enqueue(db, topic.id, guidance)
-    return _started(topic, await summary_crud.published_version(db, topic.id))
+    return _started(
+        topic,
+        await summary_crud.published_version(db, topic.id),
+        await _published_versions(db, topic.id),
+    )
 
 
 async def read_teacher_summary(
@@ -151,6 +164,9 @@ async def edit_summary(
 ) -> dict:
     """Replace the overview and viewpoint, and set the status back to draft.
 
+    Changed text replaces the unpublished draft. If the latest version was
+    published, it starts the next draft instead.
+
     Raises:
         HTTPException: 404 if the topic or summary is missing; 403 if the
             caller does not instruct the course.
@@ -167,6 +183,32 @@ async def edit_summary(
     )
     await db.commit()
     return {"summary": _draft(row)}
+
+
+async def discard_draft(db: AsyncSession, *, teacher: User, topic_id: UUID) -> dict:
+    """Delete the unpublished draft and go back to the published version.
+
+    Without a draft nothing changes.
+
+    Raises:
+        HTTPException: 404 if the topic is missing; 403 if the caller does
+            not instruct the course; 409 if nothing is published to go back
+            to, or a new draft is being generated.
+    """
+    topic = await _instructor_topic(db, teacher, topic_id)
+    await topic_crud.lock_topic(db, topic.id)
+    if _attempt_running(await summary_crud.latest_attempt(db, topic.id)):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A new draft is being generated",
+        )
+    if await summary_crud.published_version(db, topic.id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="No published summary"
+        )
+    await summary_crud.delete_draft(db, topic.id)
+    await db.commit()
+    return await _teacher_body(db, topic)
 
 
 async def review_summary(
@@ -226,6 +268,7 @@ async def publish_summary(db: AsyncSession, *, teacher: User, topic_id: UUID) ->
         **row.body,
         "published": public_summary(draft),
         "published_version": row.version,
+        "ever_published": True,
         "status": "published",
     }
     await db.commit()
@@ -287,6 +330,7 @@ async def _teacher_body(db: AsyncSession, topic: Topic) -> dict:
         "published_version": None
         if latest is None
         else latest.body.get("published_version"),
+        "published_versions": await _published_versions(db, topic.id),
         "summary": summary,
         "preparation_status": None if attempt is None else attempt.status,
     }
@@ -330,7 +374,7 @@ async def _write_text(
     summary_status: str,
 ) -> ClassSummaryVersion:
     await topic_crud.lock_topic(db, row.topic_id)
-    current = await summary_crud.latest_summary(db, row.topic_id)
+    current = await summary_crud.latest_summary(db, row.topic_id, fresh=True)
     if current is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Summary not found"
@@ -360,14 +404,22 @@ async def _write_text(
         "overview": overview,
         "viewpoint_summary": viewpoint_summary,
         "status": summary_status,
+        "ever_published": summary_crud.was_published(current),
     }
     if not changed:
+        if (
+            summary_status == "draft"
+            and current.body.get("published_version") == current.version
+        ):
+            # Saving without a change must not turn the live version into a draft.
+            body["status"] = "published"
         current.body = body
         return current
+    body["ever_published"] = False
     return await summary_crud.upsert_summary_version(
         db,
         topic_id=current.topic_id,
-        version=current.version + 1,
+        version=summary_crud.next_version(current),
         body=body,
     )
 
@@ -444,7 +496,11 @@ async def _withdraw_other_reviews(
     for old in await summary_crud.summary_versions(db, topic_id):
         if old.version == keep or old.body.get("status") != "reviewed":
             continue
-        old.body = {**old.body, "status": "withdrawn"}
+        old.body = {
+            **old.body,
+            "status": "withdrawn",
+            "ever_published": summary_crud.was_published(old),
+        }
 
 
 async def _instructor_topic(db: AsyncSession, teacher: User, topic_id: UUID) -> Topic:

@@ -63,6 +63,7 @@ class SummaryTextRequest(BaseModel):
                     "example": {
                         "topic_status": "conversation",
                         "published_version": None,
+                        "published_versions": [],
                         "summary": None,
                         "preparation_status": "pending",
                     }
@@ -97,7 +98,8 @@ async def start_summary(
     HTTP error on this POST. Existing published content remains available.
     The body is optional: ``guidance`` asks the model to regroup the latest
     draft the teacher's way (usually a ``regroup_instruction`` from
-    POST /summary/discuss). The new version carries it as ``teacher_guidance``.
+    POST /summary/discuss). The new draft carries it as ``teacher_guidance``.
+    The result replaces an unpublished draft; a published version is kept.
     """
     return await summary_service.start_summary(
         db,
@@ -181,6 +183,26 @@ async def edit_summary(
         viewpoint_summary=payload.viewpoint_summary,
         edits=payload.section_edits(),
     )
+
+
+@router.delete(
+    "/topics/{topicId}/summary/draft",
+    responses={
+        403: {"description": "Teacher role and course instructor membership required."},
+        404: {"description": "Topic not found."},
+        409: json_detail_example(
+            "Nothing is published to go back to, or a new draft is being generated.",
+            "No published summary",
+        ),
+    },
+)
+async def discard_summary_draft(
+    topicId: UUID,
+    teacher: TeacherUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> TeacherSummaryResponse:
+    """Delete the unpublished draft and go back to the published version."""
+    return await summary_service.discard_draft(db, teacher=teacher, topic_id=topicId)
 
 
 @router.post(

@@ -962,17 +962,17 @@ export default {
     discussion: {
       title: 'Discuter des groupes avec l’IA',
       intro:
-        'Les groupes actuels ne vous conviennent pas ? Expliquez votre point de vue à l’IA. Une fois une nouvelle répartition trouvée, cliquez sur « Regrouper ainsi » pour créer une nouvelle version.',
+        'Les groupes actuels ne vous conviennent pas ? Expliquez votre point de vue à l’IA. Une fois une nouvelle répartition trouvée, cliquez sur « Regrouper ainsi » pour créer un nouveau brouillon.',
       placeholder:
         'Ex. : les groupes 2 et 3 semblent avoir la même position. Pourquoi sont-ils séparés ?',
       you: 'Moi',
       proposalTitle: 'Répartition proposée',
       regroup: 'Regrouper ainsi',
       regroupHint:
-        'Les mêmes rapports d’élèves sont regroupés dans une nouvelle version. Le texte modifié à la main dans cette version n’est pas repris ; les anciennes versions sont conservées.',
+        'Les mêmes rapports d’élèves sont regroupés et remplacent le brouillon actuel, y compris le texte modifié à la main. Les versions publiées ne changent pas.',
       regrouping:
-        'L’IA regroupe selon votre discussion. La nouvelle version s’affichera une fois prête.',
-      regrouped: 'Ver. {v} créée à partir de votre discussion.',
+        'L’IA regroupe selon votre discussion. Le nouveau brouillon s’affichera une fois prêt.',
+      regrouped: 'Brouillon mis à jour à partir de votre discussion.',
       regroupFailed:
         'Le regroupement a échoué. Cliquez à nouveau sur « Regrouper ainsi » pour réessayer.',
       applied: 'Regroupement demandé',

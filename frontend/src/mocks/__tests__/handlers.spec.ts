@@ -315,6 +315,7 @@ describe('假後端（v0.2）', () => {
     const { data: latest } = await call('/topics/t-lie/summary', { token })
     expect(latest).toMatchObject({
       published_version: 1,
+      published_versions: [1],
       summary: { version: 2, summary_status: 'draft' },
     })
     const blocked = await call('/topics/t-lie/summary/publish', { method: 'POST', token })
@@ -325,18 +326,43 @@ describe('假後端（v0.2）', () => {
       token,
       body: JSON.stringify(text),
     })
-    expect(reviewed).toMatchObject({ version: 3, summary_status: 'reviewed' })
+    expect(reviewed).toMatchObject({ version: 2, summary_status: 'reviewed' })
     const { data: published } = await call('/topics/t-lie/summary/publish', {
       method: 'POST',
       token,
     })
-    expect(published).toMatchObject({ version: 3, summary_status: 'published' })
+    expect(published).toMatchObject({ version: 2, summary_status: 'published' })
     const student = await login('s001')
     const { data: pub } = await call('/topics/t-lie/summary/published', { token: student.token })
     expect(pub.summary.overview).toBe('新的總覽')
+    // 沒有改到內容：還是已發布
+    const { data: unchanged } = await call('/topics/t-lie/summary', {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify(text),
+    })
+    expect(unchanged.summary).toMatchObject({ version: 2, summary_status: 'published' })
+    // 發布過的版本不會被改：再修改就是下一版的草稿
+    const { data: edited } = await call('/topics/t-lie/summary', {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify({ ...text, overview: '發布後的修改' }),
+    })
+    expect(edited.summary).toMatchObject({ version: 3, summary_status: 'draft' })
+    expect((await call('/topics/t-lie/summary?version=2', { token })).data).toMatchObject({
+      published_versions: [2, 1],
+      summary: { overview: '新的總覽' },
+    })
+    // 捨棄草稿：回到發布的版本
+    const discarded = await call('/topics/t-lie/summary/draft', { method: 'DELETE', token })
+    expect(discarded.data).toMatchObject({
+      published_version: 2,
+      published_versions: [2, 1],
+      summary: { version: 2, overview: '新的總覽', summary_status: 'published' },
+    })
   })
 
-  it('摘要：跟 AI 討論分類不存檔；帶討論結果重新整理會產生新版本（#307）', async () => {
+  it('摘要：跟 AI 討論分類不存檔；帶討論結果重新整理會取代草稿（#307）', async () => {
     const { token } = await login('wang')
     const { data: before } = await call('/topics/t-lie/summary', { token })
     const version = before.summary.version
@@ -376,11 +402,11 @@ describe('假後端（v0.2）', () => {
       token,
       body: JSON.stringify({ guidance: agreed.data.regroup_instruction }),
     })
-    expect(started.data.preparation_status).toBe('processing')
+    expect(started.data).toMatchObject({ summary: null, preparation_status: 'processing' })
     db.topics.find((t) => t.id === 't-lie')!.preparation!.ready_at = 0
     const { data: after } = await call('/topics/t-lie/summary', { token })
     expect(after.summary).toMatchObject({
-      version: version + 1,
+      version,
       teacher_guidance: agreed.data.regroup_instruction,
     })
   })

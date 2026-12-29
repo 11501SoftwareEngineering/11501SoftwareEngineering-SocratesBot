@@ -125,6 +125,8 @@ export interface DbSummary {
     report_ids: string[]
   }[]
   ungrouped_report_ids: string[]
+  /** 發布過（包含之後撤回的）；發布過的版本不會再被改 */
+  ever_published?: boolean
   /** 這一版依照老師的哪段意見重新分類（#307） */
   teacher_guidance?: string | null
   created_at: string
@@ -584,6 +586,7 @@ export function createSeed(): Db {
       topic_id: 't-lie',
       version: 1,
       status: 'published',
+      ever_published: true,
       overview: '全班 8 位同學完成探究，多數認為善意的謊言「要看情況」。',
       viewpoint_summary:
         '同學大多同意說謊有代價，但在「保護對方感受」和「維持信任」之間有不同取捨：有人認為只要傷害很小就可以接受，也有人堅持應該找誠實但溫和的說法。',

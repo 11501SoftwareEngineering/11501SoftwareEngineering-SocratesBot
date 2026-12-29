@@ -368,7 +368,7 @@ def test_saving_legacy_summary_does_not_store_displayed_substitute(
         )
     )
     sections = summary_sections(saved.body)
-    assert saved.version == (2 if new_overview else 1)
+    assert saved.version == 1
     assert sections["viewpoint_summary"] == overview
     assert sections["discussion_questions"] == ["What makes a need relevant?"]
 
@@ -409,7 +409,7 @@ def test_teacher_section_edits_replace_the_generated_items(monkeypatch):
 
     saved = write({"discussion_questions": [], "group_reasons": [["Edited reason"]]})
     public = public_summary({**saved.body, **summary_sections(saved.body)})
-    assert saved.version == 2
+    assert saved.version == 1
     assert public["discussion_questions"] == []
     assert public["limitations"] == body["native_synthesis"]["limitations"]
     assert public["groups"][0]["reasons"] == ["Edited reason"]

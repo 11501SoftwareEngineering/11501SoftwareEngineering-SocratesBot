@@ -61,7 +61,9 @@ class SummaryGroup(BaseModel):
 
 class ClassSummaryDraft(BaseModel):
     summary_id: str
-    version: int
+    version: int = Field(
+        description="For an unpublished draft, the version it gets when published."
+    )
     summary_status: str = Field(description=_SUMMARY_STATUS)
     overview: str
     viewpoint_summary: str
@@ -101,6 +103,7 @@ class TeacherSummaryResponse(BaseModel):
             "example": {
                 "topic_status": "summary",
                 "published_version": 1,
+                "published_versions": [1],
                 "summary": _DRAFT,
                 "preparation_status": "ready",
             }
@@ -109,6 +112,10 @@ class TeacherSummaryResponse(BaseModel):
 
     topic_status: str = Field(description=_STAGE)
     published_version: int | None = None
+    published_versions: list[int] = Field(
+        default_factory=list,
+        description="Every version that was ever published, newest first.",
+    )
     summary: ClassSummaryDraft | None = None
     preparation_status: str | None = Field(default=None, description=_PREPARATION)
 

@@ -16,7 +16,6 @@ function mountPanel(props: Partial<InstanceType<typeof SummaryDiscussionPanel>['
   return mount(SummaryDiscussionPanel, {
     props: {
       topicId: 't1',
-      version: 2,
       preparing: false,
       failed: false,
       regrouping: false,
@@ -38,7 +37,7 @@ const regroupButton = (wrapper: VueWrapper) =>
 describe('SummaryDiscussionPanel（#307 與 AI 討論分類）', () => {
   beforeEach(() => vi.mocked(summariesApi.discuss).mockReset())
 
-  it('每次送出整段對話；AI 給出分類方式後才能重新分類，新版本出現時提示', async () => {
+  it('每次送出整段對話；AI 給出分類方式後才能重新分類，完成時提示', async () => {
     vi.mocked(summariesApi.discuss)
       .mockResolvedValueOnce({ version: 2, reply: '目前分成兩組。', regroup_instruction: null })
       .mockResolvedValueOnce({
@@ -66,11 +65,13 @@ describe('SummaryDiscussionPanel（#307 與 AI 討論分類）', () => {
     await regroupButton(wrapper)!.trigger('click')
     expect(wrapper.emitted('regroup')).toEqual([['把兩組合併成一組']])
 
-    // 背景重新分類：先沒有草稿，好了之後是新的一版
-    await wrapper.setProps({ version: null, preparing: true })
+    // 送出 → 背景重新分類 → 完成後取代草稿
+    await wrapper.setProps({ regrouping: true })
+    await wrapper.setProps({ regrouping: false, preparing: true })
     expect(wrapper.find('textarea').attributes('disabled')).toBeDefined()
-    await wrapper.setProps({ version: 3, preparing: false })
-    expect(wrapper.text()).toContain('已依照討論結果產生 Ver. 03。')
+    expect(wrapper.text()).not.toContain('已依照討論結果更新草稿')
+    await wrapper.setProps({ preparing: false })
+    expect(wrapper.text()).toContain('已依照討論結果更新草稿。')
     expect(regroupButton(wrapper)).toBeUndefined()
   })
 
@@ -116,10 +117,17 @@ describe('SummaryDiscussionPanel（#307 與 AI 討論分類）', () => {
     await send(wrapper, '改成依理由分')
     await regroupButton(wrapper)!.trigger('click')
 
-    await wrapper.setProps({ version: null, preparing: true })
+    await wrapper.setProps({ preparing: true })
     await wrapper.setProps({ preparing: false, failed: true })
 
     expect(wrapper.text()).toContain('重新分類失敗')
+    expect(regroupButton(wrapper)).toBeDefined()
+
+    // 連送出都失敗（沒有開始整理）也一樣可以重試
+    await regroupButton(wrapper)!.trigger('click')
+    await wrapper.setProps({ regrouping: true, failed: false })
+    await wrapper.setProps({ regrouping: false })
+    expect(wrapper.text().match(/重新分類失敗/g)).toHaveLength(2)
     expect(regroupButton(wrapper)).toBeDefined()
   })
 })
