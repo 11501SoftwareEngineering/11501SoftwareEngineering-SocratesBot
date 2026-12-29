@@ -55,7 +55,10 @@ CORE_ACCOUNTS: tuple[SeedAccount, ...] = (
 TA_PERMISSIONS: tuple[TaPermission, ...] = tuple(TaPermission)
 
 DEFAULT_PACKS: tuple[str, ...] = ("auth", "course_graph")
-KNOWN_PACKS: frozenset[str] = frozenset(DEFAULT_PACKS)
+# Opt-in: data for the PR showcase (`make demo`), see docs/PR展示.md.
+DEMO_PACK = "demo"
+PACK_ORDER: tuple[str, ...] = (*DEFAULT_PACKS, DEMO_PACK)
+KNOWN_PACKS: frozenset[str] = frozenset(PACK_ORDER)
 
 
 def credential_summary_lines() -> list[str]:

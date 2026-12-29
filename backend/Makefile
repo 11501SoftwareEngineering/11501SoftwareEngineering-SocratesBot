@@ -1,6 +1,7 @@
 .DEFAULT_GOAL := help
 
 .PHONY: help setup lock dev fix check test test-integration seed db-reset repro \
+	demo demo-show demo-replay demo-check demo-docs \
 	db-prod db-prod-down db-dev db-dev-down \
 	db-revision db-upgrade db-downgrade db-current db-heads \
 	db-migration-check openapi-export openapi-site
@@ -8,6 +9,7 @@
 help:
 	@echo "App: setup, lock, dev, fix, check, test, test-integration"
 	@echo "Seed: seed, db-reset [CONFIRM=1]"
+	@echo "PR showcase: demo [RESET=1], demo-show [PR=337], demo-replay PR=283, demo-check [PR=337] [BASE_URL=http://localhost:8000], demo-docs"
 	@echo "Incidents: repro INCIDENT=/path/to/incident.json [BASE_URL=http://localhost:8000]"
 	@echo "Docs: openapi-export, openapi-site [OUT=dir] [PORT=8080]"
 	@echo "Docker: db-dev, db-dev-down, db-prod, db-prod-down"
@@ -74,6 +76,26 @@ db-downgrade:
 seed:
 	PYTHONPATH=. uv run --locked python -m scripts.seed_dev
 	PYTHONPATH=. uv run --locked python -m scripts.seed_config_assist
+
+# PR showcase: data plus steps for every merged PR. See docs/PR展示.md.
+# Migrates first, so it works on an empty database. RESET=1 rebuilds the demo courses only.
+demo:
+	PYTHONPATH=. uv run --locked python -m scripts.demo seed $(if $(RESET),--reset)
+	PYTHONPATH=. uv run --locked python -m scripts.seed_config_assist
+
+demo-show:
+	@PYTHONPATH=. uv run --locked python -m scripts.demo show $(if $(PR),--pr $(PR))
+
+# Dialogue PRs: scripted model answers through the real dialogue code, no API key.
+demo-replay:
+	@test -n "$(PR)" || { echo "Usage: make demo-replay PR=283"; exit 1; }
+	@PYTHONPATH=. uv run --locked python -m scripts.demo replay --pr $(PR)
+
+demo-check:
+	@PYTHONPATH=. uv run --locked python -m scripts.demo check $(if $(PR),--pr $(PR)) $(if $(BASE_URL),--base-url "$(BASE_URL)")
+
+demo-docs:
+	@PYTHONPATH=. uv run --locked python -m scripts.demo docs
 
 # Admin console → AI incident analysis → download the incident JSON, then run its
 # script here (up to 3 attempts). INCIDENT is read from backend/: give an absolute path.
