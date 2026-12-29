@@ -293,3 +293,49 @@ def test_models_outside_the_catalog(
     )
     assert response.status_code == status, response.text
     assert topic.model_id == (model_id if status == 200 else "openai/gpt-4o-mini")
+
+
+def test_creating_a_topic_rejects_a_model_outside_the_catalog(
+    auth_client, store, course_route_db, monkeypatch
+):
+    """A TA must not start a topic with an arbitrary model on the creator's key."""
+    bearer, _ = _login(auth_client, store, "helper", UserRole.USER)
+    course = SimpleNamespace(id=uuid4(), created_by=uuid4())
+    monkeypatch.setattr(course_crud, "get_course_by_id", AsyncMock(return_value=course))
+    monkeypatch.setattr(course_crud, "get_course_role", AsyncMock(return_value="TA"))
+    monkeypatch.setattr(
+        course_crud, "get_ta_permissions", AsyncMock(return_value=["edit_topics"])
+    )
+    monkeypatch.setattr(model_crud, "get_inquiry_model", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        settings_crud,
+        "get_settings",
+        AsyncMock(
+            return_value=SimpleNamespace(default_model_id="mistralai/owner-default")
+        ),
+    )
+    monkeypatch.setattr(
+        inquiry, "openrouter_api_key", AsyncMock(return_value="test-only")
+    )
+    generated = AsyncMock(return_value=stage1_output(GENERATED))
+    monkeypatch.setattr(inquiry, "_design_json", generated)
+    created = AsyncMock(return_value=_topic())
+    monkeypatch.setattr(topic_crud, "create_topic", created)
+    monkeypatch.setattr(topic_crud, "record_inquiry_change", AsyncMock())
+
+    response = auth_client.post(
+        f"/api/v1/courses/{course.id}/topics",
+        headers={"Authorization": bearer},
+        json={
+            "age_band": "16-18",
+            "max_turns": 10,
+            "course_description": "Who should pay for public transit?",
+            "content_language": "en",
+            "model_id": "anthropic/expensive",
+        },
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == "Invalid model id"
+    generated.assert_not_awaited()
+    created.assert_not_awaited()
