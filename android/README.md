@@ -41,7 +41,7 @@ keytool -list -v -keystore squicrates-android.keystore -alias android | grep SHA
 - 圖示和 manifest 用該 tag 的 `frontend/public`，所以不必等網站部署。
 - 用金鑰簽章後，檢查簽章指紋和 `assetlinks.json` 相符，不符就失敗。
 - 以 artifact `squicrates-apk-<版本>` 上傳 APK（在 Actions 的執行頁面下載）。
-- 把 APK 以 `squicrates.apk` 附到該 tag 的 GitHub release，沒有 release 就建立一個。
+- 把 APK 以 `squicrates-<版本>.apk` 和 `squicrates.apk`（同一個檔案，給固定下載連結用）附到該 tag 的 GitHub release，沒有 release 就建立一個。
 
 給使用者的下載連結（固定指向最新版，不需要登入 GitHub）：<https://github.com/11501SoftwareEngineering/11501SoftwareEngineering-SocratesBot/releases/latest/download/squicrates.apk>
 

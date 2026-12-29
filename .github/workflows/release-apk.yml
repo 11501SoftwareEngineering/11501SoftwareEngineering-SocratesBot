@@ -191,11 +191,11 @@ jobs:
           VERSION: ${{ needs.tag.outputs.version }}
         run: |
           set -euo pipefail
-          # The same file name in every release keeps releases/latest/download/squicrates.apk working
-          mv "squicrates-${VERSION}.apk" squicrates.apk
+          # A second copy with the same name in every release keeps releases/latest/download/squicrates.apk working
+          cp "squicrates-${VERSION}.apk" squicrates.apk
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" squicrates.apk --clobber
+            gh release upload "$TAG" "squicrates-${VERSION}.apk" squicrates.apk --clobber
           else
-            gh release create "$TAG" squicrates.apk --verify-tag --title "$TAG" \
-              --notes "Android: download and open squicrates.apk to install or update the app."
+            gh release create "$TAG" "squicrates-${VERSION}.apk" squicrates.apk --verify-tag --title "$TAG" \
+              --notes "Android: download and open squicrates-${VERSION}.apk to install or update the app. squicrates.apk is the same file."
           fi
