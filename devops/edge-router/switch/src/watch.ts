@@ -38,6 +38,13 @@ export function watch(state: State, now: number, notifier: Notifier): void {
 			`${VM_NAMES[standby]} ${connected ? "超過 3 分鐘沒有收到新備份" : "的代理程式離線"}。`,
 		);
 	}
+	const { problem, backupTooNew } = state.reports[standby] ?? {};
+	notifier.check(
+		Boolean(problem || backupTooNew),
+		"unready",
+		`${VM_NAMES[standby]} 無法接手`,
+		problem || "它的程式比主機舊。主機故障時無法接手。確認新版本沒有問題後，在它上面執行 make deploy-standby；執行後就不能切回舊版。",
+	);
 	for (const vm of [active, standby]) {
 		const report = state.reports[vm];
 		if (!report) continue;

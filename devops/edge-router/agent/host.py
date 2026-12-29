@@ -32,8 +32,28 @@ class Host:
     def start(self) -> None:
         self._run(str(HERE / "host.sh"), "start")
 
-    def drain(self) -> str:
-        output = self._run(str(HERE / "drain.sh"))
+    def fingerprint(self) -> str:
+        """Changes whenever the image or the settings of the backend change."""
+        image = self._run("docker", "image", "inspect", "-f", "{{.Id}}", "socrates-backend:latest")
+        env = (HERE / "../../../backend/.env").stat()
+        return f"{image.strip()} {env.st_mtime_ns} {env.st_size}"
+
+    def revisions(self) -> list[str]:
+        """Load the settings in the image and list the migrations it has, newest first."""
+        output = self._run(str(HERE / "host.sh"), "revisions")
+        return re.findall(r"^revision=(\w+)$", output, re.MULTILINE)
+
+    def backup_revision(self) -> str:
+        return self._run(str(HERE / "copy.sh"), "backup-revision").strip()
+
+    def rehearse_upgrade(self, live: bool) -> None:
+        self._run(str(HERE / "copy.sh"), "rehearse-upgrade", "live" if live else "latest")
+
+    def rehearse_downgrade(self, revision: str) -> None:
+        self._run(str(HERE / "copy.sh"), "rehearse-downgrade", revision)
+
+    def drain(self, downgrade_to: str | None = None) -> str:
+        output = self._run(str(HERE / "drain.sh"), *filter(None, [downgrade_to]))
         match = re.search(r"^sha256=([0-9a-f]{64})$", output, re.MULTILINE)
         if not match:
             raise RuntimeError("drain.sh 沒有回報備份的雜湊")

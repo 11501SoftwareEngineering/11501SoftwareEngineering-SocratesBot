@@ -6,6 +6,7 @@ const ALERT_NAMES = {
 	route: "無法更改流量方向",
 	observe: "自動切換條件",
 	standby: "備援失效",
+	unready: "待命機無法接手",
 	disk: "磁碟空間",
 	error: "代理程式動作",
 };

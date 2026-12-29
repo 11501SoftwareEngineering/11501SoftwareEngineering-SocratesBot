@@ -22,6 +22,10 @@ class FakeHost:
     def disk_percent(self) -> int:
         return 50
 
+    fingerprint = lambda self: "image"
+    revisions = lambda self: ["b", "a"]
+    rehearse_upgrade = rehearse_downgrade = lambda self, _: None
+
     def _act(self, name: str, running: bool) -> None:
         self.calls.append(name)
         if self.failing:
@@ -34,8 +38,8 @@ class FakeHost:
     def start(self) -> None:
         self._act("start", True)
 
-    def drain(self) -> str:
-        self._act("drain", False)
+    def drain(self, downgrade_to=None) -> str:
+        self._act(f"drain {downgrade_to}" if downgrade_to else "drain", False)
         return "a" * 64
 
     def take_over(self, sha) -> None:
@@ -62,11 +66,14 @@ class AgentTest(unittest.TestCase):
             raise OSError("offline")
         return self.command
 
-    def step(self, action: str | None, switch_id="s1", sha=None, fence=False) -> None:
+    def step(self, action: str | None, switch_id="s1", sha=None, fence=False, revision="") -> None:
         self.command = action and {"action": action, "id": switch_id, "sha": sha, "fence": fence}
+        if self.command:
+            self.command["revision"] = revision
         self.agent.step()
-        if self.agent.job:
-            self.agent.job.join()
+        for thread in (self.agent.job, self.agent.preflight.thread):
+            if thread:
+                thread.join()
 
     def test_serve_leaves_a_backend_it_did_not_stop_alone(self) -> None:
         self.host.running = False
@@ -88,6 +95,13 @@ class AgentTest(unittest.TestCase):
         self.step("take_over", "s2", "b" * 64)
         self.assertEqual(self.host.calls, ["drain", f"take_over {'b' * 64}", "start"])
         self.assertEqual(self.reports[-1]["taken"], "s2")
+
+    def test_hands_over_a_downgraded_database_to_older_code_only(self) -> None:
+        self.step("serve")
+        self.step("drain", "s1", revision="a")
+        self.step("drain", "s2", revision="b")
+        self.step("drain", "s3", revision="newer")
+        self.assertEqual(self.host.calls, ["drain a", "drain", "drain"])
 
     def test_can_take_over_with_its_own_database(self) -> None:
         self.step("take_over", "s2", "own")

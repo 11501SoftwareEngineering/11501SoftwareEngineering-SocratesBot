@@ -12,6 +12,10 @@ export class Machine {
 	lastContact: number;
 	received: Backup | null = null;
 	diskPercent = 50;
+	revision = "";
+	problem = "";
+	backupTooNew = false;
+	rehearsal: Report["rehearsal"] = null;
 	error = "";
 	restoreSteps = 0;
 	drainSteps = 0;
@@ -36,7 +40,9 @@ export class Machine {
 	report(): Report {
 		const { fence, received, drained, taken, diskPercent, error } = this;
 		const backend = this.backend || this.#restoring !== null;
-		return { backend, fence, received, drained, taken, diskPercent, error };
+		const { revision, problem, backupTooNew, rehearsal } = this;
+		const checks = { revision, problem, backupTooNew, rehearsal };
+		return { backend, fence, received, drained, taken, diskPercent, error, ...checks };
 	}
 
 	obey(command: Command, backup: () => string | null): boolean {

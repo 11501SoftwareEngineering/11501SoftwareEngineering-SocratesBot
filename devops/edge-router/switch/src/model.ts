@@ -32,12 +32,18 @@ export type Report = {
 	taken: string | null;
 	diskPercent: number;
 	error: string;
+	revision: string;
+	problem: string;
+	backupTooNew: boolean;
+	rehearsal: { to: string; live: boolean; upgrade: string; downgrade: string } | null;
 };
 export type Command = {
 	action: "serve" | "standby" | "drain" | "take_over";
 	id: string;
 	sha: string | null;
 	fence: boolean;
+	revision: string;
+	active: boolean;
 };
 
 export type Switch = {

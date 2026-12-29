@@ -8,6 +8,7 @@ import urllib.request
 from pathlib import Path
 
 from host import Host
+from preflight import Preflight
 
 INTERVAL_SECONDS = 15
 FENCE_SECONDS = 45
@@ -19,6 +20,7 @@ class Agent:
         self.post = post
         self.state_file = state_file
         self.clock = clock
+        self.preflight = Preflight(host, clock)
         self.last_contact = clock()
         self.error = ""
         self.lock = threading.Lock()
@@ -38,6 +40,7 @@ class Agent:
         self.last_contact = self.clock()
         self._save(fence=command["fence"])
         self._start_job(lambda: self._apply(command))
+        self.preflight.update(command.get("revision", ""), command.get("active", False))
 
     def _report(self) -> dict:
         return {
@@ -48,6 +51,7 @@ class Agent:
             "taken": self.state["taken"],
             "diskPercent": self.host.disk_percent(),
             "error": self.error,
+            **self.preflight.report(),
         }
 
     def _lost(self) -> bool:
@@ -88,7 +92,8 @@ class Agent:
             self._stop()
         elif action == "drain" and (self.state["drained"] or {}).get("id") != switch_id:
             self._save(stopped=True)
-            self._save(drained={"id": switch_id, "sha": self.host.drain()})
+            target = self.preflight.older(command.get("revision", ""))
+            self._save(drained={"id": switch_id, "sha": self.host.drain(target)})
         elif action == "take_over" and self.state["taken"] != switch_id:
             if self.host.backend_running():
                 self._stop()

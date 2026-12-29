@@ -32,6 +32,10 @@ a { color: inherit; }
 .tag { padding: 4px 16px; border-radius: 16px; background: var(--secondary-light); font-weight: 700; }
 .tag.primary { background: var(--primary-light); }
 .tag.accent { background: var(--accent); }
+.stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; color: var(--muted-text); }
+.stages li { padding-top: 8px; border-top: 8px solid var(--border); }
+.stages .done { border-color: var(--primary); }
+.stages .current { border-color: var(--foreground); color: var(--foreground); font-weight: 700; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0; }
 dt { color: var(--muted-text); }
 dd { margin: 0; text-align: right; }

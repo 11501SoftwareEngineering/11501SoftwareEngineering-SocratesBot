@@ -1,3 +1,4 @@
+import { downgradeReady, migrationBlocker } from "./compatibility.ts";
 import {
 	BACKUP_MAX_AGE_MS,
 	FENCED_MS,
@@ -63,10 +64,20 @@ export function blocker(state: State, now: number, force: boolean): string {
 	const report = state.reports[target];
 	if (!report || !online(state, now, target)) return `${VM_NAMES[target]} 的代理程式離線`;
 	if (report.backend) return `${VM_NAMES[target]} 的 backend 還在執行`;
+	if (report.problem) return `${VM_NAMES[target]} 的 backend 無法啟動：${report.problem}`;
 	if (!report.received && !ownDatabaseIsNewer(state, target))
 		return `${VM_NAMES[target]} 沒有任何備份`;
-	if (force) return "";
+	const backendRunning = state.reports[active]?.backend === true;
+	if (force) {
+		if (!report.backupTooNew || ownDatabaseIsNewer(state, target)) return "";
+		const reason = `${VM_NAMES[target]} 的程式比備份舊`;
+		if (!online(state, now, active)) return `${reason}，請先更新它（make deploy-standby）`;
+		const repair = backendRunning ? "恢復備份" : `重新啟動${VM_NAMES[active]} 的 backend`;
+		return `${reason}，請先${repair}，或處理資料庫降版的問題`;
+	}
 	if (!online(state, now, active)) return `${VM_NAMES[active]} 的代理程式離線，無法取得最後一份備份`;
-	if (!backupIsFresh(state, now, target)) return "超過 3 分鐘沒有新備份";
-	return "";
+	// A running backend without new backups means the last one could not be sent either.
+	const backupExpected = backendRunning || !downgradeReady(state);
+	if (backupExpected && !backupIsFresh(state, now, target)) return "超過 3 分鐘沒有新備份";
+	return migrationBlocker(state);
 }

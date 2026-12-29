@@ -2,7 +2,7 @@ import { html, raw } from "hono/html";
 import { LOGO } from "./logo.ts";
 import { AUTO_MODES } from "./model.ts";
 import { STYLE } from "./style.ts";
-import type { View, VmView } from "./view.ts";
+import { STAGES, type View, type VmView } from "./view.ts";
 
 export type Content = ReturnType<typeof html>;
 export type Viewer = { name: string; owner: boolean };
@@ -47,13 +47,23 @@ const vmCard = (vm: VmView) => html`<section class="card">
 	<dl>
 		<dt>Backend</dt><dd>${vm.backend}</dd>
 		<dt>磁碟使用</dt><dd>${vm.disk}</dd>
+		<dt>Migration 版本</dt><dd>${vm.revision}</dd>
 		${vm.backup === null ? "" : html`<dt>最新備份</dt><dd>${vm.backup}</dd>`}
 	</dl>
 	${vm.error ? html`<p role="alert"><strong>錯誤：</strong>${vm.error}</p>` : ""}
+	${vm.problem ? html`<p role="alert"><strong>無法接手：</strong>${vm.problem}</p>` : ""}
 </section>`;
 
-const progressCard = ({ step, canCancel, by }: NonNullable<View["progress"]>) => html`<section class="card" role="status">
+const stageList = (stage: number) => html`<ol class="stages" aria-label="切換進度">
+	${STAGES.map((name, index) => {
+		if (index === stage) return html`<li class="current" aria-current="step">${name}</li>`;
+		return html`<li class="${index < stage ? "done" : ""}">${name}</li>`;
+	})}
+</ol>`;
+
+const progressCard = ({ step, stage, canCancel, by }: NonNullable<View["progress"]>) => html`<section class="card" role="status">
 	<h2>切換中</h2>
+	${stage === null ? "" : stageList(stage)}
 	<p>${step}</p>
 	<p class="muted">由 ${by} 開始，本頁每 5 秒更新。</p>
 	${
@@ -67,9 +77,11 @@ const switchCard = (view: View) => html`<section class="card">
 	<h2>切換主機</h2>
 	<p class="muted">上次切換：${view.last}</p>
 	${
-		view.forceBlocked
-			? html`<p>目前不能切換：${view.forceBlocked}。</p>`
-			: html`<div><a class="button" href="/admin/switch">切換到${view.target}</a></div>`
+		view.blocked && view.forceBlocked
+			? html`<p>目前不能切換：${view.blocked}。</p>
+				${view.forceBlocked === view.blocked ? "" : html`<p>也不能強制切換：${view.forceBlocked}。</p>`}`
+			: html`${view.blocked ? html`<p>目前不能正常切換：${view.blocked}。</p>` : ""}
+				<div><a class="button" href="/admin/switch">切換到${view.target}</a></div>`
 	}
 </section>`;
 
@@ -111,6 +123,7 @@ export function confirmPage(view: View, viewer: Viewer): Content {
 		`切換到${view.target}？`,
 		html`<section class="card">
 			<p>網站會先進入維護模式，完成後由${view.target} 提供服務。所有使用者都會受影響。</p>
+			${view.returnWarning ? html`<p role="alert"><strong>注意：</strong>${view.returnWarning}</p>` : ""}
 			<form class="stack" method="post" action="/admin/switch">
 				${
 					force

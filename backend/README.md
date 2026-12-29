@@ -172,7 +172,34 @@ make -C backend db-upgrade                        # upgrade head
 make -C backend db-downgrade                      # 退回一版
 make -C backend db-current                        # 目前 DB revision
 make -C backend db-heads                          # 目前 migration head（應只有一個）
-make -C backend db-migration-check                # 檢查是否對齊 origin/main
+make -C backend db-migration-check                # 檢查是否對齊 origin/main，以及會不會遺失資料
+```
+
+### downgrade 必須能執行
+
+正式環境切回舊版時會執行 `downgrade()`（見 `devops/edge-router/README.md`），`tests/integration/test_migration_round_trip.py` 會檢查每個 migration 都能來回執行。
+
+- **改名**：`downgrade()` 改回原本的名稱，資料不受影響。
+- **刪除欄位**：不要直接用 `op.drop_column`，改用 `app.core.column_archive`，切回時才能還原資料：
+
+	```python
+	def upgrade() -> None:
+	    drop_column_keeping_data("users", "nickname")
+
+
+	def downgrade() -> None:
+	    restore_dropped_column(
+	        "users", sa.Column("nickname", sa.Text(), nullable=False, server_default="")
+	    )
+	```
+
+	欄位上的索引和約束要在 `downgrade()` 自行重建。保存的資料放在 `archive` schema，確定不會再切回後，用另一個 migration 刪除。
+- **補回 `NOT NULL` 欄位**：要有 `server_default`，否則新版期間新增的資料會讓降版失敗。
+
+`make -C backend db-migration-check` 會在新增的 migration 裡檢查這些規則，CI 和 pre-commit 也會執行。確定要刪除資料時，在同一行寫下原因：
+
+```python
+op.drop_table("old_table")  # allow-data-loss: 資料已搬到 new_table
 ```
 
 ## Python 環境

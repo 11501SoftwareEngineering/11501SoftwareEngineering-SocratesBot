@@ -55,6 +55,7 @@ Route 不在設定檔裡，由 `tsou.me` 的擁有者設定一次：`squicrates.
 - 舊主機在線時，最多等 5 分鐘讓它交出最後一份備份。手動切換超過時限會自動取消；自動切換會改用上一份備份。
 - 新主機匯入時離線或超過 15 分鐘，會自動取消，讓舊主機恢復服務。舊主機也無法恢復時，頁面可以再次切換。
 - 強制切換時，操作者要自己確認舊主機已經停止，並接受遺失頁面上列出的資料。目標主機如果是上次切換前的主機，而且之後沒收過新備份，會使用它自己的資料庫。
+- 待命的 VM 每次換映像檔或改 `backend/.env`，都會檢查 backend 能不能載入設定。不能載入時無法切換，也會寄通知。
 - 故障、切換結果和備援失效會寄 email 給 `ALERT_TO`。
 
 **「開啟」模式下，或切換進行中，VM 連不上切換頁 45 秒就會自行停止 backend。** 部署切換頁前先改成「關閉」。
@@ -91,16 +92,34 @@ Route 不在設定檔裡，由 `tsou.me` 的擁有者設定一次：`squicrates.
 
 接手時，原本的資料庫會改名為 `production_before_<時間>` 保留，最多留 3 個。舊主機故障前沒傳出去的資料可以從那裡找回。
 
-`git pull` 更新 `agent.py` 後要執行 `sudo systemctl restart squicrates-agent`。
+### 部署新版本（藍綠部署）
 
-### 部署新版本
+先在待命的 VM 準備好新版本，再切過去。有問題時可以切回舊版。
 
-1. 切換頁的自動切換改成「關閉」，避免部署時的短暫停機觸發切換。
-2. 使用中的 VM：`git pull && make -C devops deploy`
-3. 待命的 VM：`git pull && make -C devops deploy-standby`
-4. 自動切換改回原本的模式。
+1. 切換頁的自動切換改成「關閉」。
+2. 待命的 VM：`git pull && make -C devops deploy-standby`。這一步不會啟動 backend，也不會更動正在使用的資料庫。
+3. 等切換頁顯示可以切換。代理程式會先用資料庫的副本試跑 migration，升級和降版都會跑一次；失敗時頁面會顯示原因，網站不受影響。
+4. 在切換頁切換。新主機匯入最後一份備份、執行 migration，再啟動新版本。
+5. 確認新版本沒有問題後，在另一台也執行 `git pull && make -C devops deploy-standby`，再把自動切換改回原本的模式。
+
+第 5 步完成前，舊版的 VM 只能手動切回，不能在主機故障時接手，因為降版要由主機執行。
 
 待命的 VM 不要執行 `deploy`，它會啟動 backend，隨後被代理程式停止。
+
+`git pull` 有更新 `agent/` 時，要執行 `sudo systemctl restart squicrates-agent`。
+
+### 切回舊版
+
+新版本有問題，而且另一台還沒更新時：
+
+1. 自動切換保持「關閉」，另一台不要執行 `deploy-standby`。
+2. 開啟切換頁。使用中的 VM 接手後會用目前的資料試跑降版，之後每 5 分鐘重跑一次；沒有通過時，頁面會顯示原因並擋下切換。backend 停止時也能切回，只要代理程式還在線；backend 執行中但超過 3 分鐘沒有新備份時，要先修好備份。
+3. 按下切換，並確認頁面寫著「不會遺失資料」。如果頁面要求勾選強制切換，先不要繼續，依顯示的原因處理。
+4. 切換完成後，確認網站恢復正常。修正好的版本再從待命的 VM 重新部署。
+
+主機停止 backend 後，會複製一份資料庫，用 migration 的 `downgrade()` 降到舊版認得的版本，再交給另一台。主機自己的資料庫不會更動，新版期間寫入的資料也會一起帶過去。
+
+因此每個 migration 都要有能執行的 `downgrade()`，寫法見 `backend/README.md`。
 
 ### 切換頁無法使用時
 
@@ -126,7 +145,8 @@ Route 不在設定檔裡，由 `tsou.me` 的擁有者設定一次：`squicrates.
 
 - `backend/.env` 的 `JWT_SECRET_KEY`：不同時，切換後所有人都會被登出。
 - `backend/.env` 的 `TEACHER_API_KEY_SECRET`：不同時，無法解密老師存的 AI key。
-- `backend/config.yaml`、PostgreSQL 主版本，以及部署的程式版本。
+- `backend/config.yaml` 和 PostgreSQL 主版本。
+- 部署的程式版本，部署新版本的過程除外。
 
 ## 測試
 

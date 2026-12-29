@@ -26,12 +26,18 @@ function parseBackup(value: unknown): Backup | null {
 	return text(stamp, /^\d{8}T\d{6}Z$/) && text(sha, SHA) ? { stamp, sha } : null;
 }
 
+const message = (value: unknown): string => (typeof value === "string" ? value.slice(0, 500) : "");
+
+function parseRehearsal(value: unknown): Report["rehearsal"] {
+	const { to, live, upgrade, downgrade } = (value ?? {}) as Record<string, unknown>;
+	if (!text(to, ID)) return null;
+	return { to, live: live === true, upgrade: message(upgrade), downgrade: message(downgrade) };
+}
+
 export function parseReport(body: unknown): Report | null {
 	if (typeof body !== "object" || body === null) return null;
-	const { backend, fence, received, drained, taken, diskPercent, error } = body as Record<
-		string,
-		unknown
-	>;
+	const fields = body as Record<string, unknown>;
+	const { backend, fence, received, drained, taken, diskPercent, revision } = fields;
 	if (typeof backend !== "boolean" || typeof fence !== "boolean") return null;
 	if (typeof diskPercent !== "number") return null;
 	const { id, sha } = (drained ?? {}) as Record<string, unknown>;
@@ -42,6 +48,10 @@ export function parseReport(body: unknown): Report | null {
 		drained: text(id, ID) && text(sha, SHA) ? { id, sha } : null,
 		taken: text(taken, ID) ? taken : null,
 		diskPercent,
-		error: typeof error === "string" ? error.slice(0, 500) : "",
+		error: message(fields.error),
+		revision: text(revision, ID) ? revision : "",
+		problem: message(fields.problem),
+		backupTooNew: fields.backupTooNew === true,
+		rehearsal: parseRehearsal(fields.rehearsal),
 	};
 }
