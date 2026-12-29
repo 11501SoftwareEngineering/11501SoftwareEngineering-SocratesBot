@@ -82,12 +82,18 @@ devops/backup/restore.sh ~/db-backups/minute/<時間>.dump <新資料庫名稱>
   - 帳號資料儲存在 `grafana_data_prod` volume 中，重新啟動或重新部署都會保留。只有刪除 volume 後，才會恢復為初始帳號與密碼
   - 其他使用者由管理員在 Grafana 中建立，預設角色為 Viewer（僅能檢視）；需要編輯儀表板者，可調整為 Editor。不開放自行註冊
   - 忘記管理員密碼時，可執行 `sudo docker exec socrates-grafana grafana cli admin reset-admin-password '<新密碼>'` 重設
-- **元件**（`docker-compose.monitoring.yml`，都在 `db-network-prod` 上、不對外開 port）
+- **元件**（`docker-compose.monitoring.yml`，都在 `db-network-prod` 上；Prometheus、Loki、Tempo 的 port 只開在本機的 `127.0.0.1`）
   - Grafana：儀表板放在 `devops/monitoring/grafana/dashboards/*.json`，用 provisioning 載入，UI 上改了不會存回去。要改儀表：在 UI 調整 → 匯出 JSON → 覆蓋檔案並 commit
-  - Prometheus（保留 30 天）：抓 backend `/metrics`、`/api/v1/health` 探測（blackbox exporter）、postgres_exporter、redis_exporter。backend 的 `/metrics` 只在內部網路，nginx 對外回 404
+  - Prometheus（保留 30 天）：只負責儲存，由 Alloy 每 15 秒收集後寫入（`devops/monitoring/alloy/metrics.alloy`，dev 共用）：backend `/metrics`、`/api/v1/health` 探測（blackbox exporter）、postgres_exporter、redis_exporter。backend 的 `/metrics` 只在內部網路，nginx 對外回 404
   - nginxlog exporter：nginx 用 syslog（UDP，固定 IP `10.200.200.251`）送一份精簡的 access log 過來，轉成指標，用來看 nginx 自己擋下的請求（例如 `limit_req` 的 429，這些不會到後端）。原本的 `access.log` 照舊
   - Alloy：backend 用 OpenTelemetry 把 trace 和日誌以 OTLP 送到 `socrates-alloy:4318`（`docker-compose.backend.yml` 的 `OTEL_EXPORTER_OTLP_ENDPOINT`），Alloy 轉給 Tempo 和 Loki。Alloy 停掉時 backend 照常運作，這段期間的 trace 和日誌只留在 backend 的 console（`docker logs socrates-backend`）
   - Tempo（trace，保留 7 天）、Loki（日誌，保留 30 天）：資料在 `tempo_data_prod`、`loki_data_prod` volume。回應標頭 `X-Request-ID` 就是該請求的 trace id：在 Grafana 的 Explore 選 Tempo 貼上即可開啟；日誌展開後可從 `trace_id` 跳到 trace，trace 的 span 也可跳回同一個 trace 的日誌。Grafana 未安裝 Logs / Traces Drilldown（`GF_PLUGINS_PREINSTALL_DISABLED`），請用 Explore 或儀表板
+- **兩台 VM 同步**：每台的 Alloy 只收集自己這台，再同時寫到兩台，所以在任一台的 Grafana 都看得到兩台的紀錄，並用 `vm` 標籤區分。API 健康度、PostgreSQL、Redis 儀表板可以選 VM；待命的 VM 沒有執行 backend，選它時 API 健康度會顯示離線。沒有設定時只存在本機
+  1. 兩台各自在 `monitoring.env` 填 `MONITORING_VM`（這台的名稱，`old` 或 `new`）和 `MONITORING_PEER`（另一台的 Tailscale IP，`tailscale ip -4 <主機名稱>`）
+  2. Tailscale 的存取規則只允許兩台 VM 互連 TCP 3100、4317、9090。這些服務沒有密碼，**不要開放給其他裝置**：日誌可能含有使用者資料
+  3. 兩台各執行一次 `sudo make -C devops monitoring-share`，再執行 `make -C devops monitoring-prod`
+  - 只同步啟用之後的紀錄。另一台離線時，這台照常記錄：指標恢復後會補傳，日誌和 trace 約 5 分鐘內恢復才會補傳。這段期間 Alloy 重新啟動的話，尚未送出的會遺失
+  - 停用：清空 `MONITORING_PEER` 後執行 `make -C devops monitoring-prod`，再執行 `sudo tailscale serve reset`（會清除這台所有的 serve 設定）
 - **儀表板**：AI 呼叫監控（趨勢與異常，不顯示花費；各老師、課程的用量和單筆事件在管理員頁的「AI 用量與事件」）、平台使用狀況（即時上線人數讀 Prometheus，其餘讀 PostgreSQL）、API 健康度（總覽、流量、路由明細、錯誤、延遲；不含健康檢查的請求）、PostgreSQL、Redis（讀 Prometheus）、日誌與追蹤（日誌量、WARNING/ERROR 日誌、AI 失敗事件、慢或失敗的 trace；讀 Loki、Tempo）、AI 事件分析（見下一項）
 - **AI 事件分析**：對一個失敗請求的 trace 產生報告，內容有錯誤類別、根因、要修改的檔案與函式、修正建議，以及重現錯誤的 Python 腳本
   - 開始分析：前端管理員後台的「AI 事件分析」（只有 Super Admin）。「日誌與追蹤」的 trace 表格與 Loki 日誌的 `trace_id` 都有「用 AI 分析」連結，另開分頁到這一頁並帶上 trace id。Grafana 會在站內路徑前面加 `/grafana`，所以連結寫成 `/grafana/../admin/incidents`，由瀏覽器解析成 `/admin/incidents`

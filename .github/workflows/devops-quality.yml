@@ -73,6 +73,9 @@ jobs:
       - name: Test the VM agent and takeover
         run: make -C devops agent-test
 
+      - name: Test that two VMs share their monitoring data
+        run: make -C devops monitoring-test
+
       - name: Test the temp-site commands
         run: make -C devops temp-test
 

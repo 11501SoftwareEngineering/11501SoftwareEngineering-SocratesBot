@@ -12,7 +12,7 @@ if [[ -f "$backend_env" && "$(value "$backend_env" APP_ENV)" != production ]]; t
 fi
 
 busy=""
-for port in ${PORTS-80 5432 6379 8000}; do
+for port in ${PORTS-80 3100 4317 5432 6379 8000 9090}; do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then busy="$busy $port"; fi
 done
 if [[ -n "$busy" && -z "$(docker ps -q --filter "name=^$DB_CONTAINER$")" ]]; then

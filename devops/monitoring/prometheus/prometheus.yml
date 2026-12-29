@@ -1,0 +1,3 @@
+# Prometheus only stores: Alloy scrapes and writes to it (monitoring/alloy/metrics.alloy).
+global:
+  evaluation_interval: 15s
