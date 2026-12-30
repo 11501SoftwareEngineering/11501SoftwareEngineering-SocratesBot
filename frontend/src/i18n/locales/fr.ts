@@ -13,6 +13,8 @@ export default {
     saving: 'Enregistrement…',
     add: 'Ajouter',
     edit: 'Modifier',
+    markdownSource: 'Édition en texte brut',
+    richEditor: 'Édition Markdown',
     delete: 'Supprimer',
     remove: 'Retirer',
     processing: 'Traitement…',
@@ -826,6 +828,10 @@ export default {
     openQuestions: 'Questions à approfondir',
     evidencePartial: 'Les preuves sont en partie insuffisantes.',
     evidenceInsufficient: 'Les preuves sont insuffisantes.',
+    groupReasons: 'Raisons communes',
+    oneItemPerLine: 'Un élément par ligne',
+    groupDifferences: 'Différences au sein du groupe',
+    summaryLimitations: 'Lacunes et limites',
     viewpointSummary: 'Résumé du point de vue',
     timeline: 'Évolution de la réflexion',
     studentReply: 'Réponse de l’élève',
@@ -887,7 +893,7 @@ export default {
     closeNoKey:
       "Aucune clé API n'est définie : les rapports personnels et la synthèse de la classe ne peuvent pas être créés. Les élèves ne pourront plus poursuivre leurs dialogues (encore ouverts : {count}) et cette action est irréversible. Vous pourrez recréer les rapports et la synthèse une fois la clé définie.",
     prepareNoKey:
-      "Aucune clé API n'est définie : les rapports et la synthèse n'ont pas pu être créés. Définissez-en une, puis réessayez avec le bouton en haut à droite.",
+      "Aucune clé API n'est définie : les rapports et la synthèse n'ont pas pu être créés. Définissez-en une, puis réessayez.",
     closeConfirm: 'Terminer les dialogues',
     closeFailed: 'Impossible de terminer les dialogues. Réessayez plus tard.',
     prepareFailed:
@@ -905,7 +911,11 @@ export default {
     expandQuestion: 'Voir toute la question',
     collapseQuestion: 'Voir moins',
     summarizing: 'Synthèse en cours…',
-    refresh: 'Actualiser la synthèse',
+    refreshFailed:
+      'La synthèse n’a pas pu être régénérée. Le contenu actuel n’a pas changé ; vous pouvez réessayer.',
+    refreshingHint:
+      'L’IA régénère la synthèse de la classe. Vous serez averti ici dès qu’elle sera prête. Vous pouvez quitter cette page ; la modification et la publication sont suspendues entre-temps.',
+    refreshDone: 'Le nouveau brouillon est prêt.',
     generateFailed: 'Impossible de créer la synthèse. Réessayez plus tard.',
     completed: 'Terminé',
     readyReports: 'Rapports disponibles',
@@ -943,30 +953,55 @@ export default {
       withdrawn: 'Retiré',
     },
     studentsSee: 'Les élèves voient la Ver. {v}',
-    saveChanges: 'Enregistrer les modifications',
     revert: 'Annuler les modifications',
-    confirmReviewed:
-      'J’ai relu le périmètre, les points de vue des groupes, la formulation publique et le résumé des points de vue.',
+    viewDraft: 'Voir le brouillon',
+    unsaved: 'Modifications non enregistrées',
+    draftSaved: 'Brouillon enregistré',
+    saveDraft: 'Enregistrer le brouillon',
+    publishTitle: 'Publier cette synthèse pour les élèves ?',
+    publishCheck:
+      'Vérifiez le périmètre des données, les points de vue des groupes, la formulation publique et la synthèse des points de vue.',
+    publishAs: 'Elle deviendra la Ver. {v} et sera immédiatement visible par les élèves.',
+    publishReplaces: 'Les élèves verront la Ver. {v} au lieu de la Ver. {from}.',
+    publishFailed: 'Publication impossible. Réessayez plus tard.',
+    withdrawTitle: 'Retirer la synthèse publiée ?',
+    withdrawDescription:
+      'Les élèves ne verront plus la synthèse de la classe. Le contenu est conservé et peut être publié à nouveau.',
+    discardTitle: 'Abandonner les modifications non enregistrées ?',
+    discardDescription:
+      'Le texte non enregistré sera perdu. Le brouillon enregistré ne change pas.',
+    discard: 'Abandonner',
+    discardDraftTitle: 'Supprimer ce brouillon ?',
+    discardDraftDescription:
+      'Tout le brouillon sera supprimé, y compris le texte enregistré. Cette action est irréversible. La Ver. {v} que voient les élèves ne change pas.',
+    discardDraft: 'Supprimer le brouillon',
+    discardFailed: 'Suppression impossible. Réessayez plus tard.',
+    conflict:
+      'Cette synthèse a été mise à jour ailleurs ; vos modifications n’ont donc pas été enregistrées. Copiez le texte utile, puis chargez le contenu le plus récent.',
+    loadLatest: 'Charger le contenu récent',
+    version: 'Version',
+    liveVersion: 'Ver. {v} (vue par les élèves)',
+    oldVersion: 'Ancienne version',
     withdraw: 'Retirer la publication',
     publish: 'Publier la synthèse',
-    reviewFailed: 'Relecture impossible. Réessayez plus tard.',
-    publishFailed:
-      'Publication impossible. Cochez la case de relecture et vérifiez qu’il s’agit de la dernière version.',
     withdrawFailed: 'Retrait impossible. Réessayez plus tard.',
     discussion: {
+      open: 'Discussion IA',
+      openLabel: 'Ouvrir la discussion avec l’IA',
+      closeLabel: 'Fermer la discussion avec l’IA',
       title: 'Discuter des groupes avec l’IA',
       intro:
-        'Les groupes actuels ne vous conviennent pas ? Expliquez votre point de vue à l’IA. Une fois une nouvelle répartition trouvée, cliquez sur « Regrouper ainsi » pour créer une nouvelle version.',
+        'Les groupes actuels ne vous conviennent pas ? Expliquez votre point de vue à l’IA. Une fois une nouvelle répartition trouvée, cliquez sur « Regrouper ainsi » pour créer un nouveau brouillon.',
       placeholder:
         'Ex. : les groupes 2 et 3 semblent avoir la même position. Pourquoi sont-ils séparés ?',
       you: 'Moi',
       proposalTitle: 'Répartition proposée',
       regroup: 'Regrouper ainsi',
       regroupHint:
-        'Les mêmes rapports d’élèves sont regroupés dans une nouvelle version. Le texte modifié à la main dans cette version n’est pas repris ; les anciennes versions sont conservées.',
+        'Les mêmes rapports d’élèves sont regroupés et remplacent le brouillon actuel, y compris le texte modifié à la main. Les versions publiées ne changent pas.',
       regrouping:
-        'L’IA regroupe selon votre discussion. La nouvelle version s’affichera une fois prête.',
-      regrouped: 'Ver. {v} créée à partir de votre discussion.',
+        'L’IA regroupe selon votre discussion. Le nouveau brouillon s’affichera une fois prêt.',
+      regrouped: 'Brouillon mis à jour à partir de votre discussion.',
       regroupFailed:
         'Le regroupement a échoué. Cliquez à nouveau sur « Regrouper ainsi » pour réessayer.',
       applied: 'Regroupement demandé',

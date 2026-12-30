@@ -1,4 +1,3 @@
-import AppCheckbox from '@/components/common/AppCheckbox.vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { VueQueryPlugin } from '@tanstack/vue-query'
@@ -10,6 +9,7 @@ import { summariesApi, type TeacherSummaryResponse } from '@/api/summaries'
 const data: TeacherSummaryResponse = {
   topic_status: 'summary',
   published_version: null,
+  published_versions: [],
   summary: {
     summary_id: 's',
     version: 1,
@@ -26,9 +26,14 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function mountReview(canEdit = true) {
+function mountReview(summary = data.summary) {
   const wrapper = mount(SummaryReviewTab, {
-    props: { topicId: 't', data, canEdit, isTeacher: canEdit },
+    props: {
+      topicId: 't',
+      data: { ...data, summary },
+      afterPublish: async () => {},
+      afterDiscard: async () => {},
+    },
     global: { plugins: [VueQueryPlugin], stubs: { DonutChart: true } },
   })
   const button = (label: string) => {
@@ -75,68 +80,73 @@ describe('teacher input limits', () => {
   )
 
   it.each(['overview', 'viewpoint_summary'] as const)(
-    'guards save, review and publication for %s',
+    'guards saving and publishing for %s',
     async (key) => {
       const edit = vi.spyOn(summariesApi, 'edit').mockResolvedValue(undefined as never)
-      const review = vi.spyOn(summariesApi, 'review').mockResolvedValue(undefined as never)
-      const publish = vi.spyOn(summariesApi, 'publish').mockResolvedValue(undefined as never)
-      const { wrapper, button } = mountReview()
-      const summary = {
-        ...data.summary!,
-        summary_status: 'reviewed' as const,
-        [key]: '文'.repeat(8001),
-      }
-      await wrapper.setProps({ data: { ...data, summary } })
+      const oversized = { ...data.summary!, [key]: '文'.repeat(8001) }
+      vi.spyOn(summariesApi, 'get').mockResolvedValue({ ...data, summary: oversized })
+      const { wrapper, button } = mountReview(oversized)
       const fields = wrapper.findAll('textarea')
-      expect(fields.map((f) => f.element.maxLength)).toEqual([8000, 8000])
+      expect(fields.map((f) => f.element.maxLength)).toEqual([8000, 8000, 8000, 8000])
       const field = fields[key === 'overview' ? 0 : 1]!
-      const checkbox = wrapper.getComponent(AppCheckbox)
-      expect(field.element.value).toBe(summary[key])
-      expect(checkbox.props('modelValue')).toBe(true)
-      expect(checkbox.props('disabled')).toBe(true)
+      expect(field.element.value).toBe(oversized[key])
       expect(button('發布摘要').element.disabled).toBe(true)
-      await button('發布摘要').trigger('click')
-      // Simulate a component update even though the checkbox is disabled.
-      checkbox.vm.$emit('update:modelValue', false)
-      await flushPromises()
-      expect(publish).not.toHaveBeenCalled()
-      expect(edit).not.toHaveBeenCalled()
 
-      for (const value of ['字'.repeat(8001), '   ']) {
+      for (const value of ['字'.repeat(8002), '   ']) {
         await field.setValue(value)
-        expect(button('儲存修改').element.disabled).toBe(true)
-        expect(checkbox.props('disabled')).toBe(true)
-        await button('儲存修改').trigger('click')
-        checkbox.vm.$emit('update:modelValue', true)
+        expect(button('儲存草稿').element.disabled).toBe(true)
+        expect(button('發布摘要').element.disabled).toBe(true)
+        await button('儲存草稿').trigger('click')
         await flushPromises()
         expect(edit).not.toHaveBeenCalled()
-        expect(review).not.toHaveBeenCalled()
       }
-      await button('還原').trigger('click')
-      expect(field.element.value).toBe(summary[key])
+
       const valid = '字'.repeat(8000)
-      const payload = { overview: 'Overview', viewpoint_summary: 'View', [key]: valid }
       await field.setValue(valid)
-      expect(button('發布摘要').element.disabled).toBe(true)
-      await button('儲存修改').trigger('click')
-      await flushPromises()
-      expect(edit).toHaveBeenCalledWith('t', payload)
-      expect(checkbox.props('disabled')).toBe(false)
-      await checkbox.get('input').setValue(true)
-      await flushPromises()
-      expect(review).toHaveBeenCalledWith('t', payload)
-      await wrapper.setProps({ data: { ...data, summary: { ...summary, ...payload } } })
       expect(button('發布摘要').element.disabled).toBe(false)
-      await button('發布摘要').trigger('click')
+      await button('儲存草稿').trigger('click')
       await flushPromises()
-      expect(publish).toHaveBeenCalledWith('t')
+      expect(edit).toHaveBeenCalledWith('t', {
+        overview: 'Overview',
+        viewpoint_summary: 'View',
+        [key]: valid,
+      })
     },
   )
 
-  it('renders the summary read-only without edit permission', () => {
-    const { wrapper } = mountReview(false)
-    expect(wrapper.text()).toContain('Overview')
-    expect(wrapper.text()).toContain('View')
-    expect(wrapper.find('textarea,button,input').exists()).toBe(false)
+  it('sends only the edited sections and lets the teacher remove items', async () => {
+    const edit = vi.spyOn(summariesApi, 'edit').mockResolvedValue(undefined as never)
+    const summary = {
+      ...data.summary!,
+      groups: [
+        {
+          name: 'G',
+          conditions: 'C',
+          count: 1,
+          percentage: 100,
+          report_ids: ['r'],
+          reasons: ['Keep', 'Remove'],
+        },
+      ],
+      discussion_questions: ['Unsuitable question'],
+      limitations: ['Limit'],
+    }
+    vi.spyOn(summariesApi, 'get').mockResolvedValue({ ...data, summary })
+    const { wrapper, button } = mountReview(summary)
+    const [, , reasons, questions, limitations] = wrapper.findAll('textarea')
+    await reasons!.setValue('Keep\n')
+    await questions!.setValue('')
+    await limitations!.setValue('字'.repeat(8001))
+    expect(button('儲存草稿').element.disabled).toBe(true)
+    await limitations!.setValue('Limit')
+    await button('儲存草稿').trigger('click')
+    await flushPromises()
+    expect(edit).toHaveBeenCalledWith('t', {
+      overview: 'Overview',
+      viewpoint_summary: 'View',
+      discussion_questions: [],
+      limitations: undefined,
+      group_reasons: [['Keep']],
+    })
   })
 })

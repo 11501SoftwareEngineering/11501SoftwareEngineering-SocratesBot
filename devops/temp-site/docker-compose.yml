@@ -2,7 +2,7 @@ name: squicrates-temp
 
 services:
   cloudflared:
-    image: cloudflare/cloudflared:2026.12.1
+    image: cloudflare/cloudflared:2026.12.2
     restart: unless-stopped
     command: tunnel --no-autoupdate run
     env_file: ./runtime/tunnel.env

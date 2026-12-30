@@ -12,7 +12,7 @@
  *
  * size="sm"：篩選列用的矮版（高 40、16px 字），標題只給螢幕閱讀器（label 仍然綁在選單上）。
  */
-import { useId } from 'vue'
+import { computed, useId } from 'vue'
 import {
   SelectContent,
   SelectIcon,
@@ -39,6 +39,8 @@ const props = defineProps<{
 }>()
 const value = defineModel<T>({ required: true })
 const id = useId()
+/** reka-ui 只記得選項第一次的文字，切換語言後不會更新，所以自己顯示 */
+const selectedLabel = computed(() => props.options.find((o) => o.value === value.value)?.label)
 </script>
 
 <template>
@@ -61,7 +63,9 @@ const id = useId()
           )
         "
       >
-        <SelectValue :placeholder="placeholder" class="min-w-0 flex-1 truncate" />
+        <SelectValue class="min-w-0 flex-1 truncate">{{
+          selectedLabel ?? placeholder
+        }}</SelectValue>
         <SelectIcon v-if="!disabled" as-child>
           <ChevronDownIcon class="transition-transform group-data-[state=open]:rotate-180" />
         </SelectIcon>

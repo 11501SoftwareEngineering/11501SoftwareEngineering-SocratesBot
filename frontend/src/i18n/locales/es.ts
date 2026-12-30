@@ -13,6 +13,8 @@ export default {
     saving: 'Guardando…',
     add: 'Añadir',
     edit: 'Editar',
+    markdownSource: 'Edición de texto plano',
+    richEditor: 'Edición de Markdown',
     delete: 'Eliminar',
     remove: 'Quitar',
     processing: 'Procesando…',
@@ -828,6 +830,10 @@ export default {
     openQuestions: 'Preguntas abiertas',
     evidencePartial: 'La evidencia es en parte insuficiente. ',
     evidenceInsufficient: 'La evidencia es insuficiente. ',
+    groupReasons: 'Razones comunes',
+    oneItemPerLine: 'Un elemento por línea',
+    groupDifferences: 'Diferencias dentro del grupo',
+    summaryLimitations: 'Aspectos pendientes y limitaciones',
     viewpointSummary: 'Resumen de la perspectiva',
     timeline: 'Cómo cambió la perspectiva',
     studentReply: 'Respuesta del estudiante',
@@ -888,7 +894,7 @@ export default {
     closeNoKey:
       'No hay una clave API configurada, así que no se pueden generar los informes personales ni el resumen de la clase. Después, los estudiantes no podrán continuar sus diálogos (aún abiertos: {count}) y no se puede deshacer. Podrás volver a generar los informes y el resumen cuando haya una clave.',
     prepareNoKey:
-      'No hay una clave API configurada, así que no se pudieron generar los informes ni el resumen. Configúrala y usa el botón de arriba a la derecha para reintentar.',
+      'No hay una clave API configurada, así que no se pudieron generar los informes ni el resumen. Configúrala y vuelve a intentarlo.',
     closeConfirm: 'Terminar diálogos',
     closeFailed: 'No se pudieron terminar los diálogos. Inténtalo más tarde.',
     prepareFailed:
@@ -906,7 +912,11 @@ export default {
     expandQuestion: 'Ver la pregunta completa',
     collapseQuestion: 'Ver menos',
     summarizing: 'Resumiendo…',
-    refresh: 'Actualizar resumen',
+    refreshFailed:
+      'No se pudo regenerar el resumen. El contenido actual no ha cambiado; puedes intentarlo de nuevo.',
+    refreshingHint:
+      'La IA está regenerando el resumen de la clase. Te avisaremos aquí cuando esté listo. Puedes salir de esta página; mientras tanto no se puede editar ni publicar.',
+    refreshDone: 'El nuevo borrador está listo.',
     generateFailed: 'No se pudo crear el resumen. Inténtalo más tarde.',
     completed: 'Completadas',
     readyReports: 'Informes listos',
@@ -944,30 +954,54 @@ export default {
       withdrawn: 'Retirado',
     },
     studentsSee: 'Los estudiantes ven la Ver. {v}',
-    saveChanges: 'Guardar cambios',
     revert: 'Deshacer',
-    confirmReviewed:
-      'Revisé el alcance, los grupos, la redacción pública y el resumen de la perspectiva.',
+    viewDraft: 'Ver borrador',
+    unsaved: 'Hay cambios sin guardar',
+    draftSaved: 'Borrador guardado',
+    saveDraft: 'Guardar borrador',
+    publishTitle: '¿Publicar este resumen para los estudiantes?',
+    publishCheck:
+      'Comprueba que el alcance de los datos, las opiniones de los grupos, la redacción pública y el resumen de opiniones sean correctos.',
+    publishAs: 'Será la Ver. {v} y los estudiantes la verán de inmediato.',
+    publishReplaces: 'Los estudiantes verán la Ver. {v} en lugar de la Ver. {from}.',
+    publishFailed: 'No se pudo publicar. Inténtalo más tarde.',
+    withdrawTitle: '¿Retirar el resumen publicado?',
+    withdrawDescription:
+      'Los estudiantes dejarán de ver el resumen de la clase. El contenido se conserva y puedes volver a publicarlo.',
+    discardTitle: '¿Descartar los cambios sin guardar?',
+    discardDescription: 'El texto sin guardar se perderá. El borrador guardado no cambia.',
+    discard: 'Descartar cambios',
+    discardDraftTitle: '¿Descartar este borrador?',
+    discardDraftDescription:
+      'Se eliminará todo el borrador, incluido el texto guardado. No se puede deshacer. La Ver. {v} que ven los estudiantes no cambia.',
+    discardDraft: 'Descartar borrador',
+    discardFailed: 'No se pudo descartar el borrador. Inténtalo más tarde.',
+    conflict:
+      'Este resumen se actualizó en otro lugar, así que tus cambios no se guardaron. Copia el texto que necesites y carga el contenido más reciente.',
+    loadLatest: 'Cargar lo más reciente',
+    version: 'Versión',
+    liveVersion: 'Ver. {v} (la que ven los estudiantes)',
+    oldVersion: 'Versión anterior',
     withdraw: 'Retirar',
     publish: 'Publicar resumen',
-    reviewFailed: 'No se pudo confirmar. Inténtalo más tarde.',
-    publishFailed:
-      'No se pudo publicar. Marca la confirmación y asegúrate de que sea la última versión.',
     withdrawFailed: 'No se pudo retirar. Inténtalo más tarde.',
     discussion: {
+      open: 'Hablar con la IA',
+      openLabel: 'Abrir la conversación con la IA',
+      closeLabel: 'Cerrar la conversación con la IA',
       title: 'Comentar los grupos con la IA',
       intro:
-        '¿No te convencen los grupos actuales? Cuéntale a la IA lo que piensas. Cuando acuerden una nueva forma de agrupar, pulsa “Reagrupar así” para crear una nueva versión.',
+        '¿No te convencen los grupos actuales? Cuéntale a la IA lo que piensas. Cuando acuerden una nueva forma de agrupar, pulsa “Reagrupar así” para crear un nuevo borrador.',
       placeholder:
         'Ej.: Los grupos 2 y 3 parecen tener la misma postura. ¿Por qué están separados?',
       you: 'Yo',
       proposalTitle: 'Agrupación sugerida',
       regroup: 'Reagrupar así',
       regroupHint:
-        'Los mismos informes de los estudiantes se reagrupan en una nueva versión. El texto que editaste a mano en esta versión no se conserva; las versiones anteriores se mantienen.',
+        'Los mismos informes de los estudiantes se reagrupan y sustituyen el borrador actual, incluido el texto que editaste a mano. Las versiones publicadas no cambian.',
       regrouping:
-        'La IA está reagrupando según lo conversado. La nueva versión aparecerá cuando esté lista.',
-      regrouped: 'Se creó la Ver. {v} según lo conversado.',
+        'La IA está reagrupando según lo conversado. El nuevo borrador aparecerá cuando esté listo.',
+      regrouped: 'Se actualizó el borrador según lo conversado.',
       regroupFailed: 'No se pudo reagrupar. Pulsa “Reagrupar así” otra vez para reintentar.',
       applied: 'Reagrupación solicitada',
       superseded: 'Hay una sugerencia más reciente',

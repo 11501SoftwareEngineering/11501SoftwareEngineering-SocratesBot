@@ -17,7 +17,32 @@
   },
   "refresh": "1m",
   "templating": {
-    "list": []
+    "list": [
+      {
+        "type": "query",
+        "name": "vm",
+        "label": "VM",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(up, vm)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "definition": "label_values(up, vm)",
+        "refresh": 2,
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1,
+        "hide": 0
+      }
+    ]
   },
   "annotations": {
     "list": []
@@ -50,8 +75,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "redis_up",
-          "legendFormat": "",
+          "expr": "redis_up{vm=~\"$vm\"}",
+          "legendFormat": "{{vm}}",
           "range": false,
           "instant": true
         }
@@ -103,7 +128,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "auto",
         "justifyMode": "auto",
         "orientation": "auto"
       },
@@ -129,8 +154,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "redis_uptime_in_seconds",
-          "legendFormat": "",
+          "expr": "redis_uptime_in_seconds{vm=~\"$vm\"}",
+          "legendFormat": "{{vm}}",
           "range": false,
           "instant": true
         }
@@ -163,7 +188,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "auto",
         "justifyMode": "auto",
         "orientation": "auto"
       },
@@ -189,8 +214,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "redis_memory_used_bytes",
-          "legendFormat": "",
+          "expr": "redis_memory_used_bytes{vm=~\"$vm\"}",
+          "legendFormat": "{{vm}}",
           "range": false,
           "instant": true
         }
@@ -223,7 +248,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "auto",
         "justifyMode": "auto",
         "orientation": "auto"
       },
@@ -249,8 +274,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "redis_connected_clients",
-          "legendFormat": "",
+          "expr": "redis_connected_clients{vm=~\"$vm\"}",
+          "legendFormat": "{{vm}}",
           "range": false,
           "instant": true
         }
@@ -283,7 +308,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "auto",
         "justifyMode": "auto",
         "orientation": "auto"
       },
@@ -309,8 +334,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(redis_db_keys)",
-          "legendFormat": "",
+          "expr": "sum by (vm) (redis_db_keys{vm=~\"$vm\"})",
+          "legendFormat": "{{vm}}",
           "range": false,
           "instant": true
         }
@@ -343,7 +368,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "auto",
         "justifyMode": "auto",
         "orientation": "auto"
       },
@@ -369,8 +394,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rate(redis_keyspace_hits_total[5m]) / (rate(redis_keyspace_hits_total[5m]) + rate(redis_keyspace_misses_total[5m]))",
-          "legendFormat": "",
+          "expr": "rate(redis_keyspace_hits_total{vm=~\"$vm\"}[5m]) / (rate(redis_keyspace_hits_total{vm=~\"$vm\"}[5m]) + rate(redis_keyspace_misses_total{vm=~\"$vm\"}[5m]))",
+          "legendFormat": "{{vm}}",
           "range": false,
           "instant": true
         }
@@ -404,7 +429,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "auto",
         "justifyMode": "auto",
         "orientation": "auto"
       },
@@ -444,8 +469,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rate(redis_commands_processed_total[5m])",
-          "legendFormat": "commands",
+          "expr": "rate(redis_commands_processed_total{vm=~\"$vm\"}[5m])",
+          "legendFormat": "{{vm}} commands",
           "range": true,
           "instant": false
         }
@@ -505,8 +530,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "topk(10, rate(redis_commands_total[5m]))",
-          "legendFormat": "{{cmd}}",
+          "expr": "topk(10, rate(redis_commands_total{vm=~\"$vm\"}[5m]))",
+          "legendFormat": "{{vm}} {{cmd}}",
           "range": true,
           "instant": false
         }
@@ -566,8 +591,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "redis_memory_used_bytes",
-          "legendFormat": "used",
+          "expr": "redis_memory_used_bytes{vm=~\"$vm\"}",
+          "legendFormat": "{{vm}} used",
           "range": true,
           "instant": false
         },
@@ -577,8 +602,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "redis_memory_max_bytes > 0",
-          "legendFormat": "max",
+          "expr": "redis_memory_max_bytes{vm=~\"$vm\"} > 0",
+          "legendFormat": "{{vm}} max",
           "range": true,
           "instant": false
         }
@@ -638,8 +663,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rate(redis_expired_keys_total[5m])",
-          "legendFormat": "expired",
+          "expr": "rate(redis_expired_keys_total{vm=~\"$vm\"}[5m])",
+          "legendFormat": "{{vm}} expired",
           "range": true,
           "instant": false
         },
@@ -649,8 +674,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rate(redis_evicted_keys_total[5m])",
-          "legendFormat": "evicted",
+          "expr": "rate(redis_evicted_keys_total{vm=~\"$vm\"}[5m])",
+          "legendFormat": "{{vm}} evicted",
           "range": true,
           "instant": false
         }
@@ -710,8 +735,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "redis_connected_clients",
-          "legendFormat": "connected",
+          "expr": "redis_connected_clients{vm=~\"$vm\"}",
+          "legendFormat": "{{vm}} connected",
           "range": true,
           "instant": false
         },
@@ -721,8 +746,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "redis_blocked_clients",
-          "legendFormat": "blocked",
+          "expr": "redis_blocked_clients{vm=~\"$vm\"}",
+          "legendFormat": "{{vm}} blocked",
           "range": true,
           "instant": false
         }
@@ -782,8 +807,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "redis_db_keys",
-          "legendFormat": "{{db}}",
+          "expr": "redis_db_keys{vm=~\"$vm\"}",
+          "legendFormat": "{{vm}} {{db}}",
           "range": true,
           "instant": false
         }

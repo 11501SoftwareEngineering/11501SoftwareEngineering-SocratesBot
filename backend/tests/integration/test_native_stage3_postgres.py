@@ -67,7 +67,9 @@ def test_native_cohort_publication_and_entry_gate(monkeypatch):
                 )
             assert caught.value.status_code == 409
             rows = validate_reports(attempt.request_json["reports"])
-            draft = finalize(output(["report_1"]), rows, "en")
+            raw = output(["report_1"])
+            raw["groups"][0]["internalDifferences"] = ["Teacher only"]
+            draft = finalize(raw, rows, "en")
             draft["native_synthesis"]["sources"] = attempt.request_json["sources"]
             await summary_crud.mark_processing(db, attempt.id)
             await summary_crud.store_ready_summary(
@@ -84,6 +86,11 @@ def test_native_cohort_publication_and_entry_gate(monkeypatch):
                 db,
                 teacher=teacher,
                 topic_id=topic.id,
+                edits={
+                    "discussion_questions": [],
+                    "group_reasons": [["Edited reason"]],
+                    "limitations": ["Edited limit"],
+                },
                 overview=draft["overview"],
                 viewpoint_summary=draft["viewpoint_summary"],
             )
@@ -91,6 +98,10 @@ def test_native_cohort_publication_and_entry_gate(monkeypatch):
             stored = await summary_crud.latest_summary(db, topic.id)
             assert stored.body["native_synthesis"]["totalReports"] == 1
             public = await summary_crud.published_document(db, topic.id)
+            assert public["discussion_questions"] == []
+            assert public["limitations"] == ["Edited limit"]
+            assert public["groups"][0]["reasons"] == ["Edited reason"]
+            assert "Teacher only" not in str(public)
             assert "native_synthesis" not in public and str(report.id) not in str(
                 public
             )
@@ -106,6 +117,111 @@ def test_native_cohort_publication_and_entry_gate(monkeypatch):
             assert latest.body["native_synthesis"] == stored.body["native_synthesis"]
             await summaries.withdraw_summary(db, teacher=teacher, topic_id=topic.id)
             assert await summary_crud.published_document(db, topic.id) is None
+
+    asyncio.run(run())
+
+
+def test_regenerating_replaces_the_draft_and_keeps_published_versions(monkeypatch):
+    from sqlalchemy import update
+
+    from app.crud import topic as topic_crud
+    from app.models.class_summary import ClassSummaryVersion
+
+    async def run():
+        async with session_test_db() as db:
+            course, topic = await create_course_and_topic(db, stage="summary")
+            db.add(CourseInstructor(course_id=course.id, teacher_id=course.created_by))
+            await db.flush()
+            teacher = await db.get(User, course.created_by)
+
+            async def generate(overview: str) -> None:
+                attempt = await summary_crud.insert_attempt(
+                    db, topic_id=topic.id, request_json={}
+                )
+                # Attempts in one transaction share created_at; keep them ordered.
+                attempt.created_at = datetime.now(UTC)
+                await db.flush()
+                await summary_crud.mark_processing(db, attempt.id)
+                await summary_crud.store_ready_summary(
+                    db,
+                    attempt_id=attempt.id,
+                    topic_id=topic.id,
+                    draft={
+                        "overview": overview,
+                        "viewpoint_summary": "Text",
+                        "denominator": 0,
+                        "groups": [],
+                        "ungrouped_report_ids": [],
+                    },
+                    prompt_stage="class_summary",
+                    prompt_version="test",
+                )
+                await db.commit()
+
+            async def stored() -> list[tuple[int, str]]:
+                rows = await summary_crud.summary_versions(db, topic.id)
+                return [(row.version, row.body["overview"]) for row in rows]
+
+            async def publish(overview: str) -> None:
+                await summaries.review_summary(
+                    db,
+                    teacher=teacher,
+                    topic_id=topic.id,
+                    overview=overview,
+                    viewpoint_summary="Text",
+                )
+                await summaries.publish_summary(db, teacher=teacher, topic_id=topic.id)
+
+            await generate("one")
+            await generate("two")
+            assert await stored() == [(1, "two")]
+            await publish("two")
+            await generate("three")
+            await generate("four")
+            assert await stored() == [(1, "two"), (2, "four")]
+            public = await summary_crud.published_document(db, topic.id)
+            assert public["overview"] == "two"
+
+            back = await summaries.discard_draft(db, teacher=teacher, topic_id=topic.id)
+            assert back["summary"]["overview"] == "two"
+            assert back["published_version"] == 1
+            assert await stored() == [(1, "two")]
+            assert await summary_crud.published_document(db, topic.id) == public
+            await generate("five")
+            assert await stored() == [(1, "two"), (2, "five")]
+
+            # A regrouping that finishes while an edit waits for the topic lock.
+            lock_topic = topic_crud.lock_topic
+            groups = [
+                {
+                    "name": "regrouped",
+                    "conditions": "",
+                    "count": 1,
+                    "percentage": 100,
+                    "report_ids": ["r"],
+                }
+            ]
+
+            async def lock_after_regroup(session, topic_id):
+                latest = await summary_crud.latest_summary(session, topic_id)
+                await session.execute(
+                    update(ClassSummaryVersion)
+                    .where(ClassSummaryVersion.id == latest.id)
+                    .values(body={**latest.body, "groups": groups})
+                    .execution_options(synchronize_session=False)
+                )
+                return await lock_topic(session, topic_id)
+
+            monkeypatch.setattr(topic_crud, "lock_topic", lock_after_regroup)
+            edited = await summaries.edit_summary(
+                db,
+                teacher=teacher,
+                topic_id=topic.id,
+                overview="edited",
+                viewpoint_summary="Text",
+            )
+            assert edited["summary"]["version"] == 2
+            assert [g["name"] for g in edited["summary"]["groups"]] == ["regrouped"]
 
     asyncio.run(run())
 

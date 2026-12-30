@@ -100,6 +100,8 @@ jobs:
           yes | "$sdkmanager" --licenses >/dev/null
           set -o pipefail
           "$sdkmanager" --install "build-tools;36.1.0" "platforms;android-36"
+          # Bubblewrap rejects an SDK without tools/ or bin/ at its root; the runner only has cmdline-tools/latest
+          ln -sfn cmdline-tools/latest/bin "$ANDROID_HOME/bin"
           mkdir -p "$HOME/.bubblewrap"
           jq -n --arg jdk "$JAVA_HOME_17_X64" --arg sdk "$ANDROID_HOME" \
             '{jdkPath: $jdk, androidSdkPath: $sdk}' > "$HOME/.bubblewrap/config.json"

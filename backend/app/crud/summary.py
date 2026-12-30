@@ -11,6 +11,7 @@ from app.models.report_attempt import ReportAttempt
 from app.models.session import Session
 from app.models.topic import Topic
 from app.services.attempt_lease import LEASE
+from app.services.summary_text import public_summary, summary_sections
 
 
 async def ready_report_bodies(
@@ -173,7 +174,35 @@ def _document(draft: dict, previous: dict | None) -> dict:
         ),
         "published": kept.get("published"),
         "published_version": kept.get("published_version"),
+        "ever_published": False,
     }
+
+
+def was_published(row: ClassSummaryVersion) -> bool:
+    """Whether students could ever read this version.
+
+    Rows stored before ``ever_published`` existed are judged by their status.
+    An old review that was replaced without publishing also says withdrawn, so
+    it counts as published instead of being overwritten.
+    """
+    marked = row.body.get("ever_published")
+    if marked is not None:
+        return bool(marked)
+    return (
+        row.body.get("status") in {"published", "withdrawn"}
+        or row.body.get("published_version") == row.version
+    )
+
+
+def next_version(latest: ClassSummaryVersion | None) -> int:
+    """The version new content is stored as.
+
+    Only publishing uses up a version: an unpublished draft is replaced in
+    place, and a version that was published is never changed.
+    """
+    if latest is None:
+        return 1
+    return latest.version + 1 if was_published(latest) else latest.version
 
 
 async def _advance_to_summary(db: AsyncSession, topic: Topic) -> None:
@@ -246,10 +275,11 @@ async def store_ready_summary(
         prompt_version=prompt_version,
     ):
         return
-    row = await latest_summary(db, topic_id)
-    version = 1 if row is None else row.version + 1
+    row = await latest_summary(db, topic_id, fresh=True)
     body = _document(draft, None if row is None else row.body)
-    await upsert_summary_version(db, topic_id=topic_id, version=version, body=body)
+    await upsert_summary_version(
+        db, topic_id=topic_id, version=next_version(row), body=body
+    )
     await _advance_to_summary(db, topic)
 
 
@@ -267,26 +297,58 @@ async def upsert_summary_version(
     return existing
 
 
+async def delete_draft(db: AsyncSession, topic_id: UUID) -> None:
+    """Delete everything stored after the last version that was published.
+
+    Rows from before the current rule can hold several drafts; all of them go.
+    The newest row says what students see, so that part moves to the row that
+    becomes the newest. Caller holds the topic lock.
+    """
+    rows = await summary_versions(db, topic_id, fresh=True)
+    kept = next((row for row in reversed(rows) if was_published(row)), None)
+    if kept is None or kept is rows[-1]:
+        return
+    kept.body = {
+        **kept.body,
+        "published": rows[-1].body.get("published"),
+        "published_version": rows[-1].body.get("published_version"),
+        "ever_published": True,
+    }
+    for row in rows:
+        if row.version > kept.version:
+            await db.delete(row)
+    await db.flush()
+
+
 async def latest_summary(
-    db: AsyncSession, topic_id: UUID
+    db: AsyncSession, topic_id: UUID, *, fresh: bool = False
 ) -> ClassSummaryVersion | None:
+    """Return the newest row.
+
+    Pass ``fresh`` after taking the topic lock. Drafts are replaced in place,
+    so a row this session loaded before waiting may be out of date.
+    """
     statement = (
         select(ClassSummaryVersion)
         .where(ClassSummaryVersion.topic_id == topic_id)
         .order_by(ClassSummaryVersion.version.desc())
         .limit(1)
     )
+    if fresh:
+        statement = statement.execution_options(populate_existing=True)
     return await db.scalar(statement)
 
 
 async def summary_versions(
-    db: AsyncSession, topic_id: UUID
+    db: AsyncSession, topic_id: UUID, *, fresh: bool = False
 ) -> list[ClassSummaryVersion]:
     statement = (
         select(ClassSummaryVersion)
         .where(ClassSummaryVersion.topic_id == topic_id)
         .order_by(ClassSummaryVersion.version)
     )
+    if fresh:
+        statement = statement.execution_options(populate_existing=True)
     return list(await db.scalars(statement))
 
 
@@ -307,7 +369,17 @@ async def published_document(db: AsyncSession, topic_id: UUID) -> dict | None:
         .order_by(ClassSummaryVersion.version.desc())
         .limit(1)
     )
-    return await db.scalar(statement)
+    published = await db.scalar(statement)
+    if not published or "discussion_questions" in published:
+        return published
+    version = await published_version(db, topic_id)
+    if version is None:
+        return published
+    row = await summary_version(db, topic_id, version)
+    if row is None or not row.body.get("native_synthesis"):
+        return published
+    sections = summary_sections({**row.body, **published})
+    return public_summary({**row.body, **published, **sections})
 
 
 async def published_version(db: AsyncSession, topic_id: UUID) -> int | None:

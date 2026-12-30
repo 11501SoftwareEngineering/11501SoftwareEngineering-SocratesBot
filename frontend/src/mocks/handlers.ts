@@ -11,6 +11,7 @@ import { delay, http, HttpResponse } from 'msw'
 import type { CourseRole, TaPermission } from '@/api/courses'
 import type { EndAction, GenerationStatus, PersonalReport } from '@/api/sessions'
 import type { LookupMessage } from '@/api/lookups'
+import type { SummaryText } from '@/api/summaries'
 import type { TopicSetup } from '@/api/topics'
 import {
   MODEL_ID_MAX,
@@ -556,6 +557,32 @@ const latestSummary = (topicId: string) => summariesOf(topicId).slice(-1)[0]
 const publishedSummary = (topicId: string) =>
   summariesOf(topicId).find((s) => s.status === 'published')
 
+/** 跟後端一樣：發布才算一版。還沒發布的草稿直接取代，發布過的版本不動、開始下一版 */
+function storeSummary(next: Omit<DbSummary, 'version' | 'ever_published'>): DbSummary {
+  const latest = latestSummary(next.topic_id)
+  if (latest && !latest.ever_published)
+    return Object.assign(latest, { ...next, version: latest.version })
+  const added = { ...next, version: (latest?.version ?? 0) + 1, ever_published: false }
+  db.summaries.push(added)
+  return added
+}
+
+/** 老師改的文字；沒送的部分留著原本的。跟原本一樣就回傳 null */
+function editedSummary(latest: DbSummary, data: SummaryText): DbSummary | null {
+  const next = {
+    ...latest,
+    overview: data.overview,
+    viewpoint_summary: data.viewpoint_summary,
+    discussion_questions: data.discussion_questions ?? latest.discussion_questions,
+    limitations: data.limitations ?? latest.limitations,
+    groups: latest.groups.map((group, i) => ({
+      ...group,
+      reasons: data.group_reasons?.[i] ?? group.reasons,
+    })),
+  }
+  return JSON.stringify(next) === JSON.stringify(latest) ? null : { ...next, updated_at: now() }
+}
+
 function summaryJson(s: DbSummary) {
   return {
     summary_id: `sum-${s.topic_id}-${s.version}`,
@@ -563,6 +590,8 @@ function summaryJson(s: DbSummary) {
     summary_status: s.status,
     overview: s.overview,
     viewpoint_summary: s.viewpoint_summary,
+    discussion_questions: s.discussion_questions ?? [],
+    limitations: s.limitations ?? [],
     denominator: s.denominator,
     // 跟後端一樣不回傳群組 id（前端用順序當代號）
     groups: s.groups.map(({ group_id: _id, ...group }) => group),
@@ -577,6 +606,10 @@ function teacherSummaryJson(topic: DbTopic, summary: DbSummary | undefined) {
   return {
     topic_status: topic.status,
     published_version: publishedSummary(topic.id)?.version ?? null,
+    published_versions: summariesOf(topic.id)
+      .filter((s) => s.ever_published)
+      .map((s) => s.version)
+      .reverse(),
     summary: summary ? summaryJson(summary) : null,
     preparation_status: preparationStatus(topic),
   }
@@ -594,8 +627,7 @@ function preparationStatus(topic: DbTopic): GenerationStatus | null {
   const reports = sessionsOf(topic.id).map((s) => reportOf(s.id))
   if (prep.ready_at > Date.now() || reports.some((r) => r && !r.failed && r.ready_at > Date.now()))
     return 'processing'
-  const draft = draftSummary(topic, latestSummary(topic.id))
-  db.summaries.push(draft)
+  storeSummary(draftSummary(topic))
   prep.done = true
   const course = db.courses.find((c) => c.id === topic.course_id)
   const teacher = course && userById(course.teacher_id)
@@ -630,7 +662,7 @@ function discussionReply(summary: DbSummary, teacherText: string) {
 }
 
 /** 依報告的最終觀點分群，產生新的摘要草稿 */
-function draftSummary(topic: DbTopic, previous: DbSummary | undefined): DbSummary {
+function draftSummary(topic: DbTopic): Omit<DbSummary, 'version'> {
   const ready = sessionsOf(topic.id)
     .map((s) => reportOf(s.id))
     .filter((r) => r && !r.failed && r.ready_at <= Date.now())
@@ -654,7 +686,6 @@ function draftSummary(topic: DbTopic, previous: DbSummary | undefined): DbSummar
   const at = now()
   return {
     topic_id: topic.id,
-    version: (previous?.version ?? 0) + 1,
     status: 'draft',
     overview: total
       ? `全班 ${total} 位同學完成探究，分成 ${groups.length} 種觀點。`
@@ -2024,7 +2055,7 @@ export const handlers = [
       return validationError('guidance', 'text is blank')
     // 跟後端 #272 一樣改成背景整理：先回 pending，前端再輪詢 GET /summary
     startPreparation(topic, guidance?.trim() || undefined)
-    return HttpResponse.json({ ...teacherSummaryJson(topic, latestSummary(topic.id)) })
+    return HttpResponse.json(teacherSummaryJson(topic, undefined))
   }),
 
   route('summary', 'post', '/topics/:topicId/summary/discuss', async ({ request, params }) => {
@@ -2103,24 +2134,30 @@ export const handlers = [
     if (!canDo(access, 'edit_summary')) return fail(403, 'Not allowed')
     const latest = latestSummary(topic.id)
     if (!latest) return fail(404, 'Summary not found')
-    const data = await body<{ overview: string; viewpoint_summary: string }>(request)
+    const data = await body<SummaryText>(request)
     const overview = (data.overview ?? '').trim()
     const viewpoint = (data.viewpoint_summary ?? '').trim()
     if (!overview) return validationError('overview', 'Field required')
     if (!viewpoint) return validationError('viewpoint_summary', 'Field required')
-    let target = latest
-    if (overview !== latest.overview || viewpoint !== latest.viewpoint_summary) {
-      target = {
-        ...latest,
-        version: latest.version + 1,
-        overview,
-        viewpoint_summary: viewpoint,
-        updated_at: now(),
-      }
-      db.summaries.push(target)
-    }
-    target.status = 'draft'
+    const changed = editedSummary(latest, { ...data, overview, viewpoint_summary: viewpoint })
+    const target = changed ? storeSummary(changed) : latest
+    // 沒有改到內容時，發布中的版本不會變成草稿
+    target.status = target === publishedSummary(topic.id) ? 'published' : 'draft'
     return HttpResponse.json({ summary: summaryJson(target) })
+  }),
+
+  route('summary', 'delete', '/topics/:topicId/summary/draft', ({ request, params }) => {
+    const user = authorize(request)
+    if (user instanceof Response) return user
+    const found = topicFor(user, params.topicId)
+    if (found instanceof Response) return found
+    const [topic, , access] = found
+    if (access.role !== 'teacher') return fail(403, 'Not the course teacher')
+    if (['pending', 'processing'].includes(preparationStatus(topic) ?? ''))
+      return fail(409, 'A new draft is being generated')
+    if (!publishedSummary(topic.id)) return fail(409, 'No published summary')
+    db.summaries = db.summaries.filter((s) => s.topic_id !== topic.id || s.ever_published)
+    return HttpResponse.json(teacherSummaryJson(topic, latestSummary(topic.id)))
   }),
 
   route('summary', 'post', '/topics/:topicId/summary/review', async ({ request, params }) => {
@@ -2132,21 +2169,12 @@ export const handlers = [
     if (access.role !== 'teacher') return fail(403, 'Not the course teacher')
     const latest = latestSummary(topic.id)
     if (!latest) return fail(404, 'Summary not found')
-    const data = await body<{ overview: string; viewpoint_summary: string }>(request)
+    const data = await body<SummaryText>(request)
     const overview = (data.overview ?? '').trim()
     const viewpoint = (data.viewpoint_summary ?? '').trim()
     if (!overview || !viewpoint) return validationError('viewpoint_summary', 'Field required')
-    let target = latest
-    if (overview !== latest.overview || viewpoint !== latest.viewpoint_summary) {
-      target = {
-        ...latest,
-        version: latest.version + 1,
-        overview,
-        viewpoint_summary: viewpoint,
-        updated_at: now(),
-      }
-      db.summaries.push(target)
-    }
+    const changed = editedSummary(latest, { ...data, overview, viewpoint_summary: viewpoint })
+    const target = changed ? storeSummary(changed) : latest
     for (const s of summariesOf(topic.id)) {
       if (s !== target && s.status === 'reviewed') s.status = 'withdrawn'
     }
@@ -2178,6 +2206,7 @@ export const handlers = [
       if (s.status === 'published') s.status = 'withdrawn'
     }
     latest.status = 'published'
+    latest.ever_published = true
     return HttpResponse.json({
       version: latest.version,
       summary_status: 'published',
@@ -2211,9 +2240,12 @@ export const handlers = [
       summary: {
         overview: published.overview,
         viewpoint_summary: published.viewpoint_summary,
-        groups: published.groups.map(({ name, conditions, count, percentage }) => ({
+        discussion_questions: published.discussion_questions ?? [],
+        limitations: published.limitations ?? [],
+        groups: published.groups.map(({ name, conditions, reasons, count, percentage }) => ({
           name,
           conditions,
+          reasons: reasons ?? [],
           count,
           percentage,
         })),

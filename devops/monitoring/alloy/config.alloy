@@ -13,10 +13,36 @@ otelcol.receiver.otlp "default" {
   }
 }
 
+// ALLOY_MODE is "sync" when the other VM also gets a copy.
 otelcol.processor.batch "default" {
   output {
-    traces = [otelcol.exporter.otlp.tempo.input]
-    logs   = [otelcol.exporter.otlphttp.loki.input]
+    traces = [otelcol.processor.transform.vm.input]
+    logs   = [otelcol.processor.transform.vm.input]
+  }
+}
+
+otelcol.processor.transform "vm" {
+  error_mode = "ignore"
+
+  trace_statements {
+    context    = "resource"
+    statements = [string.format("set(attributes[\"vm\"], \"%s\") where \"%s\" != \"\"", sys.env("ALLOY_VM"), sys.env("ALLOY_VM"))]
+  }
+
+  log_statements {
+    context    = "resource"
+    statements = [string.format("set(attributes[\"vm\"], \"%s\") where \"%s\" != \"\"", sys.env("ALLOY_VM"), sys.env("ALLOY_VM"))]
+  }
+
+  output {
+    traces = {
+      "local" = [otelcol.exporter.otlp.tempo.input],
+      "sync"  = [otelcol.exporter.otlp.tempo.input, otelcol.exporter.otlp.peer.input],
+    }[coalesce(sys.env("ALLOY_MODE"), "local")]
+    logs = {
+      "local" = [otelcol.exporter.otlphttp.loki.input],
+      "sync"  = [otelcol.exporter.otlphttp.loki.input, otelcol.exporter.otlphttp.peer.input],
+    }[coalesce(sys.env("ALLOY_MODE"), "local")]
   }
 }
 
@@ -33,5 +59,22 @@ otelcol.exporter.otlp "tempo" {
 otelcol.exporter.otlphttp "loki" {
   client {
     endpoint = sys.env("ALLOY_LOKI_ENDPOINT")
+  }
+}
+
+// Without a peer these get no data, and they connect only when they have some.
+otelcol.exporter.otlp "peer" {
+  client {
+    endpoint = sys.env("ALLOY_PEER") + ":4317"
+
+    tls {
+      insecure = true
+    }
+  }
+}
+
+otelcol.exporter.otlphttp "peer" {
+  client {
+    endpoint = "http://" + sys.env("ALLOY_PEER") + ":3100/otlp"
   }
 }

@@ -39,6 +39,7 @@
     cp backend/.env.example backend/.env
     cp backend/config.yaml.example backend/config.yaml
     ```
+    範本填的是正式環境的值。在本機要把 `backend/.env` 裡有 `dev:` 註解的項目改成註解裡的值，並為 `JWT_SECRET_KEY` 和 `TEACHER_API_KEY_SECRET` 各產生一把金鑰。
     `.env` 放密鑰；`config.yaml` 放非密鑰本機設定（見下方 Super Admin）。
     老師自備的 OpenRouter key 會加密後存進資料庫。`.env` 的 `TEACHER_API_KEY_SECRET` 是解密用的伺服器金鑰，至少 32 字元，可用 `openssl rand -hex 32` 產生。所有課程 AI 工作（含助教／學生觸發與背景報告）使用課程擁有者的 key；沒設時不能建立、發布活動或呼叫 AI（409）。`OPENROUTER_API_KEYS`（系統 key，可用逗號隔開多把，輪流使用）只供「AI 事件分析」使用，不會替老師付費。換掉 `TEACHER_API_KEY_SECRET` 之後，已存的老師 key 無法解密。
 

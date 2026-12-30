@@ -20,6 +20,30 @@
     "list": [
       {
         "type": "query",
+        "name": "vm",
+        "label": "VM",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(up, vm)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "definition": "label_values(up, vm)",
+        "refresh": 2,
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1,
+        "hide": 0
+      },
+      {
+        "type": "query",
         "name": "datname",
         "label": "資料庫",
         "datasource": {
@@ -71,8 +95,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "pg_up",
-          "legendFormat": "",
+          "expr": "pg_up{vm=~\"$vm\"}",
+          "legendFormat": "{{vm}}",
           "range": false,
           "instant": true
         }
@@ -124,7 +148,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "auto",
         "justifyMode": "auto",
         "orientation": "auto"
       },
@@ -150,8 +174,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(pg_stat_database_numbackends) / max(pg_settings_max_connections)",
-          "legendFormat": "",
+          "expr": "sum by (vm) (pg_stat_database_numbackends{vm=~\"$vm\"}) / max by (vm) (pg_settings_max_connections{vm=~\"$vm\"})",
+          "legendFormat": "{{vm}}",
           "range": false,
           "instant": true
         }
@@ -193,7 +217,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "auto",
         "justifyMode": "auto",
         "orientation": "auto"
       },
@@ -219,8 +243,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "pg_database_size_bytes{datname=\"$datname\"}",
-          "legendFormat": "",
+          "expr": "pg_database_size_bytes{vm=~\"$vm\",datname=\"$datname\"}",
+          "legendFormat": "{{vm}}",
           "range": false,
           "instant": true
         }
@@ -253,7 +277,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "auto",
         "justifyMode": "auto",
         "orientation": "auto"
       },
@@ -279,8 +303,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(pg_stat_database_blks_hit{datname=\"$datname\"}[5m])) / (sum(rate(pg_stat_database_blks_hit{datname=\"$datname\"}[5m])) + sum(rate(pg_stat_database_blks_read{datname=\"$datname\"}[5m])))",
-          "legendFormat": "",
+          "expr": "sum by (vm) (rate(pg_stat_database_blks_hit{vm=~\"$vm\",datname=\"$datname\"}[5m])) / (sum by (vm) (rate(pg_stat_database_blks_hit{vm=~\"$vm\",datname=\"$datname\"}[5m])) + sum by (vm) (rate(pg_stat_database_blks_read{vm=~\"$vm\",datname=\"$datname\"}[5m])))",
+          "legendFormat": "{{vm}}",
           "range": false,
           "instant": true
         }
@@ -322,7 +346,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "auto",
         "justifyMode": "auto",
         "orientation": "auto"
       },
@@ -348,8 +372,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(pg_stat_database_deadlocks{datname=\"$datname\"}[$__range]))",
-          "legendFormat": "",
+          "expr": "sum by (vm) (increase(pg_stat_database_deadlocks{vm=~\"$vm\",datname=\"$datname\"}[$__range]))",
+          "legendFormat": "{{vm}}",
           "range": false,
           "instant": true
         }
@@ -387,7 +411,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "auto",
         "justifyMode": "auto",
         "orientation": "auto"
       },
@@ -413,8 +437,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(pg_stat_activity_max_tx_duration)",
-          "legendFormat": "",
+          "expr": "max by (vm) (pg_stat_activity_max_tx_duration{vm=~\"$vm\"})",
+          "legendFormat": "{{vm}}",
           "range": false,
           "instant": true
         }
@@ -455,7 +479,7 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "auto",
         "justifyMode": "auto",
         "orientation": "auto"
       },
@@ -495,8 +519,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (state) (pg_stat_activity_count{datname=\"$datname\"})",
-          "legendFormat": "{{state}}",
+          "expr": "sum by (vm, state) (pg_stat_activity_count{vm=~\"$vm\",datname=\"$datname\"})",
+          "legendFormat": "{{vm}} {{state}}",
           "range": true,
           "instant": false
         }
@@ -556,8 +580,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rate(pg_stat_database_xact_commit{datname=\"$datname\"}[5m])",
-          "legendFormat": "commit",
+          "expr": "rate(pg_stat_database_xact_commit{vm=~\"$vm\",datname=\"$datname\"}[5m])",
+          "legendFormat": "{{vm}} commit",
           "range": true,
           "instant": false
         },
@@ -567,8 +591,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rate(pg_stat_database_xact_rollback{datname=\"$datname\"}[5m])",
-          "legendFormat": "rollback",
+          "expr": "rate(pg_stat_database_xact_rollback{vm=~\"$vm\",datname=\"$datname\"}[5m])",
+          "legendFormat": "{{vm}} rollback",
           "range": true,
           "instant": false
         }
@@ -628,8 +652,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rate(pg_stat_database_tup_fetched{datname=\"$datname\"}[5m])",
-          "legendFormat": "fetched",
+          "expr": "rate(pg_stat_database_tup_fetched{vm=~\"$vm\",datname=\"$datname\"}[5m])",
+          "legendFormat": "{{vm}} fetched",
           "range": true,
           "instant": false
         },
@@ -639,8 +663,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rate(pg_stat_database_tup_inserted{datname=\"$datname\"}[5m])",
-          "legendFormat": "inserted",
+          "expr": "rate(pg_stat_database_tup_inserted{vm=~\"$vm\",datname=\"$datname\"}[5m])",
+          "legendFormat": "{{vm}} inserted",
           "range": true,
           "instant": false
         },
@@ -650,8 +674,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rate(pg_stat_database_tup_updated{datname=\"$datname\"}[5m])",
-          "legendFormat": "updated",
+          "expr": "rate(pg_stat_database_tup_updated{vm=~\"$vm\",datname=\"$datname\"}[5m])",
+          "legendFormat": "{{vm}} updated",
           "range": true,
           "instant": false
         },
@@ -661,8 +685,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rate(pg_stat_database_tup_deleted{datname=\"$datname\"}[5m])",
-          "legendFormat": "deleted",
+          "expr": "rate(pg_stat_database_tup_deleted{vm=~\"$vm\",datname=\"$datname\"}[5m])",
+          "legendFormat": "{{vm}} deleted",
           "range": true,
           "instant": false
         }
@@ -722,8 +746,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (mode) (pg_locks_count{datname=\"$datname\"}) > 0",
-          "legendFormat": "{{mode}}",
+          "expr": "sum by (vm, mode) (pg_locks_count{vm=~\"$vm\",datname=\"$datname\"}) > 0",
+          "legendFormat": "{{vm}} {{mode}}",
           "range": true,
           "instant": false
         }
@@ -783,8 +807,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (state) (pg_stat_activity_max_tx_duration)",
-          "legendFormat": "{{state}}",
+          "expr": "max by (vm, state) (pg_stat_activity_max_tx_duration{vm=~\"$vm\"})",
+          "legendFormat": "{{vm}} {{state}}",
           "range": true,
           "instant": false
         }
@@ -844,8 +868,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rate(pg_stat_database_temp_bytes{datname=\"$datname\"}[5m])",
-          "legendFormat": "temp bytes",
+          "expr": "rate(pg_stat_database_temp_bytes{vm=~\"$vm\",datname=\"$datname\"}[5m])",
+          "legendFormat": "{{vm}} temp bytes",
           "range": true,
           "instant": false
         }
@@ -918,7 +942,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (relname) (pg_stat_user_tables_n_live_tup{datname=\"$datname\",schemaname=\"public\"})",
+          "expr": "max by (relname) (pg_stat_user_tables_n_live_tup{vm=~\"$vm\",datname=\"$datname\",schemaname=\"public\"})",
           "legendFormat": "",
           "range": false,
           "instant": true,
@@ -930,7 +954,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (relname) (pg_stat_user_tables_n_dead_tup{datname=\"$datname\",schemaname=\"public\"})",
+          "expr": "max by (relname) (pg_stat_user_tables_n_dead_tup{vm=~\"$vm\",datname=\"$datname\",schemaname=\"public\"})",
           "legendFormat": "",
           "range": false,
           "instant": true,
@@ -942,7 +966,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (relname) (time() - (pg_stat_user_tables_last_autovacuum{datname=\"$datname\",schemaname=\"public\"} > 0))",
+          "expr": "max by (relname) (time() - (pg_stat_user_tables_last_autovacuum{vm=~\"$vm\",datname=\"$datname\",schemaname=\"public\"} > 0))",
           "legendFormat": "",
           "range": false,
           "instant": true,

@@ -52,17 +52,23 @@ _PUBLISHED = {
 class SummaryGroup(BaseModel):
     name: str
     conditions: str
+    reasons: list[str] = Field(default_factory=list)
     count: int
     percentage: int | float
+    internal_differences: list[str] = Field(default_factory=list)
     report_ids: list[str]
 
 
 class ClassSummaryDraft(BaseModel):
     summary_id: str
-    version: int
+    version: int = Field(
+        description="For an unpublished draft, the version it gets when published."
+    )
     summary_status: str = Field(description=_SUMMARY_STATUS)
     overview: str
     viewpoint_summary: str
+    discussion_questions: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
     denominator: int
     groups: list[SummaryGroup]
     ungrouped_report_ids: list[str]
@@ -75,6 +81,7 @@ class ClassSummaryDraft(BaseModel):
 class PublicSummaryGroup(BaseModel):
     name: str
     conditions: str
+    reasons: list[str] = Field(default_factory=list)
     count: int
     percentage: int | float
 
@@ -82,6 +89,8 @@ class PublicSummaryGroup(BaseModel):
 class PublicSummary(BaseModel):
     overview: str
     viewpoint_summary: str
+    discussion_questions: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
     groups: list[PublicSummaryGroup]
     ungrouped_count: int
     ungrouped_percentage: int | float
@@ -94,6 +103,7 @@ class TeacherSummaryResponse(BaseModel):
             "example": {
                 "topic_status": "summary",
                 "published_version": 1,
+                "published_versions": [1],
                 "summary": _DRAFT,
                 "preparation_status": "ready",
             }
@@ -102,6 +112,10 @@ class TeacherSummaryResponse(BaseModel):
 
     topic_status: str = Field(description=_STAGE)
     published_version: int | None = None
+    published_versions: list[int] = Field(
+        default_factory=list,
+        description="Every version that was ever published, newest first.",
+    )
     summary: ClassSummaryDraft | None = None
     preparation_status: str | None = Field(default=None, description=_PREPARATION)
 

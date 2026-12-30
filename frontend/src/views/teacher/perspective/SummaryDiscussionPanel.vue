@@ -4,7 +4,7 @@
  *   老師對目前的分組不滿意 → 在這裡跟 AI 討論（POST /summary/discuss，不存檔）
  *   → AI 有給 regroup_instruction 時，那則回覆下面會附一張「AI 建議的分類方式」卡片
  *   → 按卡片上的「依此重新分類」＝ emit('regroup')，由 PerspectiveView 呼叫 POST /summary 帶 { guidance }
- *   → 背景重新分組、輪詢，完成後版本號變大，這裡補一則「已產生 Ver. 0X」
+ *   → 背景重新分組、輪詢，完成後取代目前的草稿，這裡補一則「已更新草稿」
  *
  * 對話只放在畫面上（重新整理頁面就清掉），後端每次都收整段對話。
  * 視窗固定高度，對話變多時在視窗裡往上捲看紀錄；建議卡片跟著對話一起捲，不會擋住訊息。
@@ -17,7 +17,7 @@ import { DISCUSSION_TEXT_LIMIT, summariesApi, type DiscussionMessage } from '@/a
 import AppBanner from '@/components/common/AppBanner.vue'
 import ChatBubble from '@/components/common/ChatBubble.vue'
 import ChatInput from '@/components/common/ChatInput.vue'
-import { RefreshIcon, SpinnerIcon } from '@/components/icons'
+import { CloseRingIcon, RefreshIcon, SpinnerIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { cardClass } from '@/lib/ui'
 import { getApiErrorMessage } from '@/lib/utils'
@@ -27,8 +27,6 @@ const { t } = useI18n()
 
 const props = defineProps<{
   topicId: string
-  /** 目前顯示的摘要版本；重新分類中是 null */
-  version: number | null
   /** 背景正在整理摘要 */
   preparing: boolean
   /** 背景整理失敗 */
@@ -36,7 +34,7 @@ const props = defineProps<{
   /** 正在送出重新分類 */
   regrouping: boolean
 }>()
-const emit = defineEmits<{ regroup: [guidance: string] }>()
+const emit = defineEmits<{ regroup: [guidance: string]; close: [] }>()
 
 /** 畫面上的一則：老師、AI（可能附建議的分類方式），或系統提示（不送給後端） */
 type Entry =
@@ -49,8 +47,8 @@ const draft = ref('')
 const error = ref('')
 /** 已經按下「依此重新分類」的那則 AI 回覆（entries 的位置） */
 const appliedIndex = ref<number | null>(null)
-/** 按下重新分類時的版本號；新版本出現或失敗之後清掉 */
-const regroupFrom = ref<number | null>(null)
+/** 按下「依此重新分類」之後在等結果：requested 是還沒開始整理，running 是背景正在整理 */
+const waiting = ref<'requested' | 'running' | null>(null)
 
 /** 最新一張建議卡片的位置；只有這張可以按 */
 const latestProposal = computed(() => {
@@ -80,6 +78,10 @@ function scrollToEntry(index: number) {
     if (el && target) el.scrollTop = Math.max(target.offsetTop - 12, 0)
   })
 }
+
+/** 收起時來的訊息沒辦法捲動，打開時由外面呼叫 */
+const showLatest = () => scrollToEntry(entries.value.length - 1)
+defineExpose({ showLatest })
 
 const discuss = useMutation({
   mutationFn: (messages: DiscussionMessage[]) => summariesApi.discuss(props.topicId, messages),
@@ -121,42 +123,47 @@ function regroup(index: number) {
   const entry = entries.value[index]
   if (entry?.role !== 'assistant' || !entry.instruction || busy.value) return
   appliedIndex.value = index
-  regroupFrom.value = props.version ?? 0
+  waiting.value = 'requested'
   entries.value.push({ role: 'note', content: t('perspective.discussion.regrouping') })
   emit('regroup', entry.instruction)
   scrollToEnd()
 }
 
-// 背景重新分類完成：出現新的版本；失敗：提示可以重試（同一張卡片可以再按）
-watch(
-  () => [props.version, props.failed] as const,
-  ([version, failed]) => {
-    if (regroupFrom.value === null) return
-    if (version !== null && version > regroupFrom.value) {
-      entries.value.push({
-        role: 'note',
-        content: t('perspective.discussion.regrouped', { v: String(version).padStart(2, '0') }),
-      })
-      regroupFrom.value = null
-      scrollToEnd()
-    } else if (failed && !props.preparing) {
-      entries.value.push({ role: 'note', content: t('perspective.discussion.regroupFailed') })
-      appliedIndex.value = null
-      regroupFrom.value = null
-      scrollToEnd()
-    }
-  },
-)
+// 重新分類結束（草稿會被取代，版本號不一定變，所以看整理的狀態）。
+// 沒有開始整理就結束，代表送出失敗；失敗時同一張卡片可以再按
+watch([() => props.regrouping, () => props.preparing], ([regrouping, preparing]) => {
+  if (!waiting.value) return
+  if (preparing) waiting.value = 'running'
+  if (regrouping || preparing) return
+  const done = waiting.value === 'running' && !props.failed
+  waiting.value = null
+  if (!done) appliedIndex.value = null
+  entries.value.push({
+    role: 'note',
+    content: t(done ? 'perspective.discussion.regrouped' : 'perspective.discussion.regroupFailed'),
+  })
+  scrollToEnd()
+})
 </script>
 
 <template>
   <section
-    :class="[cardClass, 'flex h-[680px] max-h-[calc(100vh-2rem)] flex-col overflow-hidden']"
+    :class="[cardClass, 'flex min-h-0 flex-col overflow-hidden']"
     :aria-label="t('perspective.discussion.title')"
   >
-    <h3 class="shrink-0 border-b border-border px-4 py-3 text-h2-title text-foreground">
-      {{ t('perspective.discussion.title') }}
-    </h3>
+    <header class="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3">
+      <h3 class="min-w-0 flex-1 text-h2-title text-foreground">
+        {{ t('perspective.discussion.title') }}
+      </h3>
+      <button
+        type="button"
+        class="flex size-8 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        :aria-label="t('perspective.discussion.closeLabel')"
+        @click="emit('close')"
+      >
+        <CloseRingIcon class="size-6" />
+      </button>
+    </header>
 
     <div ref="list" class="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
       <p v-if="!entries.length" class="text-body text-muted-foreground">

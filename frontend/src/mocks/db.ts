@@ -122,9 +122,15 @@ export interface DbSummary {
     conditions: string
     count: number
     percentage: number
+    reasons?: string[]
+    internal_differences?: string[]
     report_ids: string[]
   }[]
+  discussion_questions?: string[]
+  limitations?: string[]
   ungrouped_report_ids: string[]
+  /** 發布過（包含之後撤回的）；發布過的版本不會再被改 */
+  ever_published?: boolean
   /** 這一版依照老師的哪段意見重新分類（#307） */
   teacher_guidance?: string | null
   created_at: string
@@ -574,21 +580,26 @@ export function createSeed(): Db {
     percentage: Math.round((ids.length / 8) * 100),
     report_ids: ids.map(reportId),
   })
-  const groups = [
+  const groups: DbSummary['groups'] = [
     group('g-support', '善意謊言可以接受', '出發點是保護對方、而且傷害很小時', [1, 2]),
     group('g-conditional', '要看情況決定', '取決於對方之後會不會知道、知道後的感受', [3, 4, 5, 8]),
     group('g-oppose', '說謊就是不對', '長期會破壞信任，應該找誠實又溫和的說法', [6, 7]),
   ]
+  groups[0]!.reasons = ['不想讓對方難過', '傷害很小，說實話也沒有幫助']
+  groups[1]!.internal_differences = ['有人看重對方會不會發現，有人看重事情的嚴重程度']
   const summaries: DbSummary[] = [
     {
       topic_id: 't-lie',
       version: 1,
       status: 'published',
+      ever_published: true,
       overview: '全班 8 位同學完成探究，多數認為善意的謊言「要看情況」。',
       viewpoint_summary:
         '同學大多同意說謊有代價，但在「保護對方感受」和「維持信任」之間有不同取捨：有人認為只要傷害很小就可以接受，也有人堅持應該找誠實但溫和的說法。',
       denominator: 8,
       groups,
+      discussion_questions: ['如果對方很久以後才發現，你還會做同樣的選擇嗎？'],
+      limitations: ['大家舉的例子多半是送禮，還沒討論到更嚴重的情況。'],
       ungrouped_report_ids: [],
       created_at: day(12, 2),
       updated_at: day(12, 3),
@@ -602,6 +613,8 @@ export function createSeed(): Db {
         '同學大多同意說謊有代價，但在「保護對方感受」和「維持信任」之間有不同取捨。支持的同學強調出發點；反對的同學擔心謊言被發現後，信任比原本的傷害更難修復；要看情況的同學則提出「對方之後會不會知道」作為判斷標準。',
       denominator: 8,
       groups,
+      discussion_questions: ['如果對方很久以後才發現，你還會做同樣的選擇嗎？'],
+      limitations: ['大家舉的例子多半是送禮，還沒討論到更嚴重的情況。'],
       ungrouped_report_ids: [],
       created_at: day(13, 2),
       updated_at: day(13, 2),

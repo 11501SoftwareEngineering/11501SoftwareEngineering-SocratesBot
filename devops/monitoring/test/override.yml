@@ -1,0 +1,21 @@
+# Lets the production compose file run several times on one machine (test.sh).
+services:
+  prometheus:
+    container_name: !reset null
+    ports: !reset []
+    networks: {db-network-prod: {aliases: [socrates-prometheus]}}
+  alloy:
+    container_name: !reset null
+    networks: {db-network-prod: {aliases: [socrates-alloy]}}
+  tempo:
+    container_name: !reset null
+    ports: !reset []
+    networks: {db-network-prod: {aliases: [socrates-tempo]}}
+  loki:
+    container_name: !reset null
+    ports: !reset []
+    networks: {db-network-prod: {aliases: [socrates-loki]}}
+
+networks:
+  db-network-prod:
+    name: ${TEST_NETWORK}
