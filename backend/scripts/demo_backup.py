@@ -140,7 +140,7 @@ async def restore(
 
         model = await effective_default_model(db, teacher.id)
         for course_key, (name, description, topics) in courses.items():
-            course_id = uuid5(NAMESPACE, course_key)
+            course_id = uuid5(NAMESPACE, f"{teacher.id}:{course_key}")
             course = await db.get(Course, course_id)
             if course is None:
                 course = Course(
