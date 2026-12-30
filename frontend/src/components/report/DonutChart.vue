@@ -2,13 +2,25 @@
 /**
  * 甜甜圈圖：全班觀點分布。對應 Figma P13-1、P08_Student_Result_03 左邊的圓環，中間是總人數。
  * 用 SVG 畫，每一段的顏色跟下面的群組卡片圓點一樣（groupColor）。
+ * selectable 時每一段可以用滑鼠點選（再點一次取消），選了之後其他段變淡；
+ * 圖對螢幕報讀器是隱藏的，用的地方要另外放鍵盤也能操作的選項（SummaryOverview 的觀點標籤）。
  * 顯示時圓環從 12 點鐘方向順時針畫出來、中間總數從 0 數上去（約 0.8 秒；減少動態時直接是完成的樣子）。
  */
 import { computed, onBeforeUnmount, onBeforeUpdate, onMounted, ref } from 'vue'
 import { groupColor } from './colors'
 import { tween, vCountUp } from '@/composables/useTactile'
 
-const props = defineProps<{ counts: number[]; total: number; label: string }>()
+const props = defineProps<{
+  counts: number[]
+  total: number
+  label: string
+  selectable?: boolean
+}>()
+/** 選到第幾段；null 是全部 */
+const selected = defineModel<number | null>('selected', { default: null })
+function toggle(index: number) {
+  if (props.selectable) selected.value = selected.value === index ? null : index
+}
 
 const R = 40
 const C = 2 * Math.PI * R
@@ -80,11 +92,17 @@ onBeforeUnmount(finishSweep)
         stroke-width="13"
         :stroke-dasharray="s.dash"
         :stroke-dashoffset="s.offset"
+        class="transition-opacity motion-reduce:transition-none"
+        :class="[
+          selectable && 'cursor-pointer hover:opacity-80',
+          selected !== null && selected !== i && 'opacity-30',
+        ]"
+        @click="toggle(i)"
       />
     </svg>
     <figcaption
       v-count-up
-      class="absolute inset-0 flex items-center justify-center text-h1-title text-foreground"
+      class="pointer-events-none absolute inset-0 flex items-center justify-center text-h1-title text-foreground"
     >
       {{ total }}
     </figcaption>

@@ -340,4 +340,17 @@ describe('DonutChart', () => {
     expect(segments[0]!.attributes('stroke-dasharray')).toBe(`${C / 4} ${C - C / 4}`)
     expect(wrapper.find('figcaption').text()).toBe('4')
   })
+
+  it('clicking a segment selects it only when selectable, and clicking it again clears it', async () => {
+    const wrapper = mount(DonutChart, { props: { counts: [1, 3], total: 4, label: '分布' } })
+    const second = () => wrapper.findAll('[data-segment]')[1]!
+    await second().trigger('click')
+    expect(wrapper.emitted('update:selected')).toBeUndefined()
+
+    await wrapper.setProps({ selectable: true })
+    await second().trigger('click')
+    await wrapper.setProps({ selected: 1 })
+    await second().trigger('click')
+    expect(wrapper.emitted('update:selected')).toEqual([[1], [null]])
+  })
 })

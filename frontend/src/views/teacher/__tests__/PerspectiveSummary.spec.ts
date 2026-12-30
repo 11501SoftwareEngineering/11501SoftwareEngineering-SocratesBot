@@ -7,6 +7,8 @@ import { coursesApi } from '@/api/courses'
 import { summariesApi, type ClassSummary, type TeacherSummaryResponse } from '@/api/summaries'
 import { topicsApi } from '@/api/topics'
 import AppSelect from '@/components/form/AppSelect.vue'
+import DonutChart from '@/components/report/DonutChart.vue'
+import GroupCard from '@/components/report/GroupCard.vue'
 import StudentReportsTab from '../perspective/StudentReportsTab.vue'
 import SummaryDiscussionPanel from '../perspective/SummaryDiscussionPanel.vue'
 import PerspectiveView from '../PerspectiveView.vue'
@@ -712,5 +714,53 @@ describe('AI 討論可以收起', () => {
     expect(discussionVisible()).toBe(false)
     await toggle().trigger('click')
     expect(discussionVisible()).toBe(true)
+  })
+})
+
+describe('filter the summary by group', () => {
+  const group = (name: string) => ({
+    name,
+    conditions: `${name}的條件`,
+    count: 1,
+    percentage: 50,
+    report_ids: [],
+  })
+  const visibleGroups = () =>
+    wrapper
+      .findAllComponents(GroupCard)
+      .filter((card) => card.isVisible())
+      .map((card) => card.props('name'))
+  const tag = (name: string) => wrapper.get(`button[aria-pressed]:has([title="${name}"])`)
+
+  it('donut and tags share one selection; unsaved text survives; regrouping resets it', async () => {
+    const groups = [group('甲組'), group('乙組')]
+    server = { ...server, summary: summaryOf(1, '第一份草稿', { groups }) }
+    await open()
+    expect(visibleGroups()).toEqual(['甲組', '乙組'])
+    const overview = () => wrapper.get('textarea')
+    await overview().setValue('打到一半')
+
+    wrapper.getComponent(DonutChart).vm.$emit('update:selected', 1)
+    await flushPromises()
+    expect(visibleGroups()).toEqual(['乙組'])
+    expect(tag('乙組').attributes('aria-pressed')).toBe('true')
+    expect(overview().isVisible()).toBe(false)
+
+    await tag('甲組').trigger('click')
+    expect(visibleGroups()).toEqual(['甲組'])
+    await tag('甲組').trigger('click')
+    expect(visibleGroups()).toEqual(['甲組', '乙組'])
+    expect(overview().element.value).toBe('打到一半')
+
+    await tag('乙組').trigger('click')
+    mockGenerate()
+    await regroup()
+    server = {
+      ...server,
+      summary: summaryOf(1, '新草稿', { groups: [group('丙組'), group('丁組')] }),
+      preparation_status: 'ready',
+    }
+    await poll()
+    expect(visibleGroups()).toEqual(['丙組', '丁組'])
   })
 })
