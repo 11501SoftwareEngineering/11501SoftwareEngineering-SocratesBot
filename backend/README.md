@@ -93,6 +93,7 @@ Seed 依 **pack** 分段灌資料。平常不設即可；預設會跑完整核�
 |------|----------|
 | `auth` | 三個固定帳號（`dev-student` / `dev-teacher` / `dev-admin`）與共用密碼 |
 | `course_graph` | 示範課程、邀請碼、topic，並把 `dev-student` 加進該課（依賴上面的帳號已存在） |
+| `demo` | PR 展示用的示範課程、對話、報告、全班摘要和 AI 用量。預設不跑，平常用 `make -C backend demo`（見 [docs/PR展示.md](../docs/PR展示.md)） |
 
 `SEED_PACKS` 用來**覆寫**這次要跑哪些 pack（逗號分隔、空白會被忽略）。讀取順序與其他設定相同：行程環境變數或 `backend/.env`（經 `settings`）。
 

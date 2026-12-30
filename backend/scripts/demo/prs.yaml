@@ -1,0 +1,1221 @@
+# 每個已合併 PR 的展示方式。docs/PR展示.md 由這個檔案產生（make -C backend demo-docs）。
+#
+# 新增一個 PR：
+#   pr、title     PR 編號和標題
+#   none          沒有東西可以展示時，寫原因（下面的欄位都不用填）
+#   steps         怎麼操作、會看到什麼
+#   account、page 用哪個帳號、打開哪個前端網址
+#   needs         還需要什麼：ai（老師的 API key）、system_ai（系統的 API key）、monitoring（Grafana）
+#   checks        make demo-check 會送出的 API 請求：
+#                 get／post／put／patch 路徑、as 帳號（預設同 account，none 是不登入）、body、
+#                 long（欄位填入指定長度的文字）、repeat 次數、status、has／lacks 回應要有／不能有的文字
+# {course} 這類代號的值在 registry.py 的 PLACEHOLDERS。
+prs:
+  - pr: 40
+    title: "build: 後端 fastapi 改本地開發與新增開發須知"
+    none: "只調整本機開發方式和開發須知，沒有新的畫面或 API。"
+  - pr: 41
+    title: "Devops init"
+    none: "DevOps 資料夾的初始設定，沒有可操作的功能。"
+  - pr: 42
+    title: "feat(frontend): scaffold frontend"
+    none: "前端專案骨架，範例登入頁已被 PR 144 取代。"
+  - pr: 43
+    title: "feat(backend): initialize backend infrastructure"
+    steps: "打開 http://localhost:8000/api/v1/health，可以看到資料庫和 Redis 的連線狀態。"
+    checks:
+      - {get: "/health", status: 200}
+  - pr: 44
+    title: "fix: add frontend missing things"
+    none: "補上前端缺少的工具檔和 Tailwind 設定，沒有自己的畫面。"
+  - pr: 45
+    title: "chore: split ignore rules and add PR template"
+    none: "只整理 .gitignore 和 PR 範本。"
+  - pr: 46
+    title: "chore: add repository-wide quality gates and PR automation"
+    none: "只有 CI、密鑰掃描和自動標籤。"
+  - pr: 48
+    title: "ci(backend): add backend quality gates"
+    none: "只有後端 CI 檢查。"
+  - pr: 49
+    title: "feat: add dev db compose file"
+    none: "開發用資料庫的 compose 檔。執行 make -C backend db-dev 就是在用它。"
+  - pr: 73
+    title: "ci(backend): add alembic migration alignment check against origin/main branch"
+    none: "只有 migration 的 CI 檢查。"
+  - pr: 74
+    title: "feat(backend): add register, login, and users/me (#2, #3, #4)"
+    account: "demo-s01"
+    page: "/login"
+    steps: "用這個帳號登入，會進到「我的課程」。右上角的帳號選單會顯示姓名。"
+    checks:
+      - {get: "/users/me", status: 200, has: ["demo-s01", "王小明"]}
+  - pr: 75
+    title: "test(backend): add auth tests for login and related flows"
+    none: "只有登入相關的測試。功能看 PR 74。"
+  - pr: 84
+    title: "fix(backend): load alembic.ini as utf-8 on windows (#83)"
+    none: "修正 Windows 讀取 alembic.ini 的編碼，沒有畫面。"
+  - pr: 85
+    title: "ci: align codeql-action versions and group dependabot updates"
+    none: "只有 CI 和 Dependabot 設定。"
+  - pr: 86
+    title: "feat(backend): add admin teacher APIs with generated password (#33, #34, #35)"
+    account: "dev-admin"
+    page: "/admin/users?role=TEACHER"
+    steps: "「老師」分頁列出三位示範老師。按「新增老師」會產生一次性的初始密碼。"
+    checks:
+      - {get: "/admin/users?role=TEACHER&q=demo-", status: 200, has: ["demo-teacher-key", "林老師"]}
+  - pr: 87
+    title: "feat(backend): add password change and validation safeguards (#5)"
+    account: "demo-teacher-new"
+    page: "/login"
+    steps: "第一次登入會要求設定新密碼。改完才能使用其他功能。"
+    checks:
+      - {get: "/courses", status: 403}
+  - pr: 90
+    title: "Feat/student course"
+    account: "demo-s01"
+    page: "/student/courses/{course}"
+    steps: "課程頁列出探究活動，可以用搜尋框搜尋「作文」。"
+    checks:
+      - {get: "/courses/{course}/topics", status: 200, has: ["AI 批改作文公平嗎"]}
+  - pr: 91
+    title: "feat: publish static OpenAPI docs to GitHub Pages"
+    none: "把 API 文件發布到 GitHub Pages 的流程。文件本身可以在 http://localhost:8000/docs 看。"
+  - pr: 93
+    title: "docs: clarify config.yaml example and super-admin setup"
+    none: "只有管理員設定的說明文件。"
+  - pr: 95
+    title: "feat(backend): add student session entry API"
+    account: "demo-s01"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "再次進入活動會接續同一段對話，不會重新開始。"
+    checks:
+      - {post: "/topics/{open}/sessions", status: 200, has: ["{s_progress}", "open"]}
+  - pr: 96
+    title: "feat(backend): add session privacy update API"
+    none: "匿名分享設定的 API 已經被 PR 197 移除。"
+  - pr: 104
+    title: "feat(backend): add development seed data (#101)"
+    account: "dev-student"
+    page: "/student/courses"
+    steps: "執行 make -C backend seed 後，用 dev-student 登入可以看到 Dev Seed Course。"
+    checks:
+      - {get: "/courses", status: 200, has: ["Dev Seed Course"]}
+  - pr: 105
+    title: "ci: remove api-docs bootstrap (#92)"
+    none: "只整理 API 文件的 CI。"
+  - pr: 106
+    title: "fix: adjust the response of `/auth/login and /user/me` to include `SUPERADMIN` (#100)"
+    account: "dev-admin"
+    page: "/admin"
+    steps: "管理員登入後會直接進到管理後台，因為身分裡有 SUPERADMIN。"
+    checks:
+      - {get: "/users/me", status: 200, has: ["SUPERADMIN"]}
+  - pr: 108
+    title: "feat(backend): add preference language update (#6)"
+    account: "demo-en"
+    page: "/student/courses"
+    steps: "這個帳號的語言偏好是英文，登入後介面是英文。用右上角的語言選單可以切換並儲存，例如改成西班牙文（Español）。"
+    checks:
+      - {get: "/users/me", status: 200, has: ["\"en\""]}
+  - pr: 113
+    title: "chore(backend): patch uv and certifi for eMudhra CA advisory"
+    none: "只更新 uv 和憑證套件版本。"
+  - pr: 115
+    title: "feat(backend): add course instructors and teacher course APIs (#19, #20, #21)"
+    account: "demo-teacher"
+    page: "/teacher/courses"
+    steps: "老師看得到自己的課程和 8 碼課程代碼。可以新增課程，再刪除它。"
+    checks:
+      - {get: "/courses", status: 200, has: ["{code}", "人工智慧與社會"]}
+  - pr: 116
+    title: "feat(backend): add student course list join and leave APIs (#8, #9, #10)"
+    account: "demo-new"
+    page: "/student/courses"
+    steps: "按「加入課程」，輸入代碼 {code} 就會加入。之後可以再按退出。"
+    checks:
+      - {get: "/courses", status: 200}
+      - {post: "/courses/join", body: {"invite_code": "ZZZZ9999"}, status: 404}
+  - pr: 117
+    title: "feat(backend): add teacher course roster and delete cascade tests (#23, #24, #25)"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}"
+    steps: "右邊「學生名單」列出課程的學生，可以移除其中一位。"
+    checks:
+      - {get: "/courses/{course}/members?role=student", status: 200, has: ["demo-s01", "demo-en"], lacks: ["demo-left"]}
+  - pr: 121
+    title: "feat(backend): add student session result API"
+    none: "對話結果 API 已經被 PR 197 移除，現在由個人報告取代（PR 203）。"
+  - pr: 123
+    title: "feat(backend): add teacher topic APIs (#26, #27, #22)"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}"
+    steps: "老師看得到各階段的活動，包括草稿「自駕車的責任」。按垃圾桶可以刪除活動。"
+    checks:
+      - {get: "/courses/{course}/topics", status: 200, has: ["自駕車的責任", "answered_count"]}
+  - pr: 124
+    title: "feat(backend): add student course topics and topic explanation APIs (#11, #13)"
+    account: "demo-s01"
+    page: "/student/courses/{course}"
+    steps: "學生看得到已發布的活動，看不到草稿「自駕車的責任」。"
+    checks:
+      - {get: "/courses/{course}/topics", status: 200, has: ["AI 批改作文公平嗎"], lacks: ["自駕車的責任"]}
+      - {get: "/topics/{open}/explanation", status: 200, has: ["分數差距較大"]}
+  - pr: 132
+    title: "test(backend): clear refresh cookie before override in me test"
+    none: "只修正一個測試。"
+  - pr: 136
+    title: "refactor(backend): consolidate session modules and document errors"
+    none: "只整理 Session 的程式和 API 文件，行為不變。進入對話看 PR 95。"
+  - pr: 138
+    title: "fix(backend): align session privacy transactions with entry API"
+    none: "修正的是匿名設定 API，已經被 PR 197 移除。"
+  - pr: 139
+    title: "feat(backend): add redis login rate limits per account"
+    page: "/login"
+    steps: "用帳號 demo-lock 連續輸入錯誤密碼 6 次，第 6 次會顯示「登入嘗試太多次」。這個帳號不存在，不會鎖到別人。"
+    checks:
+      - {post: "/auth/login", body: {"account_id": "demo-lock", "password": "wrong-password"}, repeat: 6, status: 429}
+  - pr: 142
+    title: "feat(frontend): Figma UI 元件庫與 Histoire 元件展示頁"
+    steps: "在 frontend/ 執行 pnpm story:dev，可以看每個元件的樣子。"
+  - pr: 143
+    title: "feat(frontend): 依後端 OpenAPI 改寫 API 層、登入狀態、路由與版面"
+    account: "demo-s01"
+    page: "/teacher/courses"
+    steps: "用學生帳號打開老師的網址，會看到「沒有權限」頁。登出後打開課程頁，會先導到登入頁。"
+    checks:
+      - {get: "/courses", as: "none", status: 401}
+  - pr: 144
+    title: "feat(frontend): 登入、註冊頁面 (#57)"
+    page: "/register"
+    steps: "註冊時填帳號 demo-s01，會顯示「這個帳號已經有人使用」。"
+    checks:
+      - {post: "/auth/register", body: {"account_id": "demo-s01", "name": "測試", "password": "password1"}, status: 400}
+  - pr: 145
+    title: "feat(frontend): 公告頁面 (#58)"
+    page: "/"
+    steps: "首頁列出公告，日期新的在前面。"
+  - pr: 146
+    title: "feat(frontend): 學生課程頁面 (#59)"
+    account: "demo-s05"
+    page: "/student/courses/{course}"
+    steps: "課程頁同時有「尚未開始」和「已結束」的活動卡片。"
+    checks:
+      - {get: "/courses/{course}/topics", status: 200, has: ["\"session_status\": null", "IN_PROGRESS"]}
+  - pr: 147
+    title: "feat(frontend): 管理員頁面 (#60)"
+    account: "dev-admin"
+    page: "/admin/users?role=TEACHER"
+    steps: "原本的老師管理頁已經併入「帳號管理」。搜尋「林老師」，可以重設密碼或刪除。"
+    checks:
+      - {get: "/admin/users?role=TEACHER&q=林老師", status: 200, has: ["demo-teacher-new"]}
+  - pr: 148
+    title: "feat(frontend): 老師主頁面 (#61)"
+    account: "demo-teacher"
+    page: "/teacher/courses"
+    steps: "課程卡片顯示學生數、活動數和課程代碼。"
+    checks:
+      - {get: "/courses", status: 200, has: ["\"student_count\": 6", "\"topic_count\": 4"]}
+  - pr: 149
+    title: "feat(frontend): 老師課程頁面 (#62)"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}"
+    steps: "四個活動分別是草稿、已發布、整理摘要中和摘要已發布。"
+    checks:
+      - {get: "/courses/{course}/topics", status: 200, has: ["\"setup\"", "\"conversation\"", "\"summary\""]}
+  - pr: 150
+    title: "feat(frontend): 學生主頁面 (#63)"
+    account: "demo-new"
+    page: "/student/courses"
+    steps: "還沒有課程時會顯示空白狀態。按「加入課程」輸入不是 8 碼的代碼，會先提示長度不對。"
+    checks:
+      - {post: "/courses/join", body: {"invite_code": "ABC"}, status: 422}
+  - pr: 151
+    title: "feat(frontend): 學生問題頁面與結果頁 (#64)"
+    account: "demo-s01"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "對話頁顯示之前的訊息和剩餘回合數。"
+    checks:
+      - {get: "/sessions/{s_progress}/messages", status: 200, has: ["\"completed_turns\": 2", "\"max_turns\": 10"]}
+  - pr: 152
+    title: "feat(frontend): 老師問題頁面 (#65)"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{published}"
+    steps: "原本的老師問題頁現在是「全班觀點」。上方有完成人數、可用報告和觀點群組。"
+    checks:
+      - {get: "/topics/{published}/reports", status: 200, has: ["\"ready_count\": 5"]}
+  - pr: 153
+    title: "feat(frontend): Demo 假後端（MSW）與 Debug 面板"
+    steps: "在 frontend/ 執行 pnpm dev:mock，不用後端就能操作。左下角的 Debug 面板可以切換身分和錯誤情境。"
+  - pr: 154
+    title: "ci(frontend): 前端 lint、型別檢查、測試、build (#52)"
+    none: "只有前端 CI 檢查。"
+  - pr: 156
+    title: "docs: v0.2 API spec"
+    none: "只有 v0.2 API 規格文件。"
+  - pr: 161
+    title: "fix(workflow): grant actions: read for reusable publish.yml"
+    none: "只有 CI 權限設定。"
+  - pr: 195
+    title: "docs: update API spec"
+    none: "只有 API 規格文件。"
+  - pr: 196
+    title: "refactor(backend): rename account to account_id"
+    account: "demo-s01"
+    page: "/login"
+    steps: "API 的帳號欄位是 account_id。送舊的 account 欄位會被拒絕。"
+    checks:
+      - {get: "/users/me", status: 200, has: ["\"account_id\""]}
+      - {post: "/auth/login", body: {"account": "demo-s01", "password": "password1"}, status: 422}
+  - pr: 197
+    title: "refactor(backend): remove session privacy and result APIs"
+    account: "demo-s01"
+    steps: "這個 PR 移除匿名設定和對話結果 API。呼叫舊網址會回 404。"
+    checks:
+      - {get: "/student/sessions/{r_done}/result", status: 404}
+  - pr: 199
+    title: "refactor(backend): drop /student and /teacher prefixes from course APIs"
+    account: "demo-ta"
+    page: "/teacher/courses"
+    steps: "助教用的是學生帳號，登入後會到老師端的「我的課程」，看得到自己當助教的課。課程 API 不再分 /student 和 /teacher。"
+    checks:
+      - {get: "/courses/{course}/topics", status: 200, has: ["\"my_role\": \"ta\""]}
+      - {get: "/student/courses", status: 404}
+  - pr: 200
+    title: "docs: change topic setup APIs"
+    none: "只有 API 規格文件。"
+  - pr: 201
+    title: "feat(backend): add inquiry setup, refine, and publish (#177, #179)"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{setup}/setup"
+    steps: "草稿的八個欄位都已經填好。可以修改、儲存草稿，或按「發布活動」。"
+    checks:
+      - {get: "/topics/{setup}/setup", status: 200, has: ["core_question", "自駕車"]}
+  - pr: 202
+    title: "feat(backend): add one dialogue per student (#173, #181, #182, #183)"
+    account: "demo-s02"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "對話已經達成目標。按「結束對話」會完成，按「繼續對話」可以再聊。"
+    checks:
+      - {get: "/sessions/{s_consent}/messages", status: 200, has: ["\"awaiting_end_consent\": true", "\"goal_reached\": true"]}
+  - pr: 203
+    title: "feat(backend): add personal and teaching reports (#184, #185)"
+    account: "demo-s01"
+    page: "/student/courses/{course}/sessions/{r_done}/result/personal"
+    steps: "學生看得到自己的個人報告。老師在「全班觀點」的「學生報告」分頁看得到每個人的報告。"
+    checks:
+      - {get: "/sessions/{r_done}/report", status: 200, has: ["\"report_status\": \"ready\"", "strongest_reason"]}
+      - {get: "/topics/{published}/reports", as: "demo-teacher", status: 200, has: ["王小明"]}
+  - pr: 204
+    title: "feat(backend): add class summary review and publish (#186, #187, #188, #189, #190)"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{draft}"
+    steps: "摘要是草稿。按「發布摘要」，在視窗裡確認後學生就看得到，之後可以按「撤回發布」收回。"
+    checks:
+      - {get: "/topics/{draft}/summary", status: 200, has: ["\"summary_status\": \"draft\""]}
+      - {get: "/topics/{published}/summary/published", as: "demo-s01", status: 200, has: ["公開標準的 AI"], lacks: ["report_ids"]}
+  - pr: 207
+    title: "feat(backend): assign, update and revoke course TAs"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}"
+    steps: "在「助教管理」可以把學生帳號設為助教，也可以移除助教。"
+    checks:
+      - {get: "/courses/{course}/members?role=ta", status: 200, has: ["demo-ta", "edit_summary"]}
+  - pr: 208
+    title: "feat(backend): add in-course role fields to course list, create and join"
+    account: "demo-ta"
+    page: "/teacher/courses"
+    steps: "課程卡片會依身分顯示。按「進入課程」，助教會進到老師的課程頁。"
+    checks:
+      - {get: "/courses", status: 200, has: ["\"my_role\": \"ta\"", "edit_topics", "teacher_name"]}
+  - pr: 210
+    title: "feat(backend): course member list with role filter"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}"
+    steps: "「學生名單」只列學生，「助教管理」只列助教。"
+    checks:
+      - {get: "/courses/{course}/members?role=ta", status: 200, has: ["demo-ta"], lacks: ["demo-s01"]}
+      - {get: "/courses/{course}/members?role=student", status: 200, has: ["demo-s01"], lacks: ["demo-ta"]}
+  - pr: 213
+    title: "feat(backend): save the visible inquiry and each summary version (#212)"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{published}"
+    steps: "每次發布的摘要都會保留成一個版本。在版本選單選「Ver. 01」，可以看到第一次發布的內容。"
+    checks:
+      - {get: "/topics/{published}/summary?version=1", status: 200, has: ["多數同學認為"]}
+      - {get: "/topics/{published}/summary?version=2", status: 200, has: ["學生要能申訴"]}
+  - pr: 216
+    title: "feat(backend): add admin reset teacher password API"
+    account: "dev-admin"
+    page: "/admin/users?role=TEACHER"
+    steps: "在林老師那一列按「重設密碼」，會顯示一次新的初始密碼。之後可以用 RESET=1 還原。"
+    checks:
+      - {get: "/admin/users?role=TEACHER&q=demo-teacher-new", status: 200, has: ["\"must_change_password\": true"]}
+  - pr: 219
+    title: "feat(frontend): foundation"
+    steps: "在 frontend/ 執行 pnpm dev:mock，可以看 v0.2 的假後端和共用畫面。"
+  - pr: 220
+    title: "feat(frontend): student pages"
+    account: "demo-s01"
+    page: "/student/courses"
+    steps: "從「我的課程」進到課程、對話和報告。王小明在這門課有進行中和已完成的活動。"
+    checks:
+      - {get: "/courses/{course}/topics", status: 200, has: ["IN_PROGRESS", "COMPLETED"]}
+  - pr: 226
+    title: "docs: define by_stage format for AI usage"
+    none: "只有 AI 用量格式的規格。畫面看 PR 274。"
+  - pr: 228
+    title: "feat(backend): give every TA all permissions and look up TA candidates"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}"
+    steps: "在「助教管理」輸入 demo-s05，會先顯示姓名讓老師確認。輸入老師帳號會被拒絕。"
+    checks:
+      - {post: "/courses/{course}/tas", body: {"account_id": "demo-s05", "check": true}, status: 200, has: ["林子晴", "view_reports"]}
+      - {post: "/courses/{course}/tas", body: {"account_id": "demo-teacher-key", "check": true}, status: 400}
+  - pr: 229
+    title: "feat(backend): get and update a single course"
+    account: "demo-teacher"
+    page: "/teacher/courses"
+    steps: "按課程卡片的編輯按鈕，可以修改名稱和描述。"
+    checks:
+      - {get: "/courses/{course}", status: 200, has: ["PR 展示用的課程", "王老師"]}
+  - pr: 231
+    title: "refactor(backend): course topic list fields by in-course role"
+    account: "demo-s01"
+    page: "/student/courses/{course}"
+    steps: "學生的活動卡片有自己的狀態，老師的活動卡片有完成人數，只算達成目標的對話。不是課程成員會看到找不到課程。"
+    checks:
+      - {get: "/courses/{course}/topics", status: 200, has: ["session_status"], lacks: ["answered_count"]}
+      - {get: "/courses/{course}/topics", as: "demo-new", status: 404}
+  - pr: 232
+    title: "refactor(backend): remove the leftover topic update code"
+    none: "只刪除沒用到的程式碼。"
+  - pr: 233
+    title: "refactor(backend): topic explanation access by role and stage"
+    account: "demo-s01"
+    steps: "學生可以讀已發布活動的背景資訊，讀草稿會回 404。老師兩種都能讀。"
+    checks:
+      - {get: "/topics/{setup}/explanation", status: 404}
+      - {get: "/topics/{setup}/explanation", as: "demo-teacher", status: 200, has: ["自駕"]}
+  - pr: 234
+    title: "docs: document start student report"
+    none: "只有個人報告 API 的規格文件。"
+  - pr: 236
+    title: "feat(backend): seed openai inquiry model catalog (#180)"
+    account: "demo-teacher"
+    page: "/teacher/ai-settings#model-prices"
+    steps: "按預設模型旁邊的修改按鈕，會列出建議的模型和價格。"
+    checks:
+      - {get: "/inquiry-models", status: 200, has: ["openai/gpt-6-luna", "input_price_usd"]}
+  - pr: 237
+    title: "feat(backend): suggest inquiry setup without saving (#178)"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/new"
+    needs: ["ai"]
+    steps: "先按「產生設定」，再在「給 AI 的回饋」寫一句意見並送出，AI 會改寫欄位。按儲存之前不會改到草稿。"
+    checks:
+      - {get: "/topics/{setup}/setup", status: 200, has: ["\"topic_status\": \"setup\""]}
+  - pr: 238
+    title: "feat(backend): add teacher ai key and default model (#192, #193)"
+    account: "demo-teacher-key"
+    page: "/teacher/ai-settings"
+    steps: "陳老師已設定自己的 API key，畫面只顯示遮住的樣子。預設模型是 GPT-6.1 Terra。"
+    checks:
+      - {get: "/users/me/ai/settings", status: 200, has: ["\"configured\": true", "sk-...demo", "GPT-6.1 Terra"]}
+  - pr: 250
+    title: "feat(backend): add versioned AI prompts with dialogue context and token budget"
+    steps: "執行 make -C backend demo-replay PR=250。會看到各個 AI 任務的 prompt 版本。同一段對話在預算夠時送出原文，預算調低時把較早的訊息整理成摘要。"
+  - pr: 251
+    title: "fix(backend): default to a valid model and set per-task model limits"
+    account: "demo-teacher"
+    page: "/teacher/ai-settings"
+    steps: "王老師沒有選過模型，畫面顯示的預設模型是有效的 openai/gpt-6-luna。"
+    checks:
+      - {get: "/users/me/ai/settings", status: 200, has: ["openai/gpt-6-luna"]}
+  - pr: 252
+    title: "feat(backend): check course descriptions and flag unspecified setup"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/new"
+    steps: "課程描述輸入「aaaaaaaa」再按「產生設定」，會在呼叫 AI 之前就被拒絕。"
+    checks:
+      - {post: "/courses/{course}/topics", body: {"age_band": "16-18", "max_turns": 5, "course_description": "aaaaaaaaaaaaaaaa"}, status: 422}
+  - pr: 253
+    title: "feat(backend): run stage 2 turns as validity, status, and planning"
+    account: "demo-s02"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "這段對話的立場、理由、檢視挑戰和回應都有證據，所以後端判定可以結束。"
+    checks:
+      - {get: "/sessions/{s_consent}/messages", status: 200, has: ["\"can_finish_early\": true", "evidenceExchange"]}
+  - pr: 254
+    title: "feat(backend): catch up progress for dialogues started before tracking"
+    steps: "執行 make -C backend demo-replay PR=254。一段沒有進度紀錄的舊對話，會補算出每個檢核在第幾回合完成。"
+  - pr: 255
+    title: "feat(backend): give personal reports the dialogue progress snapshot"
+    steps: "執行 make -C backend demo-replay PR=255。要求報告時會保存當時的對話進度，之後對話再改變也不影響報告。"
+  - pr: 260
+    title: "fix(backend): align AI API contracts and preserve SSE reply text"
+    steps: "打開 http://localhost:8000/docs，對話串流 API 的回應格式標示為 text/event-stream。"
+    checks:
+      - {get: "http://localhost:8000/openapi.json", status: 200, has: ["text/event-stream"]}
+  - pr: 261
+    title: "fix(backend): honor setup permissions and model selections"
+    account: "demo-ta"
+    page: "/teacher/courses/{course}/topics/{setup}/setup"
+    steps: "有「編輯活動」權限的助教可以改草稿，但不能發布。沒有這個權限的 demo-ta-limited 打不開設定。"
+    checks:
+      - {get: "/topics/{setup}/setup", status: 200, has: ["自駕車的責任"]}
+      - {get: "/topics/{setup}/setup", as: "demo-ta-limited", status: 403}
+  - pr: 262
+    title: "fix(ai): align opening generation schema and language"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{setup}/setup"
+    needs: ["ai"]
+    steps: "按開場訊息旁邊的「重新產生」，AI 會用活動的語言重寫開場訊息。"
+    checks:
+      - {get: "/topics/{setup}/setup", status: 200, has: ["opening_message"]}
+  - pr: 263
+    title: "fix(ai): align dialogue contracts and preserve goal eligibility"
+    account: "demo-s02"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "按「繼續對話」後重新整理，達成目標的紀錄還在，所以之後仍然可以結束。"
+    checks:
+      - {get: "/sessions/{s_consent}/messages", status: 200, has: ["\"goal_reached\": true"]}
+  - pr: 264
+    title: "fix(ai): adapt native personal reports with verified source citations"
+    account: "demo-s01"
+    page: "/student/courses/{course}/sessions/{r_done}/result/personal"
+    steps: "報告的時間軸引用學生自己說過的話，每一句都對得到原本的訊息。"
+    checks:
+      - {get: "/sessions/{r_done}/report", status: 200, has: ["evidence_reference", "message_id", "AI 可以先看"]}
+  - pr: 267
+    title: "fix(backend): generate reports for early and capped endings"
+    account: "demo-s03"
+    page: "/student/courses/{course}/sessions/{r_limit}/result/personal"
+    steps: "這段對話用完 5 回合後自動結束，沒有達成目標，但一樣有報告。"
+    checks:
+      - {get: "/sessions/{r_limit}/report", status: 200, has: ["\"completion_reason\": \"turn_limit\"", "\"goal_reached\": false", "\"completed_turns\": 5"]}
+  - pr: 268
+    title: "fix(ai): honor activity model and course credentials across stages"
+    account: "dev-admin"
+    page: "/admin/ai?tab=events"
+    steps: "用陳老師篩選，每個階段的呼叫都用他自己的 key。用王老師篩選是系統 key 的舊紀錄，現在的呼叫都用課程老師的 key。"
+    checks:
+      - {get: "/admin/ai/events/{e_own}", status: 200, has: ["\"credential_source\": \"teacher\""]}
+  - pr: 270
+    title: "chore(frontend): 後端網址只由環境變數提供，不在程式裡寫死 localhost"
+    steps: "這是建置時的檢查。在 frontend/ 執行 pnpm build 但不設定 VITE_API_BASE_URL，打開建置結果會直接報錯，不會連到 localhost。"
+  - pr: 272
+    title: "feat(ai): integrate native Stage3 class synthesis"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{open}"
+    steps: "按「結束對話並整理摘要」，會先提醒還有 4 位學生的對話沒有結束。確認後需要 AI 才能產生新的摘要。"
+    checks:
+      - {get: "/topics/{open}/conversation-status", status: 200, has: ["\"open_dialogue_count\": 4", "\"confirmation_required\": true"]}
+  - pr: 273
+    title: "feat(frontend): dialogue ending"
+    account: "demo-s02"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "進入對話會跳出「導魷覺得心滿意足」。換成 demo-s01 則還不能提早結束。"
+    checks:
+      - {get: "/sessions/{s_consent}/messages", status: 200, has: ["\"can_finish_early\": true"]}
+      - {get: "/sessions/{s_progress}/messages", as: "demo-s01", status: 200, has: ["\"can_finish_early\": false"]}
+  - pr: 274
+    title: "fix(backend): meter AI usage and add diagnostic logs"
+    account: "demo-teacher-key"
+    page: "/teacher/ai-settings"
+    steps: "顯示本月的 token、花費，以及四個階段各自的用量。換成 demo-teacher，有失敗的呼叫沒有回報 token，不會算進總計。"
+    checks:
+      - {get: "/users/me/ai/usage", status: 200, has: ["by_stage", "dialogue", "summary"]}
+  - pr: 275
+    title: "fix(ai): 502 debugging"
+    steps: "執行 make -C backend demo-replay PR=275。進度分析要寫 2400 tokens，舊的上限 1000 會被截斷，現在寫得完。不確定的回答也不會被當成離題。"
+  - pr: 277
+    title: "fix(ai): 預設模型設為 Luna 並顯示生效設定"
+    account: "demo-teacher"
+    page: "/teacher/ai-settings"
+    steps: "王老師沒有自己選模型，畫面仍會顯示目前生效的 GPT-6 Luna。"
+    checks:
+      - {get: "/users/me/ai/settings", status: 200, has: ["GPT-6 Luna"]}
+  - pr: 278
+    title: "feat(ai): rotate server keys with bounded failover"
+    steps: "執行 make -C backend demo-replay PR=278。三把系統 key 中，前兩把失敗後自動換下一把。冷卻中的 key，下一次呼叫會直接跳過。"
+  - pr: 283
+    title: "fix(ai): 修復 milestone 證據回合順序導致的 502"
+    steps: "執行 make -C backend demo-replay PR=283。AI 把「檢視挑戰」和「回應挑戰」標在同一回合時，以前會回傳 502。現在對話會繼續，只把「回應挑戰」留到之後完成。"
+  - pr: 284
+    title: "docs: Document the Cookie and CSRF Contract for Logout"
+    none: "只有登出的規格文件。行為看 PR 286。"
+  - pr: 285
+    title: "fix(backend): restrict topic session entry to students and cover TA setup access"
+    account: "demo-ta"
+    page: "/teacher/courses/{course}"
+    steps: "助教可以看活動，但不能進入學生的對話。"
+    checks:
+      - {post: "/topics/{open}/sessions", status: 403}
+  - pr: 286
+    title: "fix(frontend): 登出時帶 X-CSRF-Token header"
+    account: "demo-s01"
+    page: "/student/courses"
+    steps: "從右上角的選單登出，會回到未登入的畫面。沒有帶 X-CSRF-Token 的登出會被拒絕。"
+    checks:
+      - {post: "/auth/logout", status: 403}
+  - pr: 287
+    title: "fix(frontend): 剩餘回合數照 Figma 改成深色文字、AI 用量卡片在用量不明時消失"
+    account: "demo-s03"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "輸入框旁邊的「剩餘回合數：1」是深色文字。"
+    checks:
+      - {get: "/sessions/{s_last}/messages", status: 200, has: ["\"completed_turns\": 9"]}
+  - pr: 289
+    title: "chore: add Cloudflare tunnel compose file"
+    none: "Cloudflare Tunnel 的部署設定，已經被 PR 358 移除。"
+  - pr: 297
+    title: "fix: move Makefile to correct place"
+    none: "只移動 Makefile 的位置。"
+  - pr: 298
+    title: "fix: increase max_output_tokens from 700 to 2000"
+    steps: "執行 make -C backend demo-replay PR=298。用同一個較長的回覆比較，舊的上限 700 會被截斷而失敗，現在可以顯示完整回覆。"
+  - pr: 299
+    title: "chore(devops): add one-click production deploy"
+    none: "正式環境的部署指令，不能在本機展示。"
+  - pr: 300
+    title: "fix(frontend): 摘要發布後課程頁的活動卡片顯示「摘要已發布」"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}"
+    steps: "「作文分數由誰決定」顯示「摘要已發布」，「校園臉部辨識點名」顯示「整理摘要中」。"
+    checks:
+      - {get: "/topics/{published}/summary/published", status: 200, has: ["公開標準的 AI"]}
+      - {get: "/topics/{draft}/summary/published", status: 200, has: ["\"summary\": null"]}
+  - pr: 301
+    title: "chore(frontend): 頁尾只顯示「問導魷」"
+    page: "/"
+    steps: "頁尾只顯示「問導魷」。"
+  - pr: 302
+    title: "fix(frontend): 摘要階段沒有達成目標的學生也能查看自己的報告"
+    account: "demo-s03"
+    page: "/student/courses/{course}"
+    steps: "「作文分數由誰決定」沒有達成目標，顯示「已結束」，但仍可以按「檢視個人報告」。"
+    checks:
+      - {get: "/sessions/{r_limit}/report", status: 200, has: ["\"report_status\": \"ready\""]}
+  - pr: 303
+    title: "feat(ai): add missing-reason follow-up"
+    account: "demo-s01"
+    page: "/student/courses/{course}/topics/{open}"
+    needs: ["ai"]
+    steps: "送出「我就是覺得不行」這種沒有理由的回答，導魷會追問理由，不會說你離題。沒有 API key 時，執行 make -C backend demo-replay PR=303 可以看對話重播。"
+    checks:
+      - {get: "/sessions/{s_progress}/messages", status: 200, has: ["\"session_status\": \"open\""]}
+  - pr: 319
+    title: "feat(backend): update list course member API with teacher (#316)"
+    account: "demo-s01"
+    steps: "課程成員列表 API 包含老師，學生也能讀，但看不到助教的權限。目前沒有畫面使用老師那一筆。"
+    checks:
+      - {get: "/courses/{course}/members", status: 200, has: ["\"role\": \"teacher\"", "王老師"], lacks: ["edit_topics"]}
+      - {get: "/courses/{course}/members", as: "demo-new", status: 404}
+  - pr: 320
+    title: "feat(backend): add course blacklist and invite rejoin (#311)"
+    account: "demo-blocked"
+    page: "/student/courses"
+    steps: "用代碼 {code} 加入會被黑名單擋下。改用 demo-left（退出過課程）可以再加入。"
+    checks:
+      - {post: "/courses/join", body: {"invite_code": "{code}"}, status: 400, has: ["Blacklisted from this course"]}
+  - pr: 322
+    title: "fix(backend): remove leaked identifier (#217)"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{draft}"
+    steps: "在摘要裡寫上「王小明」再發布，不會再被擋下。"
+    checks:
+      - {get: "/topics/{draft}/summary", status: 200, has: ["\"summary_status\": \"draft\""]}
+  - pr: 323
+    title: "fix(ai): reply in the student's preferred language"
+    account: "demo-en"
+    page: "/student/courses/{course}/topics/{open}"
+    needs: ["ai"]
+    steps: "活動是中文，但 Emma 的語言是英文。送出回答後，導魷會用英文回覆，切換成 Español 後改用西班牙文。沒有 API key 時，執行 make -C backend demo-replay PR=323 可以看對話重播。"
+    checks:
+      - {get: "/users/me", status: 200, has: ["\"en\""]}
+  - pr: 324
+    title: "feat(ai): expand inquiry setting generation content"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/new"
+    needs: ["ai"]
+    steps: "輸入課程描述並按「產生設定」，核心問題和探究重點會寫得比較具體。"
+  - pr: 327
+    title: "fix(devops): run Redis as the redis user so RDB saves succeed"
+    none: "修正 Redis 容器的權限，沒有畫面。"
+  - pr: 328
+    title: "feat(admin): admin console for accounts, courses and AI usage"
+    account: "dev-admin"
+    page: "/admin/courses"
+    steps: "左側選單有帳號管理、課程管理和 AI 用量。點進示範課程可以看成員和活動。"
+    checks:
+      - {get: "/admin/courses/{course}", status: 200, has: ["王老師", "許家豪", "自駕車的責任"]}
+      - {get: "/admin/users?q=demo-s", status: 200, has: ["demo-s05"]}
+  - pr: 329
+    title: "feat(admin): AI call outcomes, teacher usage and event list"
+    account: "dev-admin"
+    page: "/admin/ai?tab=events&status=failed"
+    steps: "事件列表有逾時、HTTP 429、輸出被截斷等失敗原因，可以依老師、課程和階段篩選。"
+    checks:
+      - {get: "/admin/ai/events?status=failed", status: 200, has: ["http_429", "timeout", "output_truncated"]}
+  - pr: 331
+    title: "feat(devops): Grafana monitoring"
+    account: "dev-admin"
+    page: "/admin"
+    needs: ["monitoring"]
+    steps: "左側選單的「監控儀表板」會打開 Grafana。「AI 呼叫監控」會有示範的用量資料。"
+  - pr: 332
+    title: "feat(frontend): 學生課程頁顯示授課教師（#310）"
+    account: "demo-s01"
+    page: "/student/courses/{course}"
+    steps: "課程名稱右邊顯示「授課教師：王老師」。"
+    checks:
+      - {get: "/courses/{course}", status: 200, has: ["\"teacher_name\": \"王老師\""]}
+  - pr: 333
+    title: "feat(frontend): 已發布活動的卡片加上眼睛按鈕檢視設定（唯讀），並照 Figma P12-2 調整"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}"
+    steps: "已發布活動的卡片有眼睛按鈕，打開後是唯讀的活動設定。"
+    checks:
+      - {get: "/topics/{open}/setup", status: 200, has: ["\"topic_status\": \"conversation\""]}
+  - pr: 334
+    title: "feat(frontend): 全站加上手感回饋，對話結束加上導魷慶祝和轉場"
+    account: "demo-s02"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "按「結束對話」，會看到導魷慶祝和換頁動畫。沒有設定 AI 時，之後的報告會顯示產生失敗。"
+    checks:
+      - {get: "/sessions/{s_consent}/messages", status: 200, has: ["\"awaiting_end_consent\": true"]}
+  - pr: 335
+    title: "fix(frontend): 逾時跟斷線分開提示，對話串流 150 秒沒動靜就停止"
+    steps: "在 frontend/ 執行 pnpm dev:mock，把 Debug 面板的「學生：對話」設成「一直載入」再送出回答。150 秒後會提示「導魷想太久了」。"
+  - pr: 336
+    title: "feat(frontend): 點 logo 回公告頁，公告頁加「前往我的課程」"
+    account: "demo-s01"
+    page: "/"
+    steps: "點左上角的 logo 會回到公告頁。公告標題右邊有「前往我的課程」。"
+  - pr: 337
+    title: "feat(frontend): 老師課程頁「成員管理」加上黑名單（#306）"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}"
+    steps: "在「成員管理」切到「黑名單」，會看到謝宜蓁，可以用右邊的按鈕解除黑名單。"
+    checks:
+      - {get: "/courses/blacklist?course_id={course}", status: 200, has: ["謝宜蓁", "demo-blocked"]}
+  - pr: 338
+    title: "style(frontend): 個人報告的「匯出 PDF」跟學生姓名同一行、報告對話框的關閉按鈕獨立一列"
+    account: "demo-s01"
+    page: "/student/courses/{course}/sessions/{r_done}/result/personal"
+    steps: "「匯出 PDF」和學生姓名在同一行。"
+    checks:
+      - {get: "/sessions/{r_done}/report", status: 200, has: ["ready"]}
+  - pr: 339
+    title: "refactor(frontend): 對話頁的流程抽成 useDialogueSession"
+    none: "只把對話流程抽成共用程式，畫面不變。"
+  - pr: 340
+    title: "style(frontend): 登入、註冊頁的魷魚 logo 拿掉米白底"
+    page: "/login"
+    steps: "登入頁和註冊頁的魷魚 logo 沒有米白色底。"
+  - pr: 341
+    title: "fix(ai): translate opening messages and share cached translations"
+    account: "demo-en"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "老師寫的中文開場訊息會顯示成英文。把語言切換成 Español，會改成西班牙文。這兩種譯文已經存好，不需要 AI。"
+    checks:
+      - {get: "/sessions/{s_en}/messages", status: 200, has: ["The school plans to let AI grade"]}
+      - {get: "/sessions/{s_en}/messages?original=true", status: 200, has: ["學校打算讓 AI"]}
+  - pr: 342
+    title: "feat(frontend): 後端暫停時顯示「系統更新中」、有新版本時提示重新整理"
+    steps: "在 frontend/ 執行 pnpm dev:mock，在 Debug 面板勾選「模擬系統更新中」，頁首下方會出現提示。取消後會自動恢復。"
+  - pr: 343
+    title: "style(frontend): 手機版縮小標題字級、小圖示按鈕加大可點範圍"
+    account: "demo-s01"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "把瀏覽器調成 375px 寬，標題會變小，圖示按鈕的可點範圍會變大。"
+  - pr: 344
+    title: "feat(ai): regroup class summary through teacher-AI discussion (#307)"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{draft}"
+    steps: "草稿上方顯示它依照老師的哪一句意見重新分類。旁邊的「與 AI 討論分類」要設定 AI 才能回覆。"
+    checks:
+      - {get: "/topics/{draft}/summary", status: 200, has: ["合併成一組", "有條件贊成"]}
+  - pr: 351
+    title: "feat(backend): 學生聊天欄查詢小幫手 API (#309)"
+    account: "demo-s01"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "按「查詢」會看到之前問過的「抽查」和回答，剩餘 29 次。問新的問題需要 AI。"
+    checks:
+      - {get: "/sessions/{s_progress}/lookups", status: 200, has: ["老師只抽查一部分", "\"remaining\": 29"]}
+  - pr: 353
+    title: "fix(ai): recover chat replies"
+    steps: "執行 make -C backend demo-replay PR=353。進度分析第一次被截斷時，會用較高的上限重試一次，學生仍然收到回覆。畫面不再遺失訊息的部分，要剛好遇到舊紀錄晚到才看得到，由前端測試涵蓋。"
+  - pr: 355
+    title: "feat: AI 回覆改成邊生成邊顯示，等待時顯示步驟、光掃動畫與秒數"
+    account: "demo-s01"
+    page: "/student/courses/{course}/topics/{open}"
+    needs: ["ai"]
+    steps: "送出回答後，會依序顯示「正在理解你的回答」、「正在分析」、「正在想下一個問題」和等待秒數，回覆會一段一段出現。沒有 API key 時，執行 make -C backend demo-replay PR=355 可以看對話重播。"
+  - pr: 356
+    title: "fix(ai): translate personal reports"
+    account: "demo-en"
+    page: "/student/courses/{course}/sessions/{r_en}/result/personal"
+    steps: "報告內容顯示成英文，學生說過的話維持原文。把語言切換成 Español，會改成西班牙文。這兩種譯文已經存好，不需要 AI。"
+    checks:
+      - {get: "/sessions/{r_en}/report", status: 200, has: ["someone has to explain why points were lost", "我覺得不行"]}
+      - {get: "/sessions/{r_en}/report?original=true", status: 200, lacks: ["someone has to explain why points were lost"]}
+  - pr: 357
+    title: "fix(devops): mount backend config.yaml and guard missing config"
+    none: "正式環境掛載 config.yaml 的設定，不能在本機展示。"
+  - pr: 358
+    title: "chore(devops): remove Cloudflare Tunnel from production deploy"
+    none: "只移除正式環境的 Cloudflare Tunnel。"
+  - pr: 363
+    title: "feat(observability): export backend traces and logs to Grafana Tempo and Loki"
+    account: "demo-s01"
+    needs: ["monitoring"]
+    steps: "任何 API 回應都有 X-Request-ID。在 Grafana 的「日誌與追蹤」貼上這個值，可以找到同一個請求的 trace 和 log。"
+  - pr: 364
+    title: "feat(observability): link API latency exemplars to Tempo traces"
+    needs: ["monitoring"]
+    steps: "先執行 make -C backend demo-check 產生請求，再打開「API 健康度」。延遲圖上的點可以連到 trace。"
+  - pr: 366
+    title: "feat(frontend): 沉浸模式組合版（導魷 Live2D＋字幕＋小魷查詢小幫手）"
+    account: "demo-s01"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "把視窗調成橫向，按「沉浸模式」，會看到導魷立繪、字幕和小魷查詢小幫手。"
+    checks:
+      - {get: "/sessions/{s_progress}/messages", status: 200, has: ["抽查"]}
+  - pr: 367
+    title: "feat(observability): analyze failed requests with AI and reproduce them locally"
+    account: "dev-admin"
+    page: "/admin/incidents"
+    needs: ["system_ai", "monitoring"]
+    steps: "貼上失敗請求的 Trace ID 並按「開始分析」，會產生根因和修正建議。"
+  - pr: 369
+    title: "test: add httpyac journey scenarios for accounts, courses and topics"
+    none: "httpyac 的 API 測試場景。執行方式在 scenarios/user-journey/README.md。"
+  - pr: 371
+    title: "fix: 外語介面和 API 文件的名稱改成 Squicrates"
+    account: "demo-en"
+    page: "/student/courses"
+    steps: "英文和西班牙文介面的產品名稱是 Squicrates，中文介面是「問導魷」。"
+    checks:
+      - {get: "http://localhost:8000/openapi.json", status: 200, has: ["Squicrates"]}
+  - pr: 372
+    title: "fix(frontend): 網站 icon 換成導魷頭像"
+    page: "/"
+    steps: "瀏覽器分頁的圖示是導魷頭像。"
+  - pr: 373
+    title: "fix(frontend): 手機版版面全面檢查與修正"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{published}?tab=reports"
+    steps: "把瀏覽器調成 375px 寬，學生報告會從表格變成卡片，頁面不會左右滑動。"
+    checks:
+      - {get: "/topics/{published}/reports", status: 200, has: ["張博宇"]}
+  - pr: 374
+    title: "fix(frontend): 分頁選單的細底線不再從粗線左邊凸出來"
+    account: "demo-s01"
+    page: "/student/courses/{course}/sessions/{r_done}/result/personal"
+    steps: "選到第一個分頁時，粗線和細線從同一個位置開始。"
+  - pr: 375
+    title: "fix(ai): accept short activity descriptions and clarify setup guidance"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/new"
+    needs: ["ai"]
+    steps: "課程描述只輸入「環保」再按「產生設定」，不會再因為少於 20 字被拒絕。"
+  - pr: 376
+    title: "fix(ai): keep generated activity titles concise"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/new"
+    needs: ["ai"]
+    steps: "產生新活動後，活動標題是短標題，完整的問題放在「核心問題」。"
+  - pr: 377
+    title: "fix(ai): align dialogue evidence and personal report assessment"
+    account: "demo-s03"
+    page: "/student/courses/{course}/sessions/{r_limit}/result/personal"
+    steps: "沒有完成所有檢核，但已經說出論點，所以顯示「已整理論點」，限制另外列出。換成 demo-s05 的報告則是「證據不足」。"
+    checks:
+      - {get: "/sessions/{r_limit}/report", status: 200, has: ["\"evidence_status\": \"partial\""]}
+      - {get: "/sessions/{r_none}/report", as: "demo-s05", status: 200, has: ["\"evidence_status\": \"insufficient\""]}
+  - pr: 382
+    title: "fix(devops): stop stacking Grafana line panels"
+    needs: ["monitoring"]
+    steps: "先執行 make -C backend demo-check，再打開「API 健康度」。2xx 和 4xx 的線各自畫在實際的數值上。"
+  - pr: 383
+    title: "feat(backend): show online users in Grafana"
+    needs: ["monitoring"]
+    steps: "用不同帳號登入後打開「平台使用狀況」，最上面會顯示目前上線人數。"
+    checks:
+      - {get: "http://localhost:8000/metrics", status: 200, has: ["online_users"]}
+  - pr: 384
+    title: "feat(admin): show only system-key AI cost to admins"
+    account: "dev-admin"
+    page: "/admin/ai"
+    steps: "陳老師的「自有 API key」是已設定，但看不到他的花費。王老師以前用系統 key 的紀錄有花費。"
+    checks:
+      - {get: "/admin/ai/events/{e_own}", status: 200, has: ["\"cost_usd\": null"]}
+      - {get: "/admin/ai/events/{e_server}", status: 200, lacks: ["\"cost_usd\": null"]}
+  - pr: 385
+    title: "feat(admin): show each AI call's activity and raw request/response"
+    account: "dev-admin"
+    page: "/admin/ai?tab=events"
+    steps: "按任一筆的「詳細」，會看到活動名稱、送給 AI 的內容和原始回應。最後一頁有一筆 45 天前的紀錄，會顯示原始內容已刪除。"
+    checks:
+      - {get: "/admin/ai/events/{e_server}", status: 200, has: ["AI 批改作文公平嗎", "示範內容"]}
+      - {get: "/admin/ai/events/{e_expired}", status: 200, has: ["\"payload_expired\": true"]}
+  - pr: 388
+    title: "ci(release): publish images from version tags after quality checks"
+    none: "只有發布映像檔的 CI。"
+  - pr: 389
+    title: "fix(frontend): show the activity title above a smaller core question"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{published}"
+    steps: "大標題是活動名稱，核心問題在下面用較小的字顯示。文字超過兩行時可以按「展開題目」。"
+    checks:
+      - {get: "/topics/{published}/setup", status: 200, has: ["core_question"]}
+  - pr: 390
+    title: "fix(frontend): 元件對齊 Foundations：輸入框聚焦改光環、選單往下展開、手機登入排版，加動效總覽頁"
+    page: "/login"
+    steps: "點進輸入框會出現一圈光環，不會浮起來。在 frontend/ 執行 pnpm story:dev 可以看動效總覽頁。"
+  - pr: 391
+    title: "feat(frontend): 連續語音對話、沉浸模式選單與紀錄、細捲軸"
+    account: "demo-s01"
+    page: "/student/courses/{course}/topics/{open}"
+    needs: ["ai"]
+    steps: "在 Chrome 按麥克風說話，停 1.5 秒會自動送出，導魷回答後會唸出來。沉浸模式右上角的選單可以打開「紀錄」。"
+    checks:
+      - {get: "/sessions/{s_progress}/messages", status: 200, has: ["\"completed_turns\": 2"]}
+  - pr: 407
+    title: "feat(backend): limit teacher AI calls per user (#397)"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/new"
+    steps: "一分鐘內按「產生設定」超過 10 次，會顯示「操作太頻繁，請稍後再試」。課程描述輸入「aaaaaaaa」就可以測試，不會呼叫 AI。"
+    checks:
+      - {post: "/courses/{nokey_course}/topics", as: "demo-teacher-nokey", body: {"age_band": "16-18", "max_turns": 5, "course_description": "aaaaaaaaaaaaaaaa"}, repeat: 11, status: 429, has: ["Too many AI requests"]}
+  - pr: 408
+    title: "fix(frontend): resolve #400, partially address #396"
+    account: "demo-teacher"
+    page: "/teacher/courses"
+    steps: "登入後重新整理會維持登入，而且瀏覽器的 localStorage 沒有 token。編輯課程時，描述太長會先提示。"
+  - pr: 410
+    title: "fix(nginx): 修正 SPA 錯誤狀態碼、強化安全標頭與快取策略 (#392, #393)"
+    none: "正式環境的 nginx 設定，本機開發不會經過它。"
+  - pr: 412
+    title: "feat(backend): revoke access tokens on logout and password change"
+    account: "demo-s01"
+    page: "/student/courses"
+    steps: "用兩個不同的瀏覽器登入同一個帳號。在其中一個登出，另一個下一次操作就會回到登入頁。"
+  - pr: 413
+    title: "ci: add report-only security scans"
+    none: "只有 CI 的資安掃描。"
+  - pr: 414
+    title: "fix(backend): add input length limits"
+    account: "demo-teacher"
+    steps: "課程描述超過 2000 字，或管理員列表的頁碼超過 10000，API 會回 422。"
+    checks:
+      - {put: "/courses/{course}", body: {"name": "測試"}, long: {"description": 2001}, status: 422}
+      - {get: "/admin/users?page=10001", as: "dev-admin", status: 422}
+  - pr: 415
+    title: "feat(devops): back up the database to a standby VM every minute"
+    none: "正式環境的資料庫備份，需要兩台 VM。"
+  - pr: 416
+    title: "feat(devops): add an edge proxy Worker that picks the active VM"
+    none: "Cloudflare 上的流量切換程式，不能在本機展示。"
+  - pr: 417
+    title: "feat(devops): add a switch page with failover and email alerts"
+    none: "Cloudflare 上的切換頁，需要正式環境。"
+  - pr: 418
+    title: "feat(devops): add the VM agent that drains and takes over"
+    none: "VM 上的切換代理程式，需要正式環境。"
+  - pr: 420
+    title: "fix(backend): localize central synthesis messages for Spanish"
+    steps: "執行 make -C backend demo-replay PR=420。全班都沒有可用的理由時，摘要說明會依語言顯示，西班牙文不再顯示中文。"
+  - pr: 421
+    title: "chore(backend): inline AI status regression payloads"
+    none: "只整理測試資料，沒有改變功能。"
+  - pr: 422
+    title: "fix(frontend): keep other tabs signed in when one tab expires"
+    account: "demo-s01"
+    page: "/student/courses"
+    steps: "在同一個瀏覽器開兩個分頁。第一個分頁登入 demo-s01，第二個分頁登出後改登入 demo-s02。回到第一個分頁操作會到登入頁，第二個分頁重新整理仍然是登入狀態。"
+  - pr: 423
+    title: "build(deps): bump fastAPI-docs-pages from 1.4.2 to 1.4.5"
+    none: "只更新 API 文件網站的 CI 套件版本。"
+  - pr: 424
+    title: "fix(frontend): read replies aloud in the interface language and on iOS"
+    account: "demo-en"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "介面是英文，按訊息下面的喇叭會用英文語音唸出來，不再用中文語音。"
+  - pr: 425
+    title: "fix(frontend): stop iOS from capitalizing account IDs"
+    page: "/login"
+    steps: "用 iPhone 或 iOS 模擬器打開登入頁，輸入帳號時第一個字母不會自動變成大寫。"
+  - pr: 436
+    title: "fix(backend): count only student-visible topics on course cards"
+    account: "demo-s01"
+    page: "/student/courses"
+    steps: "課程卡片的活動數是 3，和課程頁看到的一樣，不包含草稿。換成 demo-teacher 則是 4。"
+    checks:
+      - {get: "/courses", status: 200, has: ["\"topic_count\": 3"]}
+      - {get: "/courses", as: "demo-teacher", status: 200, has: ["\"topic_count\": 4"]}
+  - pr: 437
+    title: "fix(frontend): show the right empty-summary copy for draft activities"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{setup}"
+    steps: "草稿活動的「全班觀點」顯示「還沒有全班摘要」和還沒開始的說明，不會說對話已經結束。"
+  - pr: 438
+    title: "fix(frontend): stop treating backend 502 responses as maintenance"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/new"
+    steps: "課程描述輸入「環保與便利的取捨」再按「產生設定」。示範的 API key 不能用，所以會在頁面顯示錯誤，但上方不會出現「系統更新中」。"
+  - pr: 439
+    title: "fix(ai): explain empty credit only to the teacher paying with their own key"
+    account: "dev-admin"
+    page: "/admin/ai?tab=events&status=failed"
+    steps: "事件列表有一筆失敗原因是「額度不足」。老師自己的 key 額度用完時，產生活動也會提示儲值，要用一把沒有額度的 key 才看得到。"
+    checks:
+      - {get: "/admin/ai/events?status=failed", status: 200, has: ["http_402"]}
+  - pr: 440
+    title: "fix(frontend): show assistants a notice instead of teacher-only summary views"
+    account: "demo-ta"
+    page: "/teacher/courses/{course}/topics/{published}"
+    steps: "助教打開「全班觀點」會看到「助教不能查看全班摘要與報告」，不會出現錯誤。"
+  - pr: 441
+    title: "fix(backend): use a joinable invite code in the dev seed"
+    account: "demo-new"
+    page: "/student/courses"
+    steps: "dev-teacher 的 Dev Seed Course 代碼是 DEVSEED2。用 demo-new 按「加入課程」輸入它就能加入。之前灌過資料的資料庫會保留舊代碼。"
+  - pr: 442
+    title: "ci: ignore major version updates in Dependabot"
+    none: "只有 Dependabot 設定。"
+  - pr: 445
+    title: "feat: give config-listed admins the admin role only"
+    account: "dev-admin"
+    page: "/admin/users"
+    steps: "管理員只能用管理後台。用管理員帳號呼叫老師或學生的 API 會被拒絕。"
+    checks:
+      - {get: "/users/me", status: 200, has: ["\"role\": [\"SUPERADMIN\"]"]}
+      - {get: "/courses", status: 403}
+  - pr: 446
+    title: "feat(devops): deploy tagged versions from GHCR images"
+    none: "正式環境的部署方式，不能在本機展示。"
+  - pr: 447
+    title: "feat(devops): serve the site favicon on the switch page"
+    none: "正式環境切換頁的網站圖示。"
+  - pr: 448
+    title: "ci(devops): add a manual workflow that deploys the edge Workers"
+    none: "只有部署 Cloudflare Workers 的 CI。"
+  - pr: 449
+    title: "feat(frontend): make the site installable as an app"
+    page: "/"
+    steps: "用 Chrome 打開首頁，網址列右邊會出現安裝按鈕，安裝後可以像 App 一樣開啟。"
+  - pr: 450
+    title: "fix(frontend): print only the report when exporting PDF on Android"
+    account: "demo-s01"
+    page: "/student/courses/{course}/sessions/{r_done}/result/personal"
+    steps: "按「匯出 PDF」，預覽裡只有報告，沒有頁首和選單。這個修正主要針對 Android 的 Chrome。"
+  - pr: 451
+    title: "feat(android): package the site as an APK with release CI"
+    none: "把網站包成 Android App 的發布流程，要發布版本才會產生 APK。"
+  - pr: 454
+    title: "feat(devops): put the site online from another computer when both VMs are down"
+    none: "兩台 VM 都停機時的備援部署，需要正式環境。"
+  - pr: 455
+    title: "fix(deps): override cross-spawn to 7.1.2 to clear dependency review"
+    none: "只更新有漏洞的間接套件。"
+  - pr: 458
+    title: "fix(backend): require course membership for student dialogues"
+    account: "demo-s01"
+    page: "/student/courses/{course}/topics/{open}"
+    steps: "先用 demo-s01 打開這段對話，再用 demo-teacher 在「學生名單」移除王小明。回到對話頁送出回答，會顯示「找不到這段對話」，也不會呼叫 AI。"
+  - pr: 459
+    title: "fix(backend): validate deployed settings and run the image as non-root"
+    none: "正式環境的設定檢查和映像檔權限。用 APP_ENV=development 執行時不會觸發。"
+  - pr: 460
+    title: "fix(frontend): override vulnerable transitive dev dependencies"
+    none: "只更新有漏洞的開發套件。"
+  - pr: 462
+    title: "ci(workflows): drop checkout credentials and use self-repository refs"
+    none: "只有 CI 權限設定。"
+  - pr: 463
+    title: "fix(frontend-image): run as numeric uid and declare no healthcheck"
+    none: "只有前端映像檔的執行權限。"
+  - pr: 464
+    title: "fix(frontend): hide the Daoyu Live2D canvas from assistive tech"
+    none: "只調整 Live2D 畫布給輔助工具的標記，畫面不變。沉浸模式看 PR 366。"
+  - pr: 466
+    title: "fix(backend-image): add a healthcheck and make /app/.local writable"
+    none: "只有後端映像檔的健康檢查和資料夾權限。"
+  - pr: 467
+    title: "chore(backend): name the OpenRouter settings after OpenRouter"
+    none: "只把 .env 的設定改名為 OPENROUTER_ 開頭，功能不變。"
+  - pr: 468
+    title: "feat(ai): let teachers use any OpenRouter model that passes a test"
+    account: "demo-teacher-key"
+    page: "/teacher/ai-settings"
+    needs: ["ai"]
+    steps: "按預設模型旁邊的修改按鈕，可以輸入任何 OpenRouter 模型 ID。測試通過才能儲存，測試需要有效的 API key。"
+    checks:
+      - {patch: "/users/me/ai/model", body: {"model_id": "demo/untested"}, status: 422, has: ["Model has not passed the test"]}
+  - pr: 469
+    title: "feat(ai): let teachers keep backup API keys"
+    account: "demo-teacher-key"
+    page: "/teacher/ai-settings"
+    steps: "陳老師有兩把 key，可以拖曳調整順序。第一把額度用完或被限流時，會自動換下一把。"
+    checks:
+      - {get: "/users/me/ai/settings", status: 200, has: ["sk-...demo", "sk-...back"]}
+  - pr: 470
+    title: "feat(ai): stop paying for teachers with the system key"
+    account: "demo-teacher-nokey"
+    page: "/teacher/courses/{nokey_course}/topics/new"
+    steps: "黃老師沒有設定 API key，新增活動頁會提示要先設定，也不能送出。系統不再替老師付費。"
+    checks:
+      - {get: "/courses/{nokey_course}", status: 200, has: ["\"ai_key_configured\": false"]}
+  - pr: 472
+    title: "feat(devops): make switching versions between the VMs reversible"
+    none: "正式環境的版本切換流程，需要兩台 VM。"
+  - pr: 475
+    title: "fix(devops): accept Cloudflare challenges when Deploy Workers checks a URL"
+    none: "只修正部署 Cloudflare Workers 的檢查。"
+  - pr: 476
+    title: "feat(backend): add one-click restore for three demo courses and eight activities"
+    account: "dev-teacher"
+    page: "/teacher/courses"
+    steps: "在 backend/ 執行 uv run --locked python -m scripts.demo_backup，不需要 API key。重新整理後會多出「校園議題」「道德與標準」「AI 與社會」三門課，共八個已發布的活動。"
+  - pr: 477
+    title: "fix(frontend): render AI markdown in activity setup and summaries"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{setup}/setup"
+    steps: "「背景資訊」的粗體和清單直接顯示成格式，不會出現星號。按「純文字編輯」可以看到原本的 Markdown。全班摘要的草稿也一樣。"
+    checks:
+      - {get: "/topics/{setup}/setup", status: 200, has: ["**需要接手**"]}
+      - {get: "/topics/{draft}/summary", status: 200, has: ["**一位同學反對**"]}
+  - pr: 478
+    title: "ci(dependabot): update Docker images and the edge router packages"
+    none: "只有 Dependabot 的設定。"
+  - pr: 479
+    title: "fix: stop ignoring icons folders on macOS"
+    none: "只修正 .gitignore。"
+  - pr: 480
+    title: "fix(frontend): drop the check mark from the unchecked checkbox icon"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}"
+    steps: "在「成員管理」按王小明的移除按鈕。視窗裡「同時加入黑名單」還沒勾選時是空的方框，勾選後才有勾。看完按「取消」。"
+  - pr: 481
+    title: "feat(devops): store the monitoring data of both VMs on each of them"
+    none: "正式環境兩台主機的監控資料儲存，本機沒有兩台主機可以展示。"
+  - pr: 486
+    title: "fix(ai): expand class discussion overviews and separate summary sections"
+    account: "demo-s01"
+    page: "/student/courses/{course}/sessions/{r_done}/result/summary"
+    steps: "全班摘要的說明比較完整，並分成「觀點總結」、各組的「共同理由」、「尚待追問」和「不足與限制」。"
+    checks:
+      - {get: "/topics/{published}/summary/published", status: 200, has: ["viewpoint_summary", "discussion_questions", "limitations"]}
+  - pr: 487
+    title: "fix(ci): make Bubblewrap accept the runner's Android SDK"
+    none: "只修正打包 Android 安裝檔的 CI。"
+  - pr: 488
+    title: "feat(summary): count a class summary version only when it is published"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{draft}"
+    steps: "還沒發布的摘要只顯示「草稿」，沒有版本編號。按「發布摘要」，視窗會說明發布後成為 Ver. 01。"
+    checks:
+      - {get: "/topics/{draft}/summary", status: 200, has: ["\"published_versions\": []"]}
+      - {get: "/topics/{published}/summary", as: "demo-teacher", status: 200, has: ["\"published_version\": 2"]}
+  - pr: 489
+    title: "feat(frontend): show progress while the AI rewrites a class summary"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{draft}"
+    needs: ["ai"]
+    steps: "在「與 AI 討論分類」說明想要的分組，再按「依此重新分類」。AI 重寫摘要時會顯示進度。"
+  - pr: 490
+    title: "feat(frontend): make a published class summary read-only until Edit is pressed"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{published}"
+    steps: "已發布的摘要只能看。按「編輯」後才會出現輸入框，學生在重新發布前看到的還是 Ver. 02。"
+  - pr: 491
+    title: "feat(frontend): let teachers view earlier published class summaries"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{published}"
+    steps: "打開「已發布」旁邊的版本選單，可以在草稿、學生看到的 Ver. 02 和之前的 Ver. 01 之間切換。Ver. 01 只有兩個觀點群組。"
+    checks:
+      - {get: "/topics/{published}/summary?version=1", status: 200, has: ["多數同學認為"], lacks: ["學生要能申訴"]}
+  - pr: 492
+    title: "feat(frontend): let teachers hide the AI discussion"
+    account: "demo-teacher"
+    page: "/teacher/courses/{course}/topics/{draft}"
+    steps: "按「與 AI 討論分類」右上角的關閉按鈕，摘要會變寬。按「AI 討論」可以再打開。"
+  - pr: 494
+    title: "feat(backend): allow demo_backup script to import demo courses on production"
+    steps: "在 backend/ 執行 APP_ENV=test uv run --locked python -m scripts.demo_backup，模擬開發以外的環境。因為沒有加 --allow-production 和 --teacher，會拒絕執行，不會寫入資料。"
+
+# Dependabot 的套件更新：只有版本號改變，沒有可以展示的功能。
+dependabot:
+  53: "build(deps): bump pyjwt from 2.15.0 to 2.15.1 in /backend in the backend-production group"
+  54: "build(deps): bump actions/labeler from 6.1.0 to 7.0.0"
+  55: "build(deps-dev): bump ruff from 0.16.9 to 0.16.10 in /backend in the backend-development group"
+  56: "build(deps): bump astral-sh/setup-uv from 10.1.0 to 10.2.0"
+  78: "build(deps): bump the backend-production group in /backend with 2 updates"
+  80: "build(deps-dev): bump ruff from 0.16.10 to 0.17.0 in /backend in the backend-development group"
+  82: "build(deps): bump astral-sh/setup-uv from 10.2.0 to 10.3.0"
+  89: "build(deps-dev): bump pre-commit from 4.6.2 to 4.7.0 in /backend in the backend-development group"
+  97: "build(deps): bump pydantic-settings from 2.15.0 to 2.16.0 in /backend in the backend-production group"
+  98: "build(deps-dev): bump ruff from 0.17.0 to 0.17.1 in /backend in the backend-development group"
+  99: "build(deps): bump the codeql-action group with 2 updates"
+  112: "build(deps-dev): bump httpx2 from 2.13.1 to 2.15.1 in /backend in the backend-development group"
+  114: "build(deps): bump the npm_and_yarn group across 1 directory with 5 updates"
+  120: "build(deps): bump virtualenv from 21.13.0 to 21.14.13 in /backend"
+  122: "build(deps): bump filelock from 4.0.5 to 4.2.1 in /backend"
+  126: "build(deps): bump the backend-production group across 1 directory with 2 updates"
+  127: "build(deps-dev): bump the backend-development group in /backend with 2 updates"
+  134: "build(deps): bump the codeql-action group with 2 updates"
+  135: "build(deps): bump dytsou/fastAPI-docs-pages/.github/workflows/publish.yml from 1.1.1 to 1.1.2"
+  137: "build(deps): bump dnspython from 2.8.0 to 2.9.0 in /backend"
+  140: "build(deps): bump dytsou/fastAPI-docs-pages/.github/workflows/publish.yml from 1.1.2 to 1.3.0"
+  155: "build(deps): bump astral-sh/setup-uv from 10.3.2 to 10.3.3"
+  157: "build(deps): bump the backend-production group in /backend with 2 updates"
+  158: "build(deps-dev): bump the backend-development group in /backend with 2 updates"
+  159: "build(deps): bump undici from 8.11.2 to 8.12.3 in /frontend in the npm_and_yarn group across 1 directory"
+  160: "build(deps): bump dytsou/fastAPI-docs-pages/.github/workflows/publish.yml from 1.3.0 to 1.3.1"
+  162: "build(deps): bump the codeql-action group with 2 updates"
+  163: "build(deps): bump pnpm/action-setup from 6.1.0 to 6.1.1"
+  164: "build(deps-dev): bump the backend-development group in /backend with 2 updates"
+  206: "build(deps-dev): bump types-pyyaml from 6.0.12.20261103 to 6.0.12.20261111 in /backend in the backend-development group"
+  214: "build(deps): bump pydantic-settings from 2.16.2 to 2.16.3 in /backend in the backend-production group"
+  215: "build(deps-dev): bump the backend-development group in /backend with 2 updates"
+  235: "build(deps): bump dnspython from 2.9.0 to 2.9.2 in /backend"
+  290: "build(deps): bump the codeql-action group with 2 updates"
+  291: "build(deps): bump astral-sh/setup-uv from 10.3.3 to 10.4.0"
+  292: "build(deps): bump dytsou/fastAPI-docs-pages/.github/workflows/publish.yml from 1.3.2 to 1.3.3"
+  293: "build(deps): bump pyyaml from 6.0.3 to 6.0.4 in /backend in the backend-production group"
+  294: "build(deps-dev): bump the backend-development group in /backend with 2 updates"
+  312: "build(deps): bump the codeql-action group with 2 updates"
+  313: "build(deps): bump dytsou/fastAPI-docs-pages/.github/workflows/publish.yml from 1.3.3 to 1.4.0"
+  314: "build(deps): bump redis from 8.1.0 to 8.2.0 in /backend in the backend-production group"
+  315: "build(deps-dev): bump the backend-development group in /backend with 2 updates"
+  318: "build(deps): bump glob from 13.0.6 to 13.0.7 in /frontend in the npm_and_yarn group across 1 directory"
+  321: "build(deps): bump cross-spawn from 7.0.6 to 7.1.2 in /frontend in the npm_and_yarn group across 1 directory"
+  345: "build(deps): bump filelock from 4.2.1 to 4.3.0 in /backend"
+  346: "build(deps): bump the npm_and_yarn group across 1 directory with 3 updates"
+  347: "build(deps): bump astral-sh/setup-uv from 10.4.0 to 10.4.2"
+  348: "build(deps): bump actions/setup-node from 7.1.0 to 7.2.0"
+  349: "build(deps): bump the backend-production group in /backend with 2 updates"
+  350: "build(deps-dev): bump httpx2 from 2.16.2 to 2.18.0 in /backend in the backend-development group"
+  378: "build(deps): bump the codeql-action group with 2 updates"
+  379: "build(deps): bump dytsou/fastAPI-docs-pages/.github/workflows/publish.yml from 1.4.0 to 1.4.1"
+  380: "build(deps): bump prometheus-fastapi-instrumentator from 8.1.0 to 8.1.1 in /backend in the backend-production group"
+  381: "build(deps-dev): bump the backend-development group in /backend with 3 updates"
+  387: "build(deps-dev): bump vite from 8.3.3 to 8.3.7 in /frontend in the npm_and_yarn group across 1 directory"
+  401: "build(deps): bump the codeql-action group with 2 updates"
+  402: "build(deps): bump dytsou/fastAPI-docs-pages/.github/workflows/publish.yml from 1.4.1 to 1.4.2"
+  403: "build(deps): bump the backend-production group in /backend with 10 updates"
+  404: "build(deps-dev): bump the backend-development group in /backend with 2 updates"
+  409: "build(deps): bump postcss-selector-parser from 6.1.5 to 6.1.6 in /frontend in the npm_and_yarn group across 1 directory"
+  426: "build(deps): bump the frontend-production group across 1 directory with 11 updates"
+  443: "build(deps-dev): bump types-pyyaml from 6.0.12.20261217 to 6.0.12.20261220 in /backend in the backend-development group"
+  444: "build(deps-dev): bump the frontend-development group across 1 directory with 22 updates"
+  473: "build(deps): bump vue-i18n from 11.5.2 to 11.5.3 in /frontend in the frontend-production group"
+  474: "build(deps-dev): bump the frontend-development group across 1 directory with 5 updates"
+  483: "build(deps): bump the compose-images group across 3 directories with 7 updates"
+  485: "build(deps): bump @lucide/vue from 1.94.0 to 1.95.0 in /frontend in the frontend-production group across 1 directory"

@@ -14,11 +14,13 @@ from scripts.seed.catalog import (
     ACCOUNT_ADMIN,
     DEFAULT_PACKS,
     KNOWN_PACKS,
+    PACK_ORDER,
     credential_summary_lines,
 )
 from scripts.seed.errors import SeedError
 from scripts.seed.packs.auth import seed_auth
 from scripts.seed.packs.course_graph import seed_course_graph
+from scripts.seed.packs.demo import seed_demo
 
 logger = logging.getLogger(__name__)
 
@@ -27,10 +29,11 @@ PackFn = Callable[[AsyncSession], Awaitable[None]]
 PACK_REGISTRY: dict[str, PackFn] = {
     "auth": seed_auth,
     "course_graph": seed_course_graph,
+    "demo": seed_demo,
 }
 
 # Stable dependency order for known packs (auth before course_graph).
-_PACK_ORDER = {name: index for index, name in enumerate(DEFAULT_PACKS)}
+_PACK_ORDER = {name: index for index, name in enumerate(PACK_ORDER)}
 
 
 def resolve_packs(seed_packs_env: str | None = None) -> tuple[str, ...]:
